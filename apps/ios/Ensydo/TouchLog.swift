@@ -156,6 +156,79 @@ enum FocusLog {
       var carried: Double?
       /// The longest the main thread stood still until it was let go.
       var stall = 0.0
+      /// Let go while a popover, a sheet or a menu was open: what was open and which gestures had the
+      /// finger, by class and state only. A tap beside one that closes nothing says so why.
+      var around: [String]?
+    }
+
+    /// Only looked at as the finger goes up, which costs nothing. Put into words afterwards: the name
+    /// of a class takes a millisecond, and the tap is still to be taken. Holds on to nothing it saw.
+    private struct Around {
+      struct Open {
+        let kind: AnyClass
+        let by: AnyClass?
+        let coming, going, moving: Bool
+        let through: Int
+      }
+      struct Gesture {
+        let kind: AnyClass
+        let name: String?
+        let at: AnyClass?
+        let state: Int
+        let on: Bool
+      }
+      let open: [Open]
+      let gestures: [Gesture]
+
+      init?(_ touch: UITouch) {
+        open = Self.opened()
+        guard !open.isEmpty else { return nil }
+        gestures = (touch.gestureRecognizers ?? []).map {
+          Gesture(
+            kind: Swift.type(of: $0), name: $0.name, at: $0.view.map { Swift.type(of: $0) },
+            state: $0.state.rawValue, on: $0.isEnabled)
+        }
+      }
+
+      static func opened() -> [Open] {
+        var found: [Open] = []
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+          for window in scene.windows {
+            var next = window.rootViewController?.presentedViewController
+            while let one = next {
+              let by = one.presentationController
+              let pop = by as? UIPopoverPresentationController
+              found.append(
+                Open(
+                  kind: Swift.type(of: one), by: by.map { Swift.type(of: $0) },
+                  coming: one.isBeingPresented, going: one.isBeingDismissed,
+                  moving: one.transitionCoordinator != nil, through: pop?.passthroughViews?.count ?? 0))
+              next = one.presentedViewController
+            }
+          }
+        }
+        return found
+      }
+
+      var words: [String] {
+        Self.words(open, "open")
+          + gestures.map {
+            let state = "state \($0.state)\($0.on ? "" : " off")"
+            return "\(state) \(Self.named($0.kind)) \($0.name ?? "-") at \(Self.named($0.at))"
+          }
+      }
+
+      static func words(_ open: [Open], _ when: String) -> [String] {
+        guard !open.isEmpty else { return ["\(when): nothing"] }
+        return open.map {
+          let flags = [$0.coming ? " coming" : "", $0.going ? " going" : "", $0.moving ? " moving" : ""]
+          return "\(when): \(named($0.kind)) by \(named($0.by)), through \($0.through)" + flags.joined()
+        }
+      }
+
+      private static func named(_ kind: AnyClass?) -> String {
+        kind.map { String(_typeName($0, qualified: false).prefix(70)) } ?? "none"
+      }
     }
 
     final class Listener: UIView {
@@ -200,8 +273,20 @@ enum FocusLog {
         guard let at = log.indices.last else { return }
         if lifted { RedrawLog.taken(off: on) }
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
+        if let around = Around(touch) { tell(around, at) }
         Stir.after()
         write()
+      }
+
+      private func tell(_ around: Around, _ at: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+          self?.log[at].around = around.words
+          self?.write()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+          self?.log[at].around?.append(contentsOf: Around.words(Around.opened(), "a second later"))
+          self?.write()
+        }
       }
 
       private func look() {
