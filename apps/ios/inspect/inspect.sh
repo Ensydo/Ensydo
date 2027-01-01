@@ -101,6 +101,19 @@ delete_unseen() {
 }
 delete_unseen "Gone elsewhere" >"$out/deleted.log" 2>&1 &
 deleting=$!
+# The server stands still between a file `stop` and a file `go` (LogOutTests).
+stand_still() {
+  until [ -e "$signals/stop" ]; do sleep 1; done
+  kill -STOP "$(cat "$server/server.pid")"
+  touch "$signals/stopped"
+  for _ in $(seq 1 400); do
+    [ ! -e "$signals/go" ] || break
+    sleep 1
+  done
+  kill -CONT "$(cat "$server/server.pid")"
+}
+stand_still &
+standing=$!
 # As another device of the account logs this one out: the newest login, which is the phone's, is gone.
 # Once the command given says so. Then a file ended-1, ended-2, … tells the test that it's gone.
 ends=0
@@ -170,7 +183,7 @@ TEST_RUNNER_ENSYDO_SERVER=$url TEST_RUNNER_ENSYDO_EMAIL=$email TEST_RUNNER_ENSYD
   -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO \
   -collect-test-diagnostics never -only-testing:EnsydoUITests/AccountTests \
   -only-testing:EnsydoUITests/DraftsTests -only-testing:EnsydoUITests/LockTests \
-  -only-testing:EnsydoUITests/MailedCodeTests \
+  -only-testing:EnsydoUITests/LogOutTests -only-testing:EnsydoUITests/MailedCodeTests \
   -resultBundlePath "$out/login.xcresult" 2>&1 | tee "$out/login.log" | watch_tests || {
   status=1
   grep -E "error:|failed" "$out/login.log" | sort -u | head -20 || true
@@ -199,7 +212,7 @@ else
 fi
 kill -INT "$recorder" || true
 wait "$recorder" || true
-kill "$other" "$ending" "$deleting" 2>/dev/null || true
+kill "$other" "$ending" "$deleting" "$standing" 2>/dev/null || true
 kill -CONT "$(cat "$server/server.pid")" || true
 cat "$out/other.log" "$out/ended.log" "$out/deleted.log"
 if [ "$status" != 0 ]; then
