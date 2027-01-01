@@ -8,6 +8,7 @@ import {
   setUp,
   tasks,
   test,
+  withServiceWorker,
 } from './helpers';
 
 /** The page's requests to `url` wait from when they come in (`asked`) until `go` */
@@ -164,7 +165,7 @@ test('Done tapped on a reminder during a logout leaves nothing behind for the ne
   browser,
 }) => {
   const user = `e2e-out-push-${Date.now()}`;
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext(withServiceWorker);
   const page = await ctx.newPage();
   let itemId = '';
   await setUp(page, user, async (s) => {
