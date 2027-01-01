@@ -736,6 +736,23 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist-text-c1").performTouchInput { up() }
     }
 
+    /** Dragged past the last open line it goes over "Add an item", not under it (7LkRk0aN). */
+    @Test
+    fun screenshotLiftedPastTheLast() {
+        show(long)
+        compose.awaitNotes()
+        val add = compose.onNodeWithTag("checklist-add").fetchSemanticsNode().boundsInRoot
+        val line = compose.onNodeWithTag("checklist-text-c1").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset(0f, add.center.y - line.center.y))
+        }
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/task-card-checklist-lifted-past-light.png")
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput { up() }
+    }
+
     @Test
     fun screenshotLargeText() {
         show(long, text = 2f)
