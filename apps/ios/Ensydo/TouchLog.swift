@@ -91,7 +91,7 @@ enum FocusLog {
 
   #if targetEnvironment(simulator)
     /// By the device's clock, in seconds. scripts/focus.py reads it.
-    private struct Entry: Codable {
+    private nonisolated struct Entry: Encodable {
       let at: Double
       let what: String
     }
@@ -120,19 +120,28 @@ enum FocusLog {
     private static func say(_ what: String) {
       guard on else { return }
       log.append(Entry(at: CACurrentMediaTime(), what: what))
-      try? JSONEncoder().encode(log).write(
-        to: URL(filePath: "/tmp/ensydo-focus.json"), options: .atomic)
+      LogFile.write(log, to: "/tmp/ensydo-focus.json")
     }
   #endif
 }
 
 #if targetEnvironment(simulator)
+  /// Off the main thread, one after the other: writing a log mustn't hold up what it watches, and an
+  /// older one never replaces a newer one.
+  private nonisolated enum LogFile {
+    private static let queue = DispatchQueue(label: "ensydo.touches", qos: .userInitiated)
+
+    static func write(_ log: some Encodable & Sendable, to path: String) {
+      queue.async { try? JSONEncoder().encode(log).write(to: URL(filePath: path), options: .atomic) }
+    }
+  }
+
   private struct TouchLog: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView { Listener() }
     func updateUIView(_: UIView, context: Context) {}
 
     /// By the device's clock, in seconds. EnsydoUITests/Touches.swift reads it.
-    struct Entry: Codable {
+    nonisolated struct Entry: Encodable {
       /// When the system had it.
       let down: Double
       /// When it reached the app.
@@ -210,8 +219,7 @@ enum FocusLog {
 
       private func write() {
         written = CACurrentMediaTime()
-        try? JSONEncoder().encode(log).write(
-          to: URL(filePath: "/tmp/ensydo-touches.json"), options: .atomic)
+        LogFile.write(log, to: "/tmp/ensydo-touches.json")
       }
 
       private static func lists(in view: UIView) -> [UICollectionView] {
