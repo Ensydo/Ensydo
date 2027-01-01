@@ -1260,7 +1260,7 @@ private fun PlusButton(
 
 /**
  * AddHoldMenu: a 208 dp card above the +, rows of 48 dp (Section, Ask, Routine, Note, Task: the
- * task nearest the thumb). It grows from the +'s circle to the card (320 ms sheet curve) and
+ * task nearest the thumb), or what the page on screen adds ([Chrome.addHere]). It grows from the +'s circle to the card (320 ms sheet curve) and
  * shrinks back (220 ms), its rows visible from the first frames.
  */
 @Composable
@@ -1272,10 +1272,13 @@ private fun HoldMenu(ui: Chrome, g: Float, plusCenter: Offset, modifier: Modifie
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
     // @feature:tasks.add-hold-menu
-    val rows = holdRows(ui.addSection != null).map { (key, label, icon) -> Triple(key, stringResource(label), icon) }
+    val own = ui.addHere
+    val rows = own?.map { Triple(it.key, it.label, it.icon) }
+        ?: holdRows(ui.addSection != null).map { (key, label, icon) -> Triple(key, stringResource(label), icon) }
     Box(
         modifier
-            .width(208.dp)
+            // (A page's own are two words each: they keep their line with larger letters.)
+            .width(if (own == null) 208.dp else 208.dp * density.fontScale.coerceIn(1f, 1.5f))
             .onGloballyPositioned {
                 coords[0] = it
                 bounds = it.boundsInRoot()

@@ -19,6 +19,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.ui.lucide.Plus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -132,6 +133,26 @@ class BarComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(listOf("add:routine"), picked)
         assertEquals(1, tasks)
+    }
+
+    // @feature:tasks.add-hold-menu @feature:habits.categories
+    @Test
+    fun thePlusHeldOffersWhatThePageAdds() {
+        ui.addHere = listOf(AddPick("add:routine", "New routine", LucidePaths.Plus) {}, AddPick("add:category", "New category", LucidePaths.Plus) {})
+        show()
+        rule.onNodeWithTag("new-task").performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+        rule.onNodeWithTag("hold-routine", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("hold-task", useUnmergedTree = true).assertDoesNotExist()
+        val row = ui.picks.rects.getValue("add:category")
+        val origin = bounds("new-task").topLeft
+        rule.onNodeWithTag("new-task").performTouchInput { moveTo(Offset(row.center.x, row.center.y) - origin) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("new-task").performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(listOf("add:category"), picked)
+        assertEquals(0, tasks)
     }
 
     /**

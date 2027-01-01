@@ -61,6 +61,9 @@ class Chrome {
     /** + held's Section: a new section at the end of the list on screen, its name to type; null where the list can't get one (`canAddSection`). */
     var addSection by mutableStateOf<(() -> Unit)?>(null)
 
+    /** What the page on screen adds, which + held offers in place of its own rows; null: those. */
+    internal var addHere by mutableStateOf<List<AddPick>?>(null)
+
     /** + while it's dragged into the list. */
     val plus = PlusDrag().also { it.placed = { place != null || landing != null } }
 

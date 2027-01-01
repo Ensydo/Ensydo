@@ -796,7 +796,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     // On Routines the + makes a routine (`Nav.svelte`: habits.create).
                     onNewTask = { if (place == Place.Routines) vm.routineEditor.open(RoutineEditing.New()) else newTask() },
                     onHoldPick = { k ->
+                        val own = ui.addHere?.firstOrNull { it.key == k }
                         when {
+                            own != null -> own.onPick()
                             k == "add:routine" -> vm.routineEditor.open(RoutineEditing.New())
                             // @feature:tasks.add-hold-menu
                             k == "add:note" -> newTask(note = true)

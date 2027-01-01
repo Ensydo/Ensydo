@@ -211,6 +211,20 @@ class RoutineLayersTapsTest {
 
     private fun JSONArray.strings() = List(length()) { getString(it) }
 
+    /** Grouped by lists, or with one category shown alone, a new one's heading wouldn't be on the page. */
+    // @feature:habits.categories
+    @Test
+    fun aNewCategoryShowsWhateverThePageShowedAlone() {
+        val core = Core().also { this.core = it }
+        val vm = RoutinesViewModel(core).also { this.vm = it }
+        vm.solo(vm.row("mine"))
+        vm.solo(waitFor { vm.layers.value?.categories?.firstOrNull() })
+        vm.setBy(RoutinesGroupBy.List)
+        waitFor { vm.look.value?.takeIf { it.by == RoutinesGroupBy.List && it.solo.size == 2 } }
+        vm.showNewCategory()
+        assertEquals(RoutinesGroupBy.Category to listOf("mine"), vm.look.value?.let { it.by to it.solo })
+    }
+
     // @feature:habits.sidebar
     @Test
     fun quickTapsBeforeTheModelComesAddUp() {
