@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.feedback.FeedbackThreads
 import com.ensydo.nativeapp.screens.settings.feedbackSample
+import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
@@ -53,6 +54,19 @@ class BrowseSheetScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun replyToFeedback() = capture("browse-reply", SAMPLE.copy(feedbackThreads = FeedbackThreads(feedbackSample)))
+
+    // The account button by the profile's name, and a long one: an ellipsis, the bell and the cog in their places.
+    // @feature:account.profile
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun accountName() = capture("browse-account-name-light", named("Kai Berger"))
+
+    // @feature:account.profile
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun accountNameLong() = capture("browse-account-name-long-dark", named(LONG_NAME))
+
+    private fun named(name: String) = SAMPLE.copy(browse = SAMPLE.browse!!.copy(me = CardAssignee("me", "", true, "teal", "KB"), meName = name))
 
     // With something assigned to me, Assigned to me is a place under the smart views, with its late count.
     // @feature:views.assigned-to-me
@@ -156,6 +170,8 @@ class BrowseSheetScreenshotTest {
         private val PROGRESS = ListProgress(mapOf("groceries" to 0, "home" to 30, "work" to 65, "reading" to 100, "garden" to 8))
 
         /** A signed-in account with the Inbox, Today's and Upcoming's numbers and a few lists. */
+        const val LONG_NAME = "Maximiliane Konstantinopolitanski-Hohenfels"
+
         val SAMPLE = UiState(
             session = Session("https://app.example.com", "kai@example.com", "u1", "t"),
             browse = BrowseModel(

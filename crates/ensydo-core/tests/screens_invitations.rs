@@ -774,6 +774,44 @@ fn browse_shows_the_users_own_circle_as_the_profile_has_it() {
     assert_eq!(me.picture, None);
 }
 
+/// The account button's name (Browse's `me_name`): the profile's, at once after a rename, else the
+/// address's without its server; none without an account.
+#[test]
+fn browse_calls_the_user_by_their_profiles_name() {
+    let name = |s: &Shell| match s.core.screen(&ScreenKey::Browse) {
+        Some(Screen::Browse(b)) => b.me_name.clone(),
+        other => panic!("not browse: {other:?}"),
+    };
+    let mut s = Shell::started();
+    s.show(ScreenKey::Browse);
+    assert_eq!(name(&s).as_deref(), Some("alice.smith"), "no profile yet");
+
+    let mut s = Shell::with(vec![my_profile_key(), my_profile(&json!({}))]);
+    s.spaces(&serde_json::from_str(MY_SPACE).unwrap());
+    s.show(ScreenKey::Browse);
+    assert_eq!(name(&s).as_deref(), Some("alice.smith"), "no name set");
+    for (typed, shown) in [
+        ("Alice", "Alice"),
+        ("Alice Smith", "Alice Smith"),
+        ("  ", "alice.smith"),
+    ] {
+        s.told.clear();
+        s.sharing(SharingEvent::UpdateProfile {
+            now: T0,
+            changes: json!({ "name": typed }).as_object().unwrap().clone(),
+        });
+        assert_eq!(name(&s).as_deref(), Some(shown));
+        assert!(
+            s.told.iter().flatten().any(|k| *k == ScreenKey::Browse),
+            "{typed:?}: the shell is told"
+        );
+    }
+    // Only on this device: no account, no name (the shell says so itself).
+    s.start(ME, "");
+    s.show(ScreenKey::Browse);
+    assert_eq!(name(&s), None);
+}
+
 #[test]
 fn a_profile_change_takes_only_the_profiles_fields() {
     let mut s = Shell::started();

@@ -104,6 +104,8 @@ data class AccountView(
     val reply: Boolean = false,
     /** The user's circle as their profile has it (Browse's `me`); null: the email's letter. */
     val avatar: CardAssignee? = null,
+    /** What they're called (Browse's `meName`, [accountName]). */
+    val name: String? = null,
     /** A newer version of the app is there ([AccountActions.onUpdate] gets it). */
     val update: Boolean = false,
     /** A profile's tasks that go into this account once it's online (`sync.local-tasks-choice`): their count; null: none wait. */
@@ -126,6 +128,9 @@ data class AccountView(
         )
     }
 }
+
+/** What the account is called: [name] as the core gives it (Browse's `meName`), until then the address without its server. */
+internal fun accountName(name: String?, email: String) = name ?: email.substringBefore("@").ifEmpty { email }
 
 /** How long ago a sync last worked: [ago] as the core counts it (null: just now); not [counted] yet: nothing is said. */
 @Immutable
@@ -183,7 +188,7 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: PickRow?
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 16.dp).testTag("account-sheet"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // The account: its letter, email and server.
+        // The account: its circle, name, email and server.
         val account: @Composable (rows: Int) -> Unit = { rows ->
             ItemRow(joinedShape(0, rows), onClick = null) {
             val avatar = view.avatar?.takeUnless { view.local }
@@ -204,7 +209,8 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: PickRow?
                         Txt(stringResource(R.string.local_only_here), Type.xs, c.mutedForeground, maxLines = atLarge())
                     }
                 } else {
-                    Txt(view.email, Type.rowSemibold, c.foreground, Modifier.testTag("account-email"), maxLines = atLarge())
+                    Txt(accountName(view.name, view.email), Type.rowSemibold, c.foreground, Modifier.testTag("account-sheet-name"), maxLines = atLarge())
+                    Txt(view.email, Type.xs, c.mutedForeground, Modifier.testTag("account-email"), maxLines = atLarge())
                     if (view.server.isNotEmpty()) Txt(view.server, Type.xs, c.mutedForeground, maxLines = atLarge())
                 }
             }
@@ -463,7 +469,7 @@ internal fun LogoutAlert(tag: String, title: String, text: String, onLogout: () 
     ConfirmSheet(tag, title, text, stringResource(R.string.action_logout), onConfirm = onLogout, onCancel = onCancel, ready = ready)
 }
 
-internal val previewAccount = AccountView("ada@example.com", "app.ensydo.com", SyncShown.Synced, ThemeChoice.SYSTEM)
+internal val previewAccount = AccountView("ada@example.com", "app.ensydo.com", SyncShown.Synced, ThemeChoice.SYSTEM, name = "Ada Lovelace")
 internal val noAccountActions = AccountActions({}, {}, {}, {}, {}, {})
 
 @Preview(widthDp = 412)
