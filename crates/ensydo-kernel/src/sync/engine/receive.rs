@@ -23,8 +23,8 @@ use super::{
 use crate::js::{cmp_utf16, stringify_fields};
 use crate::keys::occurrence_record_id;
 use crate::merge::{
-    MergeError, Obj, Strategy, fields_merged_by, keep_moved_on, max_t, merge_base, merge_payloads,
-    merge_restored, payloads_equal, set_fields, time_of,
+    MergeError, Obj, Strategy, base_in_common, fields_merged_by, keep_moved_on, max_t, merge_base,
+    merge_payloads, merge_restored, payloads_equal, set_fields, time_of,
 };
 use crate::moved::{CarriedText, carried_names, carried_once};
 use crate::record_crypto::DecryptionError;
@@ -33,7 +33,7 @@ use crate::repo::lists::list_payload;
 use crate::schema::is_personal_only;
 use crate::sync::open::{OpenJob, OpenResult};
 use crate::sync::shell::{Received, Shell};
-use crate::sync::storage::{Abort, LocalRecord, Steps, StorageAdapter, StorageError};
+use crate::sync::storage::{Abort, LocalRecord, Steps, StorageAdapter, StorageError, made_here};
 use crate::sync::transport::Transport;
 use crate::sync::trash_mark::trash_parent_id;
 
@@ -855,7 +855,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 // it, so what the copy no longer has of it was changed here (Zyx6h8Tk).
                 None => {
                     let sent = self.sent_base(&r.id, &base.sent, &payload)?;
-                    let synced = sent.as_ref().or(base.synced.as_ref());
+                    let unknown = match &sent {
+                        // (Its `seq` may be a version that came after the copy was made.)
+                        None if made_here(0, base.synced.as_ref(), &base.sent) => {
+                            Some(base_in_common(&base.payload, &payload)?)
+                        }
+                        _ => None,
+                    };
+                    let synced = (sent.as_ref().or(base.synced.as_ref())).or(unknown.as_ref());
                     let changed = crate::moved::changed_since(&payload, &base.payload, synced)?;
                     built_on.extend(sent.map(|sent| (r.id.clone(), sent)));
                     changed
@@ -1454,6 +1461,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     .as_ref()
                     .or(sent.as_ref())
                     .or(cur.and_then(|c| c.synced.as_ref()));
+                // The server has it though it never said so: what's written here and there stays.
+                let unknown = match (base, cur) {
+                    (None, Some(c))
+                        if RESCUED_TYPES.contains(&kind(cp)) && made_here(c.seq, None, &c.sent) =>
+                    {
+                        Some(base_in_common(cp, payload)?)
+                    }
+                    _ => None,
+                };
+                let base = base.or(unknown.as_ref());
                 // Another text of the same time, without a base: from a backup restored over a
                 // deletion that was never sent. It goes by a restore's rule, as if it were restored
                 // now.

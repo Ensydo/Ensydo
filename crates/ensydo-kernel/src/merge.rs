@@ -1114,6 +1114,31 @@ pub fn merge_restored(here: &Obj, backup: &Obj, base: Option<&Obj>) -> Result<Ob
     Ok(merged)
 }
 
+/// A base for two versions of a record whose own nobody knows: of its texts, the lines both have.
+/// So no line counts as taken out, and what's in both is there once. (Checklist lines and other
+/// entries merge by themselves, sets are in the settings only.)
+///
+/// # Errors
+/// As [`merge_base`].
+pub(crate) fn base_in_common(a: &Obj, b: &Obj) -> Result<Obj, MergeError> {
+    let mut base = merge_base(a)?;
+    base.insert("t".to_owned(), Value::String(String::new()));
+    base.shift_remove("ts");
+    let theirs = b.get("fields");
+    for (name, value) in base
+        .get_mut("fields")
+        .and_then(Value::as_object_mut)
+        .into_iter()
+        .flatten()
+    {
+        if let Value::String(text) = value {
+            let there = theirs.and_then(|f| f.get(name)?.as_str()).unwrap_or("");
+            *text = common_lines(&lines_of(text), &lines_of(there)).join("\n");
+        }
+    }
+    Ok(base)
+}
+
 /// `verifiedWithKey`: a contact's `verified` comes from the side whose key won.
 fn verified_with_key(merged: Obj, a: &Obj, b: &Obj) -> Result<Obj, MergeError> {
     let (fa, fb, fm) = (fields_of(a)?, fields_of(b)?, fields_of(&merged)?);

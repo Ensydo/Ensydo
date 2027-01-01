@@ -626,8 +626,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     version: base.clone(),
                 });
                 let mut total: usize = sent.iter().map(|s| size(&s.version)).sum();
-                while sent.len() > MAX_SENT || total > MAX_SENT_BYTES {
-                    total -= size(&sent.remove(0).version);
+                let first = usize::from(sent.first().is_some_and(Sent::is_elsewhere));
+                while sent.len() > MAX_SENT + first || total > MAX_SENT_BYTES {
+                    total -= size(&sent.remove(first).version);
                 }
                 added.insert(id.to_owned());
                 Ok(Some(LocalRecord { sent, ..cur }))
@@ -661,7 +662,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             pushes.extend(
                 noted
                     .iter()
-                    .filter_map(|s| Some(s.iter().nth_back(back)?.push.as_str())),
+                    .filter_map(|s| s.iter().nth_back(back))
+                    .filter(|s| !s.is_elsewhere())
+                    .map(|s| s.push.as_str()),
             );
         }
         Ok(pushes
@@ -834,11 +837,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 bases.insert(id, base);
             }
         }
-        // Also those it didn't take (paused, full, a conflict): what this push noted goes, before
-        // the conflicts are merged.
+        // Also those it didn't take (paused, full): what this push noted goes. Of a conflict it
+        // stays until that's merged, which takes it out: the version in there may be this push's own
+        // (it arrived twice), and a stop before it's stored would leave nothing to know it by.
+        let conflicts: BTreeSet<&String> = res.conflicts.iter().map(|r| &r.id).collect_set();
         let left = (noted.iter())
             .flat_map(|n| &n.ids)
-            .filter(|id| !seqs.contains_key(*id));
+            .filter(|id| !seqs.contains_key(*id) && !conflicts.contains(*id));
         let ids: Vec<String> = seqs.keys().chain(left).cloned().collect();
         self.storage
             .modify(&ids, &mut |cur: Option<LocalRecord>, id: &str| {
