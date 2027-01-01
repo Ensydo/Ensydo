@@ -652,7 +652,7 @@ pub async fn unsynced_changes(storage: &impl StorageAdapter) -> Result<usize> {
                 && k.context != Some(true)
                 && matches!(
                     k.payload.get("type").and_then(serde_json::Value::as_str),
-                    Some("item" | "comment")
+                    Some("item" | "comment" | "habit")
                 )
         })
         .count();
