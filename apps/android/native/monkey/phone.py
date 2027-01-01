@@ -325,6 +325,17 @@ class Phone:
         self.tap(self.need(tag, seconds))
         self.keyboard_up()
 
+    def comment_field(self):
+        """The open card's comment field, asked for in the menu where there's no one else in its list (7LkRk0aN)."""
+        if not self.wait(lambda s: s.find("comment-field"), 1):
+            self.hide_keyboard()
+            self.tap("detail-more")
+            self.need("more-menu")
+            self.settle()
+            self.tap("menu-comment")
+            self.keyboard_up()
+        return self.need("comment-field")
+
     def keyboard_up(self):
         """Waits for the keyboard and for what it pushes up: a tap meanwhile would hit a key."""
         if not self.wait(lambda s: s.keyboard and s.focused, 6):
