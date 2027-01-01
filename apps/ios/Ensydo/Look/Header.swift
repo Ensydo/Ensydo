@@ -246,7 +246,8 @@ private struct Name: View {
       let inBar = min(slide.name, most)
       ZStack(alignment: .topLeading) {
         if fixed {
-          line(most, at: glide.at(glide.way))
+          // It never stands on the page in full: a long one gets a bit smaller before it's cut.
+          line(most, at: glide.at(glide.way)).minimumScaleFactor(0.7)
         } else if still {
           // It doesn't fly: the one goes away with the page, the other comes.
           let there = slide.y > glide.way * 0.6
