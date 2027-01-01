@@ -293,7 +293,7 @@ test("the iOS workflow builds once, and its other jobs run that build and no oth
   expect(ios.match(/scripts\/core\.sh sim/g)).toHaveLength(1);
   // The app for a phone is another one, built only when it's asked for.
   expect(ios.match(/scripts\/build\.sh device$/gm)).toHaveLength(1);
-  expect(ios).toMatch(/\n  device:\n.*\n    if: .* && inputs\.what == 'device' \}\}\n/);
+  expect(ios).toMatch(/\n {2}device:\n.*\n {4}if: .* && inputs\.what == 'device' \}\}\n/);
   // The pictures and tests, the iPad and the inspection.
   expect(ios.match(/products\.sh unpack .* "\$SUM"$/gm)).toHaveLength(3);
   expect(ios.match(/SUM: \$\{\{ needs\.build\.outputs\.sum \}\}/g)).toHaveLength(3);
