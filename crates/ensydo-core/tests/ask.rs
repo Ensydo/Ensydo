@@ -1768,6 +1768,83 @@ fn malformed_changes_are_left_out() {
     );
 }
 
+/// Whatever form the model's values have, what's written can be read by every device (the store
+/// parses each record), and so can what the undo puts back. The apps can't hand in others.
+#[test]
+fn a_value_of_the_wrong_form_is_never_written() {
+    let wrong = [
+        json!(5),
+        json!(-1.5),
+        json!(true),
+        json!([]),
+        json!([5, null, {"a": 1}, ["x"], "ok"]),
+        json!({"date": 5, "time": {}}),
+        json!("someday soon"),
+        json!("2026-12-20 9:5"),
+        json!("9"),
+        json!("\u{0}\u{feff}\u{1f600}"),
+        json!("x".repeat(5000)),
+    ];
+    let keys = [
+        "title",
+        "start",
+        "deadline",
+        "priority",
+        "addTags",
+        "removeTags",
+        "list",
+        "done",
+    ];
+    let mut written = 0;
+    for value in &wrong {
+        for key in keys {
+            let mut w = World::for_changes();
+            let mut change = json!({"task": "Paint the shed", "start": "2026-12-20"});
+            if key == "list" {
+                // (`proposed` looks a name up; this is no list's.)
+                change["list"] = json!([value]);
+            } else {
+                change[key] = value.clone();
+            }
+            // (Nothing left of it is a failure, which stores nothing.)
+            if key == "start" {
+                change["priority"] = "high".into();
+            }
+            let shown = w.proposed(json!([change]));
+            let changed = w.change(all_on(shown));
+            assert!(
+                matches!(changed, Outcome::Changed { left: 0, .. }),
+                "{key}: {value}"
+            );
+            let (at, back) = w.last();
+            let undone = w.undo(at, all_on(back));
+            assert!(
+                matches!(undone, Outcome::Undone { left: 0, .. }),
+                "{key}: {value}"
+            );
+            written += 1;
+        }
+    }
+    assert_eq!(written, wrong.len() * keys.len());
+
+    let held = |field: &str, value: Value| {
+        serde_json::from_value::<Held>(json!({"field": field, "value": value})).is_ok()
+    };
+    assert!(held("priority", json!(2)) && held("start", json!({"date": "2026-12-20"})));
+    for (field, value) in [
+        ("title", json!(5)),
+        ("done", json!("yes")),
+        ("start", json!("2026-12-20")),
+        ("deadline", json!({"date": 5})),
+        ("priority", json!("high")),
+        ("priority", json!(300)),
+        ("tags", json!([5])),
+        ("tags", Value::Null),
+    ] {
+        assert!(!held(field, value.clone()), "{field}: {value}");
+    }
+}
+
 #[test]
 fn debug_shows_neither_the_key_nor_what_is_sent_or_answered() {
     let mut w = World::with_home();
