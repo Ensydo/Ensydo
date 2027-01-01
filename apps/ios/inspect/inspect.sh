@@ -102,11 +102,14 @@ delete_unseen() {
 delete_unseen "Gone elsewhere" >"$out/deleted.log" 2>&1 &
 deleting=$!
 # As another device of the account logs this one out: the newest login, which is the phone's, is gone.
-# Once the command given says so.
+# Once the command given says so. Then a file ended-1, ended-2, … tells the test that it's gone.
+ends=0
 end_login() {
   for _ in $(seq 1 600); do
     if "$@"; then
       sql "delete from sessions where id = (select id from sessions order by created_at desc limit 1)"
+      ends=$((ends + 1))
+      touch "$signals/ended-$ends"
       return
     fi
     sleep 2
@@ -144,6 +147,8 @@ TEST_RUNNER_ENSYDO_SERVER=$url TEST_RUNNER_ENSYDO_EMAIL=$email TEST_RUNNER_ENSYD
   status=1
   grep -E "error:|failed" "$out/login.log" | sort -u | head -20 || true
 }
+# The touches the tests tell of.
+grep "^ | " "$out/login.log" || true
 # Why the app was gone, if it was: iOS writes its report a little later.
 crashes() {
   find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true

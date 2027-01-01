@@ -3,9 +3,16 @@ import XCTest
 /// A login the server ends while a new task is half typed, under a task's open card, and while a
 /// calendar is being added. inspect/inspect.sh gives the account and ends its login once a task
 /// "End this login" and a file `typed` in the folder it names are there, then once a task ends in
-/// "End it again", then once a file `end` is in the folder. Without them: skipped.
+/// "End it again", then once a file `end` is in the folder. Each time it then leaves a file `ended-1`,
+/// `ended-2`, `ended-3` there. Without them: skipped.
 nonisolated final class LockTests: XCTestCase {
   override func setUp() { continueAfterFailure = false }
+
+  /// A red one shows every touch since the app started.
+  override func tearDown() {
+    guard (testRun?.failureCount ?? 0) > 0 else { return }
+    for (n, touch) in Touch.all.enumerated() { Touch.tell("LockTests, touch \(n + 1)", touch) }
+  }
 
   // @feature:account.login
   // @feature:tasks.unsaved-drafts
@@ -17,6 +24,7 @@ nonisolated final class LockTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = [
       "-fresh", "YES", "-signin", "YES", "-server", server, "-typedpassword", "YES",
+      "-touches", "YES",
     ]
     app.launch()
     /// Waits for it, past what iOS asks meanwhile (save the password, notifications).
@@ -24,6 +32,15 @@ nonisolated final class LockTests: XCTestCase {
       seePastQuestions(e, what, in: app)
     }
     func answered() { answerPasswordQuestion(in: app) }
+    /// The server has ended the login, and the app has had the time to hear of it.
+    func ended(_ time: Int) {
+      let file = URL(filePath: signals).appending(path: "ended-\(time)").path
+      for _ in 0..<120 where !FileManager.default.fileExists(atPath: file) {
+        Thread.sleep(forTimeInterval: 1)
+      }
+      XCTAssert(FileManager.default.fileExists(atPath: file), "the login was never ended")
+      Thread.sleep(forTimeInterval: 25)
+    }
     let task = app.field("new task")
     func newTask() {
       see(app.buttons["add"].firstMatch, "the plus")
@@ -49,12 +66,15 @@ nonisolated final class LockTests: XCTestCase {
     newTask()
     task.enter("Half a thou")
     try Data().write(to: URL(filePath: signals).appending(path: "typed"))
-    Thread.sleep(forTimeInterval: 25)
+    ended(1)
     XCTAssert(task.exists, "locked over what's being typed")
     XCTAssertEqual(task.stringValue, "Half a thou")
 
     // Closed without adding it: now it locks, by itself.
+    let before = Touch.all.count
     app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.12)).tap()
+    Thread.sleep(forTimeInterval: 1)
+    Touch.tell("beside the new task", Touch.all.dropFirst(before).last)
     see(app.buttons["remove ended"], "the start screen of an ended login")
     XCTAssert(app.staticTexts[email].exists, "it doesn't say whose")
     let picture = XCTAttachment(screenshot: app.screenshot())
@@ -114,7 +134,7 @@ nonisolated final class LockTests: XCTestCase {
     link.tap()
     link.enter("https://example.com/half")
     try Data().write(to: URL(filePath: signals).appending(path: "end"))
-    Thread.sleep(forTimeInterval: 25)
+    ended(3)
     XCTAssert(link.exists, "locked over a calendar being added")
     XCTAssertEqual(link.stringValue, "https://example.com/half")
     app.buttons["Cancel"].firstMatch.tap()
