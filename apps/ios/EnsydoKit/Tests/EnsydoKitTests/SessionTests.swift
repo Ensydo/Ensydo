@@ -1219,6 +1219,19 @@ struct SessionTests {
     #expect(slides?.when?.deadline == true)
   }
 
+  /// Upcoming goes on for more than a screen in the long demo, for the tests that scroll it.
+  @Test func theLongDemoFillsUpcomingToo() async throws {
+    let s = try await started()
+    await s.fillDemo(long: true)
+    #expect(s.problem == nil)
+    let upcoming = try await screen(s, .upcoming, as: Upcoming.self)
+    let coming = Set(upcoming.groups.flatMap(\.rows).map(\.title))
+    #expect(
+      coming.isSuperset(of: [
+        "Borrow a hand truck", "Clean the old flat", "Hand over the keys", "Buy a shower curtain",
+      ]))
+  }
+
   @Test func whatIsTypedIsReadBeforeItIsAdded() async throws {
     let s = try await started()
     let read = try #require(await s.preview("Dentist tomorrow 08:30 #health !high"))
