@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.LeftAccount
 import com.ensydo.nativeapp.LinkAsk
+import com.ensydo.nativeapp.CommentChange
 import com.ensydo.nativeapp.DraftFile
 import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.NewCard
@@ -706,6 +707,32 @@ class AccountInboxTest {
         // An edit still on its way as the core closed.
         vm.listener.onSync(SyncNote.Failed("batch", "the engine was stopped"))
         until("said") { vm.states.value.changeNotSaved }
+    }
+
+    // @feature:account.logout @feature:comments.reply-edit-delete
+    /** A comment's edit the core refused for the log-out: said by its own toast if that's called off, else by the start screen. */
+    @Test
+    fun aCommentsEditRefusedByTheLogOutIsSaid() {
+        assumeTrue(RealCore.available)
+        val vm = withAnUnsyncedTask()
+        val refused = SyncNote.Failed("comment", "the engine was stopped", comment = CommentChange("c1", "edit"))
+        vm.logout()
+        assertTrue(vm.states.value.loggingOut)
+        vm.listener.onSync(refused)
+        until("asked") { vm.states.value.logoutUnsynced != null }
+        assertEquals("notSaved" to "comments", vm.undoToast.value?.let { it.kind to it.call })
+        vm.keepLoggedIn()
+
+        vm.logout(force = true)
+        vm.listener.onSync(refused)
+        until("logged out") { vm.states.value.phase == Phase.SignedOut }
+        assertTrue(vm.states.value.changeNotSaved)
+        // Nor does its own toast wait for the next login, or come from one refused only now.
+        assertNull(vm.undoToast.value)
+        vm.listener.onSync(refused)
+        settle()
+        assertNull(vm.undoToast.value)
+        assertTrue(vm.commentEdits.value.isEmpty())
     }
 
     private fun quickAdd(title: String) = offMain { QuickAdds.add(app, title, "", "", System.currentTimeMillis()) }
