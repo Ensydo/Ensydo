@@ -2883,6 +2883,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         stayedLoggedIn()
         if (refusedMeanwhile) _undo.value = UndoToast(undo = 0, kind = "notSaved", count = 0, call = "account", note = true)
         refusedMeanwhile = false
+        toldMeanwhile = false
         poll().run()
     }
 
@@ -2943,7 +2944,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // A new task of the account that's gone: not kept for the next one (nor by its card still open).
         keptDrafts.signedOut()
         cardLines.signedOut()
-        forgetToast()
+        forgetToast(left = gone != null)
         syncedOnce.value = false
         // The plan was the account's that's gone.
         trialFrom = null
@@ -2994,8 +2995,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             OldCopy.What.Account -> LeftAccount.Deleted
             else -> null
         }
-        state = UiState(phase = Phase.SignedOut, signingIn = local, localMoving = localMove.pending != null, localMoveBusy = state.localMoveBusy, startWays = state.startWays, startWay = way, leftAccount = left, changeNotSaved = refusedMeanwhile && left == LeftAccount.LoggedOut)
+        state = UiState(phase = Phase.SignedOut, signingIn = local, localMoving = localMove.pending != null, localMoveBusy = state.localMoveBusy, startWays = state.startWays, startWay = way, leftAccount = left, changeNotSaved = (refusedMeanwhile || toldMeanwhile) && left == LeftAccount.LoggedOut)
         refusedMeanwhile = false
+        toldMeanwhile = false
         return forgotten
     }
 
@@ -3158,6 +3160,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         pushSoon?.cancel()
         flow = Flow.SignOut
         refusedMeanwhile = false
+        toldMeanwhile = false
         viewModelScope.launch {
             // What was tapped in a notification or typed over other apps goes into the store first, and from
             // here on nothing more is taken there: it would be told as added and go with the store.
@@ -3187,6 +3190,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The core refused an edit made while it logs out (it takes none once it has counted what isn't synced); main thread only. */
     private var refusedMeanwhile = false
+
+    /** As [refusedMeanwhile], of one whose own toast is up already (a comment's, an Undo's): only a log-out that goes through has to say it. */
+    private var toldMeanwhile = false
 
     /** The start screen says it, if it's still the log-out's. */
     private fun lostMeanwhile() {
@@ -4423,8 +4429,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
 
 
-    /** The account is gone: a toast of it (an Undo, or one that names something of it) isn't shown to the next one. */
-    private fun forgetToast() = _undo.update { t -> t?.takeIf { it.note && it.name.isEmpty() } }
+    /**
+     * The account is gone: a toast of it (an Undo, or one that names something of it) isn't shown to the next one. [left]: its
+     * data went too, as the person asked, and so does a toast that a change to it failed (the start screen says it).
+     */
+    private fun forgetToast(left: Boolean = false) = _undo.update { t ->
+        t?.takeIf { it.note && it.name.isEmpty() && !(left && (it.call == "comments" || it.kind.startsWith("notSaved"))) }
+    }
 
     /** The core closes; [then] runs once its store is closed, off the main thread. */
     private fun closeDriver(then: (() -> Unit)? = null) {
@@ -4576,11 +4587,17 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                             _undo.value = undone
                             undoing = null
                         } else if (note.comment != null) {
-                            commentFailed(note.comment, note.error)
+                            // (Logged out, there's no comment to go back to.)
+                            if (state.phase != Phase.SignedOut) commentFailed(note.comment, note.error)
                         } else if (editDidNotFit(note.call, note.error)) {
                             _undo.value = UndoToast(undo = 0, kind = "notSavedFull", count = 0, call = note.call, note = true)
-                        } else if (editCameTooLate(note.call, note.error)) {
-                            if (state.loggingOut) refusedMeanwhile = true else lostMeanwhile()
+                        }
+                        if (editCameTooLate(note.call, note.error)) {
+                            when {
+                                !state.loggingOut -> lostMeanwhile()
+                                undone != null || note.comment != null -> toldMeanwhile = true
+                                else -> refusedMeanwhile = true
+                            }
                         }
                         if (note.call == "sync") {
                             syncDone(false)
