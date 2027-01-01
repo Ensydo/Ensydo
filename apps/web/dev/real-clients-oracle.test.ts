@@ -194,9 +194,13 @@ describe("a newer value a restored backup had under a moved task's old ID, for t
     );
   const view = (records: Rec[]) =>
     ({ records, spaces: [], purges: [], rescued: '' }) as unknown as View;
-  const changed = (was: Rec, before: Rec[], after: Rec[]) => {
+  const changed = (was: Rec, before: Rec[], after: Rec[], restored: Rec[] | null = []) => {
     const oracle = new Oracle([person]);
     oracle.look(device, view([was]));
+    if (restored) {
+      oracle.backupsComeBack();
+      oracle.look(device, view(restored));
+    }
     const held = (records: Rec[]) => [{ device, view: view(records) }];
     oracle.unchanged('Restored', held(before), held(after));
     return oracle.problems;
@@ -261,9 +265,37 @@ describe("a newer value a restored backup had under a moved task's old ID, for t
     ['a time two steps on', [brought({ broughtAt: { title: note(titled, two) } }, { title: two })]],
     ['no note of when it was written', [brought({ broughtAt: undefined })]],
     ['a note of another time', [brought({ broughtAt: { title: note(made) } })]],
+    ['a note for another time', [brought({ broughtAt: { title: note(titled, two) } })]],
   ])('nor may it be %s', (_, after) => {
     const found = changed(original(), [copy()], after);
     expect(found.filter((p) => p.includes('title was'))).toHaveLength(1);
+  });
+
+  it('nor when no backup was restored', () => {
+    expect(changed(original(), [copy()], [brought()], null)).toHaveLength(1);
+  });
+
+  it('nor what the restore itself wrote there', () => {
+    // The original comes back with an old title and a new time, and is seen so before it goes
+    const wrong = original({ title: 'T1 #1' }, { title: titled });
+    const was = copy({ title: 'T1 #2' });
+    const is = brought({ title: 'T1 #1' });
+    expect(changed(original({ title: 'T1 #2' }, {}), [was], [is], [wrong])).toHaveLength(1);
+  });
+
+  it('nor when the copy named the ID only after the restore', () => {
+    for (const formerIds of [['T5'], undefined]) {
+      const found = changed(original(), [copy({ formerIds })], [brought()]);
+      expect(found.filter((p) => p.includes('title was'))).toHaveLength(1);
+    }
+  });
+
+  it('nor from another task', () => {
+    const was = original({ title: 'T2 #1', priority: 3 }, { priority: titled });
+    const is = copy({ priority: 3, broughtAt: { priority: note(titled) } }, { priority: stepOn });
+    const own = original({ title: 'T1 #1', priority: 3 }, { priority: titled });
+    expect(changed(own, [copy({ priority: 1 })], [is])).toEqual([]);
+    expect(changed(was, [copy({ priority: 1 })], [is])).toHaveLength(1);
   });
 
   it('nor when the original was there before the restore', () => {
@@ -304,8 +336,7 @@ describe("a newer value a restored backup had under a moved task's old ID, for t
 
   it("nor for a field of that name in a record that isn't a task", () => {
     const comment = (r: Rec) => ({ ...r, payload: { ...r.payload, type: 'comment' } }) as Rec;
-    const [was, before, after] = [original(), copy(), brought()].map(comment);
-    expect(changed(was!, [before!], [after!])).toHaveLength(1);
+    expect(changed(original(), [comment(copy())], [comment(brought())])).toHaveLength(1);
   });
 
   it("nor for a comment's text", () => {

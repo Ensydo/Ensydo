@@ -106,6 +106,8 @@ export interface Held {
 export class Oracle {
   /** The newest value of each field of each record, by `id field` */
   readonly #fields = new Map<string, Seen>();
+  /** The same as it was before the first backup was restored: nothing a restore wrote itself */
+  #beforeBackups: ReadonlyMap<string, Seen> | null = null;
   /** Lines of notes and checklists and comments, by their token */
   readonly #lines = new Map<string, Seen & { key: string }>();
   /** The records each task was, a move making another */
@@ -219,6 +221,11 @@ export class Oracle {
       this.seen++;
       this.#remember(d, r, p);
     }
+  }
+
+  /** Backups are restored from here on: what they may bring is what was seen until now */
+  backupsComeBack() {
+    this.#beforeBackups = new Map(this.#fields);
   }
 
   /** What's wrong with the Inbox it shows, with what it had before and after (its own copy) */
@@ -418,8 +425,8 @@ export class Oracle {
   }
 
   /**
-   * Whether a task's value is a newer one that was last seen under the ID of an original that's gone
-   * (nightly seed 964894): the backup still had that, and what was changed in it goes to where it
+   * Whether a task's value is a newer one that, before the backups, was last seen under the ID of an
+   * original that's gone (nightly seed 964894): a backup still had that, and what was changed in it goes to where it
    * moved (moved.rs, `merge_into_moved`). Written over one, a value gets a new time even if it's the
    * older, so this goes by when it was written there, and by the kernel's own note of that.
    */
@@ -429,11 +436,14 @@ export class Oracle {
     const was = timeOf(r.payload!, name);
     const now = timeOf(is.payload!, name);
     const former: unknown = field(is, 'formerIds');
+    const had: unknown = field(r, 'formerIds');
     const newest = maxT(r.payload as unknown as FieldPayload);
     return (
+      Array.isArray(had) &&
       Array.isArray(former) &&
-      former.some((id: string) => {
-        const seen = this.#fields.get(`${id} ${name}`);
+      had.some((id: string) => {
+        const seen = this.#beforeBackups?.get(`${id} ${name}`);
+        if (!former.includes(id) || this.#keys.get(id) !== keyOf(r)) return false;
         if (!gone(id) || seen?.value !== text(field(is, name)) || seen.stamp <= was) return false;
         const note = { t: now, fields: { at: seen.stamp } };
         return (
