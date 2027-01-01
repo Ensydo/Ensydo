@@ -275,12 +275,16 @@ stop_recording() {
 # clock's times as in tests.log. The keyboard runs in a process of its own, and when the app's connection
 # to it breaks, iOS takes the focus from the field; druid lifts a row, drops it and gives up on an app
 # that doesn't answer. Listened to from the start: asking afterwards takes minutes, under the next test.
+# And when a finger goes away without being lifted: a test's finger is a device of its own, and once in a
+# while backboardd loses that device first. The app then gets a cancelled touch, and rightly does nothing.
 listener=
 listen() {
   xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate 'process == "druid" OR
     (process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard") OR
     ((process == "Ensydo" OR process == "SpringBoard") AND
-      (category CONTAINS[c] "drag" OR subsystem CONTAINS[c] "drag"))' \
+      (category CONTAINS[c] "drag" OR subsystem CONTAINS[c] "drag")) OR
+    (process == "backboardd" AND (eventMessage CONTAINS "digitizer did disappear" OR
+      eventMessage CONTAINS "canceling paths contacts"))' \
     </dev/null >"$out/ios-says.txt" 2>&1 &
   listener=$!
 }
@@ -288,6 +292,8 @@ heard() {
   kill "$listener" 2>/dev/null || true
   wait "$listener" 2>/dev/null || true
   if [ "$status" != 0 ]; then
+    grep "canceling paths contacts" "$out/ios-says.txt" | cut -c1-23 |
+      sed 's/^/ | touch: backboardd cancelled a finger that was down, UTC /' || true
     gzip -f "$out/ios-says.txt"
   else
     rm -f "$out/ios-says.txt"
