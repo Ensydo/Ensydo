@@ -365,11 +365,12 @@ record_each() {
   done
   stop_recording
 }
-# TRIAL, never to land. Fixed beforehand: five ways, taking turns, 4 blocks of 6 launches each.
-# now: as today. plain: our listener without debug lines. none: no listener of ours.
-# mute: as today, the app's stderr to nowhere. both: plain and mute.
-# The copying is the cause if "mute" stands still less than half as long as "now" (medians); our
-# listener has a part in it if "none" does. Else open.
+# TRIAL, never to land. Fixed beforehand: three ways, taking turns, 6 blocks of 4 launches each, and
+# 7 taps in each launch. now: as today. plain: our listener without debug lines. mute: as today, the
+# app's stderr to nowhere. The copying is the cause if with "mute" no keyboard is lost, nothing stands
+# still over 1 s as the new task opens, and "now" shows either. Else open. Our listener has a part in
+# it if "plain" stands still clearly less than "now" (medians). Fingers taken away are counted for
+# each; too few taps to say they're gone.
 rm -f "$out/trial.log"
 hark() {
   local level=()
@@ -383,19 +384,19 @@ hark() {
     </dev/null >"$out/says-$2.txt" 2>&1 &
   listener=$!
 }
-ways=(now plain none mute both)
-for block in 0 1 2 3; do
-  for turn in 0 1 2 3 4; do
-    way=${ways[$(((turn + block) % 5))]}
+ways=(now plain mute)
+for block in 0 1 2 3 4 5; do
+  for turn in 0 1 2; do
+    way=${ways[$(((turn + block) % 3))]}
     listener=
     case $way in
     now | mute) hark debug "$way-$block" ;;
-    plain | both) hark plain "$way-$block" ;;
+    plain) hark plain "$way-$block" ;;
     esac
     mute=NO
-    case $way in mute | both) mute=YES ;; esac
+    case $way in mute) mute=YES ;; esac
     sleep 2
-    TEST_RUNNER_WAY=$way TEST_RUNNER_MUTE=$mute TEST_RUNNER_TIMES=6 \
+    TEST_RUNNER_WAY=$way TEST_RUNNER_MUTE=$mute TEST_RUNNER_TIMES=4 \
       xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
       -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
       -only-testing:EnsydoUITests/TourTests/testTrialMirror 2>&1 | tee -a "$out/trial.log" |
@@ -403,8 +404,8 @@ for block in 0 1 2 3; do
     if [ -n "$listener" ]; then
       kill "$listener" || true
       wait "$listener" 2>/dev/null || true
-      for what in signalKeyboardChanged keyboardArbiterClientHandle handleKeyboardChange "canceling paths" \
-        "digitizer did" druid; do
+      for what in signalKeyboardChanged keyboardArbiterClientHandle "handleKeyboardChange: resignFirstResponder" \
+        "canceling paths contacts:.* touching;" "digitizer did" druid; do
         echo " | HEARD $way $block: $what $(grep -c "$what" "$out/says-$way-$block.txt" || true)"
       done
       gzip -f "$out/says-$way-$block.txt"

@@ -36,7 +36,21 @@ nonisolated final class TourTests: XCTestCase {
       for name in ["still", "focus"] {
         try? FileManager.default.removeItem(atPath: "/tmp/ensydo-\(name).json")
       }
-      let app = launch("-demo", "YES", "-mute", given["MUTE"] ?? "NO")
+      let app = launch(
+        "-demo", "YES", "-list", "Moving to the new flat", "-mute", given["MUTE"] ?? "NO")
+      // testComments' row, opened and closed: what a tap that's taken away does to it.
+      let row = app.any("open Order internet for the new flat")
+      _ = row.waitForExistence(timeout: 30)
+      var opened = 0
+      var closed = 0
+      for _ in 0..<3 {
+        if row.isHittable { row.tap() }
+        let close = app.buttons["close card"]
+        guard close.waitForExistence(timeout: 10) else { continue }
+        opened += 1
+        close.tap()
+        if close.waitForNonExistence(timeout: 10) { closed += 1 } else { break }
+      }
       let add = app.buttons["new task"].firstMatch
       let there = add.waitForExistence(timeout: 30)
       if there { add.tap() }
@@ -45,7 +59,7 @@ nonisolated final class TourTests: XCTestCase {
       let kept = app.keyboards.firstMatch.exists
       let says = (try? String(contentsOfFile: "/tmp/ensydo-env.txt", encoding: .utf8)) ?? "?"
       print(
-        " | MIRROR \(way) \(round) there \(there) keys \(keys) kept \(kept)"
+        " | MIRROR \(way) \(round) opened \(opened) closed \(closed) there \(there) keys \(keys) kept \(kept)"
           + " \(stood()) focus [\(focused())]")
       if round == 1 { print(" | ENV \(way) \(says)") }
       app.terminate()
@@ -71,12 +85,16 @@ nonisolated final class TourTests: XCTestCase {
   private func stood() -> String {
     var total = 0.0
     var longest = 0.0
+    var after = 0.0
     var looks = 0
     var writing = 0
+    let asked =
+      entries("focus").last { ($0["what"] as? String ?? "").hasPrefix("asked") }?["at"] as? Double
     for one in entries("still") {
       let took = (one["to"] as? Double ?? 0) - (one["from"] as? Double ?? 0)
       total += took
       longest = max(longest, took)
+      if let asked, one["to"] as? Double ?? 0 > asked { after = max(after, took) }
       for look in one["looks"] as? [[String: Any]] ?? [] {
         looks += 1
         let stack = look["stack"] as? [String] ?? []
@@ -84,7 +102,8 @@ nonisolated final class TourTests: XCTestCase {
       }
     }
     return String(
-      format: "stood %.2f longest %.2f looks %d writing %d", total, longest, looks, writing)
+      format: "stood %.2f longest %.2f as the new task opened %.2f looks %d writing %d", total, longest,
+      after, looks, writing)
   }
 
   // @feature:tasks.complete
