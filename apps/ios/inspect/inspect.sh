@@ -132,6 +132,27 @@ half_typed() {
 ending=$!
 xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/login.mp4" 2>/dev/null &
 recorder=$!
+# What iOS says of the keyboard, and of a finger it lost (scripts/shots.sh, `listen`): kept when it's red.
+xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate '
+  (process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard") OR
+  (process == "backboardd" AND eventMessage CONTAINS "canceling paths contacts")' \
+  </dev/null >"$out/ios-says.txt" 2>&1 &
+listener=$!
+# As each test fails: when its field had the focus and lost it, and how long the app stood still. The
+# next test starts new logs.
+watch_tests() {
+  local line
+  while IFS= read -r line; do
+    case $line in
+    *"Test Case "*" started"*) rm -f /tmp/ensydo-touches.json /tmp/ensydo-focus.json /tmp/ensydo-still.json ;;
+    *"Test Case "*" failed ("*)
+      python3 scripts/focus.py login || true
+      python3 scripts/still.py login || true
+      cp /tmp/ensydo-still.json "$out/login-still.json" 2>/dev/null || true
+      ;;
+    esac
+  done
+}
 status=0
 # xcodebuild hands TEST_RUNNER_X to the tests as X.
 TEST_RUNNER_ENSYDO_SERVER=$url TEST_RUNNER_ENSYDO_EMAIL=$email TEST_RUNNER_ENSYDO_PASSWORD=$password \
@@ -143,7 +164,7 @@ TEST_RUNNER_ENSYDO_SERVER=$url TEST_RUNNER_ENSYDO_EMAIL=$email TEST_RUNNER_ENSYD
   -collect-test-diagnostics never -only-testing:EnsydoUITests/AccountTests \
   -only-testing:EnsydoUITests/DraftsTests -only-testing:EnsydoUITests/LockTests \
   -only-testing:EnsydoUITests/MailedCodeTests \
-  -resultBundlePath "$out/login.xcresult" >"$out/login.log" 2>&1 || {
+  -resultBundlePath "$out/login.xcresult" 2>&1 | tee "$out/login.log" | watch_tests || {
   status=1
   grep -E "error:|failed" "$out/login.log" | sort -u | head -20 || true
 }
@@ -153,18 +174,20 @@ grep "^ | " "$out/login.log" || true
 crashes() {
   find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
 }
+kill "$listener" 2>/dev/null || true
+wait "$listener" 2>/dev/null || true
 if [ "$status" != 0 ]; then
   xcrun simctl spawn "$sim" log show --last 10m --style compact \
     --predicate 'process == "Ensydo" AND (messageType == error OR messageType == fault)' \
     >"$out/app.log" 2>&1 || true
-  # A test's finger that the simulator lost before it was lifted (scripts/shots.sh, `listen`).
-  xcrun simctl spawn "$sim" log show --last 20m --style compact \
-    --predicate 'process == "backboardd" AND eventMessage CONTAINS "canceling paths contacts"' 2>/dev/null |
-    grep "backboardd\[.*canceling paths contacts.*touching" | cut -c1-23 |
+  grep "backboardd\[.*canceling paths contacts.*touching" "$out/ios-says.txt" | cut -c1-23 |
     sed 's/^/ | touch: backboardd cancelled a finger that was down, UTC /' || true
   # Read before a later start of the app writes one of its own.
   sleep 10
   crashes
+  gzip -f "$out/ios-says.txt"
+else
+  rm -f "$out/ios-says.txt"
 fi
 kill -INT "$recorder" || true
 wait "$recorder" || true
