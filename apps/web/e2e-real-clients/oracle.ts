@@ -81,6 +81,14 @@ const oneAfter = (time: string, by: string) => {
   return formatHlc({ wall, counter: counter + 1, device: parseHlc(by).device });
 };
 
+/** When a value was written, also one brought over from another copy (moved.rs, `written_at`) */
+const writtenAt = (r: Rec, name: string) => {
+  const t = timeOf(r.payload!, name);
+  const note = (field(r, 'broughtAt') as Record<string, Payload> | undefined)?.[name];
+  const at: unknown = note?.t === t && timeOf(note, 'at') === t ? note.fields?.at : undefined;
+  return typeof at === 'string' ? at : t;
+};
+
 /** Values as text, whatever the order of their keys */
 export function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
@@ -528,7 +536,8 @@ export class Oracle {
    * Whether a task's value is a newer one that, before the backups, was last seen under the ID of an
    * original that's gone (nightly seed 964894): a backup still had that, and what was changed in it goes to where it
    * moved (moved.rs, `merge_into_moved`). Written over one, a value gets a new time even if it's the
-   * older, so this goes by when it was written there, and by the kernel's own note of that.
+   * older, so this goes by when it was written there, and by the kernel's own note of that and of
+   * when the one it replaced was written.
    */
   #broughtOver(r: Rec, is: Rec, name: string, gone: (id: string) => boolean) {
     const strategies: Record<string, string> = MERGE_STRATEGIES.item;
@@ -545,7 +554,7 @@ export class Oracle {
         const seen = this.#beforeBackups?.get(`${id} ${name}`);
         if (!former.includes(id) || this.#keys.get(id) !== keyOf(r)) return false;
         if (!gone(id) || seen?.value !== text(field(is, name)) || seen.stamp <= was) return false;
-        const note = { t: now, fields: { at: seen.stamp } };
+        const note = { t: now, fields: { at: seen.stamp, over: writtenAt(r, name) } };
         return (
           now === oneAfter(seen.stamp > newest ? seen.stamp : newest, seen.stamp) &&
           text((field(is, 'broughtAt') as Record<string, unknown> | undefined)?.[name]) ===
