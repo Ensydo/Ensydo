@@ -65,6 +65,9 @@
   import { saveToken } from '#lib/native/vault.js';
   import { offerToSave } from '#lib/password-manager.js';
 
+  /** How long Start syncing's form waits for what the server offers, at most */
+  const HOLD_MOVE_MS = 1000;
+
   // The app asks which server to use; the web app is served by it.
   let server = $state(serverUrl() || DEFAULT_SERVER);
   /**
@@ -188,15 +191,38 @@
 
   /**
    * What the server offers; unknown while loading (or when it can't be reached). Known at once
-   * when the start screen asked just before, so this screen is whole in its first frame.
+   * when the screen before (the start screen, Start syncing) asked, so this screen is whole in its
+   * first frame.
    */
-  const known = isBundled ? undefined : knownAuthMethods('');
+  const askedAt = origin();
+  const known = askedAt === null ? undefined : knownAuthMethods(askedAt);
   let methods = $state<AuthMethods | null>(known?.methods ?? null);
   /** Still asking the server: until it answers, `offers` is only the fallback. */
   let methodsLoading = $state(!known);
   /** If the server can't tell, offer the login and let the server say no. */
   const fallback: AuthMethods = { password: true, signup: false };
   const offers = $derived(methods ?? fallback);
+  /**
+   * Start syncing's move, opened again (a reload) while the server hasn't said yet whether it takes
+   * new accounts: Log in and Create your account differ in height, and one turning into the other
+   * moved "Keep using this device only" away under the pointer (KVPLU2of). So no form for a moment;
+   * most answers come within it.
+   */
+  let holdMove = $state(app.moving && askedAt !== null && !known);
+  /**
+   * No answer in that moment: the sign-up form, and it stays whatever the answer turns out to be
+   * (someone may be typing in it, or have their code). Log in is its other tab, and a server that
+   * takes no new accounts says so when it's sent.
+   */
+  let keepSignup = $state(false);
+  $effect(() => {
+    const timer = setTimeout(() => {
+      if (holdMove) keepSignup = true;
+      holdMove = false;
+    }, HOLD_MOVE_MS);
+    return () => clearTimeout(timer);
+  });
+  const takesSignup = $derived(offers.signup || keepSignup);
 
   const hostOf = (at: string | null) => (at ? new URL(at).hostname : null);
   /** The server the invitation is for, as the join line names it. */
@@ -221,6 +247,8 @@
     const at = origin();
     if (at === null) return;
     let stale = false;
+    // Another server typed in the app: what it says counts.
+    if (at !== askedAt) keepSignup = holdMove = false;
     // (Already known: nothing changes on the screen while it's asked again.)
     if (!knownAuthMethods(at)) methodsLoading = true;
     const ask = () =>
@@ -229,10 +257,11 @@
           if (!stale) methods = got;
         })
         .catch(() => {
-          if (!stale) methods = null;
+          // (Asked again a while after the screen before did: what that one heard still holds.)
+          if (!stale) methods = at === askedAt ? (known?.methods ?? null) : null;
         })
         .finally(() => {
-          if (!stale) methodsLoading = false;
+          if (!stale) methodsLoading = holdMove = false;
         });
     // (The web asks at once: the start screen's answer is kept, so Log in is whole in its first
     // frame. The app waits a moment, a server address being typed.)
@@ -244,11 +273,11 @@
   });
   // A server that takes no new accounts: Start syncing logs in instead.
   $effect(() => {
-    if (!methodsLoading && !offers.signup && mode === 'signup') untrack(() => (mode = 'login'));
+    if (!methodsLoading && !takesSignup && mode === 'signup') untrack(() => (mode = 'login'));
   });
   /** Signing up, if the server allows it (or with an invitation). */
   const signingUp = $derived(
-    (mode === 'signup' && offers.signup) || (mode === 'join' && invitation !== null),
+    (mode === 'signup' && takesSignup) || (mode === 'join' && invitation !== null),
   );
   /** Joining with an address other than the one the invitation came to (the setup link has none) */
   const ownAddress = $derived(
@@ -631,8 +660,8 @@
   const ways = $derived.by((): Way[] => {
     const list: Way[] = [];
     // Not before the server answered: More ways appearing once passkeys come in would jump
-    // under the pointer.
-    if (methodsLoading) return list;
+    // under the pointer. (Creating an account has none that depend on the answer.)
+    if (methodsLoading && !signingUp) return list;
     if (!signingUp && mode === 'login' && passkeyOn)
       list.push({
         icon: FingerprintPattern,
@@ -1012,6 +1041,8 @@
       {/if}
     {/snippet}
   </AuthFrame>
+{:else if holdMove && mode === 'signup'}
+  <p class="sr-only">{m.loading()}</p>
 {:else}
   <!-- Log in | Create account: the other one comes in as the next screen would (rAfrtr8h), the card
     changing height to it -->
@@ -1025,7 +1056,7 @@
     >
       {@render notes()}
       {@render serverLine()}
-      {#if offers.signup}
+      {#if takesSignup}
         <!-- An open server: both on one screen. Start syncing creates an account first. -->
         <AuthSwitch
           bind:value={() => (signingUp ? 'signup' : 'login'), switchTab}

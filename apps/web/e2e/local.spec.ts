@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Page, type Request } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import {
   fromBase64,
@@ -636,6 +636,96 @@ test('local mode: start syncing can be called off, back to the tasks on this dev
   await expect(tasks(a).filter({ hasText: 'Stay here' })).toBeVisible();
   await ctx.close();
 });
+
+/** What the server says it offers, on a page that opens without an answer kept from before */
+const answers = {
+  'takes new accounts': { signup: true },
+  'takes no new accounts': { signup: false, inviteOnly: true },
+  "can't be reached": null,
+} as const;
+
+/**
+ * Every place "Keep using this device only" is drawn at, and the titles with it, from the page's
+ * first frame on: a button that moves is missed by whoever is about to click it.
+ */
+const recordPlaces = () => {
+  const drawn: string[] = [];
+  (window as unknown as { drawn: string[] }).drawn = drawn;
+  const look = () => {
+    const box = document.querySelector('[data-testid="move-cancel"]')?.getBoundingClientRect();
+    const title = document.querySelector('[data-testid="auth-card"] h1')?.textContent ?? '';
+    const now = box && `${title} ${Math.round(box.x)},${Math.round(box.y)}`;
+    if (now && !drawn.includes(now)) drawn.push(now);
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+};
+
+for (const [server, offers] of Object.entries(answers)) {
+  // @feature:sync.start
+  test(`start syncing, opened again: "Keep using this device only" stays in its place when the server's answer comes (it ${server}, KVPLU2of)`, async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext();
+    const a = await ctx.newPage();
+    await getStarted(a);
+    await addTask(a, 'Stay here');
+    await a.getByTestId('sidebar-account').click();
+    await a.getByTestId('menu-start-syncing').click();
+    await a.getByTestId('sync-start-go').click();
+    const back = a.getByTestId('move-cancel');
+    await expect(back).toBeVisible();
+
+    const body = (await (await a.request.get('/api/auth/methods')).json()) as object;
+    let wait: () => Promise<unknown>;
+    await a.route('**/api/auth/methods', async (route) => {
+      await wait();
+      if (offers) await route.fulfill({ json: { ...body, ...offers } });
+      else await route.abort();
+    });
+    await a.addInitScript(recordPlaces);
+    const isAsked = (r: Request) => r.url().endsWith('/api/auth/methods');
+    const answered = () =>
+      offers
+        ? a.waitForEvent('requestfinished', isAsked)
+        : a.waitForEvent('requestfailed', isAsked);
+    const drawnOnce = async () => {
+      await expect(back).toBeVisible();
+      expect(await a.evaluate(() => (window as unknown as { drawn: string[] }).drawn)).toHaveLength(
+        1,
+      );
+    };
+
+    // A moment after the screen opened.
+    wait = () => new Promise((r) => setTimeout(r, 200));
+    const soon = answered();
+    await a.reload();
+    await soon;
+    await drawnOnce();
+
+    // Long after: the sign-up form and its way back came without the answer, and stay.
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    wait = () => held;
+    await a.reload();
+    await expect(back).toBeVisible();
+    const signUp = a.getByRole('heading', { name: 'Create your account' });
+    await expect(signUp).toBeVisible();
+    await a.getByLabel('Email').fill('typing@example.test');
+    const place = (await back.boundingBox())!;
+    const late = answered();
+    release();
+    await late;
+    // (The answer read, and a frame drawn with it.)
+    await a.waitForTimeout(300);
+    await drawnOnce();
+    await expect(signUp).toBeVisible();
+    await expect(a.getByLabel('Email')).toHaveValue('typing@example.test');
+    await a.mouse.click(place.x + place.width / 2, place.y + place.height / 2);
+    await expect(tasks(a).filter({ hasText: 'Stay here' })).toBeVisible();
+    await ctx.close();
+  });
+}
 
 // @feature:sync.start
 test("sync flow: the browser's Back goes back one step, not past the page (YFhqmyzw)", async ({
