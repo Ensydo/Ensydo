@@ -69,6 +69,13 @@ struct DrawingPage: UIViewRepresentable {
       }, { once: true });
       """
 
+    /// The second one comes when the first is on the screen.
+    private static let seen = """
+      requestAnimationFrame(() => requestAnimationFrame(() =>
+        webkit.messageHandlers.drawing.postMessage('{"t":"seen"}')));
+      0
+      """
+
     private let drawing: Drawing
     private let page: Int
     var closed = false
@@ -80,7 +87,12 @@ struct DrawingPage: UIViewRepresentable {
 
     /// The page, once iOS has the rule that it asks for nothing outside.
     func open(_ view: WKWebView) {
-      drawing.connect(page) { [weak view] text in
+      drawing.connect(
+        page,
+        look: { [weak view] in
+          view?.evaluateJavaScript(Self.seen, in: nil, in: Self.world, completionHandler: nil)
+        }
+      ) { [weak view] text in
         view?.callAsyncJavaScript(
           "tell(text)", arguments: ["text": text], in: nil, in: Self.world, completionHandler: nil)
       }
