@@ -42,6 +42,7 @@ import type { PasskeyUnlock } from './passkeys';
 import { forgetLink, keepLink, parseLink, type LinkRequest } from './device-link';
 import { JOIN_KEY, parseJoinLink, sameServer, type JoinAsk } from './join-link';
 import { forgetHandoff, type HandoffRequest } from './app-handoff';
+import { halfWritten } from './half-written';
 import { m } from './i18n';
 import { native } from './native/bridge';
 import {
@@ -150,6 +151,8 @@ class App {
   joinToken = $state<string | null>(localStorage.getItem(JOIN_KEY));
   /** Unsynced changes a logout would lose, while LogoutDialog asks whether to go ahead. */
   logoutPending = $state<number | null>(null);
+  /** Something half-written would be lost too, or only that (`logoutPending` is 0) */
+  logoutUnfinished = $state(false);
 
   private readonly account = new Account(this);
   private readonly profiles = new Profiles(this);
@@ -831,11 +834,14 @@ class App {
         this.keptCounted = this.db ? keptEdits.left(this.db.name) : 0;
         if (!this.local) changes += this.keptCounted;
         const unsynced = changes + queued + files || (this.db && !open ? 1 : 0);
-        if (unsynced === 0 || force) break;
+        // Never synced, so no other try takes it along: only asking helps (half-written.ts).
+        const unfinished = !force && !this.local && (await halfWritten(this.db, this.engine));
+        if ((unsynced === 0 && !unfinished) || force) break;
         open?.();
         open = null;
         held(false);
         if (again && (changes || queued) && !this.local && this.sync === 'synced') continue;
+        this.logoutUnfinished = unfinished;
         this.logoutPending = unsynced;
         return false;
       }

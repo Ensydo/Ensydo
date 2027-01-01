@@ -203,6 +203,7 @@
       }
     }
   ],
+  "logout_unfinished": "Nicht gesendete Kommentare, angefangene neue Aufgaben und noch nicht hochgeladene Anhänge gehen verloren.",
   "rk_copy_failed": "Kopieren hat nicht geklappt. Markiere den Schlüssel und kopiere ihn von Hand.",
   "rk_save_pdf": "Als PDF speichern",
   "rk_pdf_failed": "Das PDF ließ sich nicht erstellen. Kopiere den Schlüssel oder lade ihn als Textdatei herunter.",
