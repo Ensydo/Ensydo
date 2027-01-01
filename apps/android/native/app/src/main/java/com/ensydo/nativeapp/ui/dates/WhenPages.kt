@@ -109,25 +109,26 @@ fun whenPages(
         onDispose { beside?.value = null }
     }
     var stack by rememberSaveable { mutableStateOf(listOf(first)) }
-    val open = { p: WhenPage -> if (p !in stack) stack = stack + p }
+    // One page further from [from]: only while it shows, so a second tap while the next slides in adds none.
+    val open = { from: WhenPage, p: WhenPage -> if (stack.last() == from) stack = stack + p }
     // One page back from [p]: nothing more when it's on its way out already (a second tap).
     val up = { p: WhenPage -> if (stack.size > 1 && stack.last() == p) stack = stack.dropLast(1) }
     SheetPages(stack, onBack = { if (stack.size > 1) stack = stack.dropLast(1) }) { p ->
         // (Its first, whatever [first] says by now: the sheet may be on its way out.)
         val own = if (p == stack.first()) nav else SheetNav({ up(p) }, { up(p) }, nav.close)
         when (p) {
-            WhenPage.Main -> MainPage(m, own, onEdit, read, typed, full, open)
-            WhenPage.Time -> TimePage(m.pickerStart?.time, own, deadline = false, onEdit) { open(WhenPage.OtherTime) }
+            WhenPage.Main -> MainPage(m, own, onEdit, read, typed, full) { open(p, it) }
+            WhenPage.Time -> TimePage(m.pickerStart?.time, own, deadline = false, onEdit) { open(p, WhenPage.OtherTime) }
             WhenPage.OtherTime -> OtherTimePage(m.pickerStart?.time, own, deadline = false, onEdit)
             WhenPage.Duration -> LengthPage(m.length, own, leaving = stack.last() != p, onEdit)
-            WhenPage.Repeat -> RepeatsPage(m, own, onEdit) { open(WhenPage.CustomRepeat) }
+            WhenPage.Repeat -> RepeatsPage(m, own, onEdit) { open(p, WhenPage.CustomRepeat) }
             WhenPage.CustomRepeat -> PickPage(stringResource(R.string.duration_custom), "custom-repeat-page", own) { RepeatPage(m, onEdit) }
-            WhenPage.Reminders -> RemindersPage(m.reminders, own, deadline = false, onEdit, other?.let { { open(WhenPage.OtherReminder) } })
+            WhenPage.Reminders -> RemindersPage(m.reminders, own, deadline = false, onEdit, other?.let { { open(p, WhenPage.OtherReminder) } })
             WhenPage.OtherReminder -> other?.let { OtherReminderPage(m.reminders, own, deadline = false, it, onEdit) }
-            WhenPage.Deadline -> DeadlinePage(m, own, onEdit, open)
-            WhenPage.DeadlineTime -> TimePage(m.deadlineDue?.time, own, deadline = true, onEdit) { open(WhenPage.DeadlineOtherTime) }
+            WhenPage.Deadline -> DeadlinePage(m, own, onEdit) { open(p, it) }
+            WhenPage.DeadlineTime -> TimePage(m.deadlineDue?.time, own, deadline = true, onEdit) { open(p, WhenPage.DeadlineOtherTime) }
             WhenPage.DeadlineOtherTime -> OtherTimePage(m.deadlineDue?.time, own, deadline = true, onEdit)
-            WhenPage.DeadlineReminders -> RemindersPage(m.deadlineReminders, own, deadline = true, onEdit, other?.let { { open(WhenPage.DeadlineOtherReminder) } })
+            WhenPage.DeadlineReminders -> RemindersPage(m.deadlineReminders, own, deadline = true, onEdit, other?.let { { open(p, WhenPage.DeadlineOtherReminder) } })
             WhenPage.DeadlineOtherReminder -> other?.let { OtherReminderPage(m.deadlineReminders, own, deadline = true, it, onEdit) }
         }
     }
