@@ -16,6 +16,7 @@ import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -37,7 +38,12 @@ internal data class ShapeRing(private val shape: Shape) : IndicationNodeFactory 
     override fun create(interactionSource: InteractionSource): DelegatableNode = RingNode(interactionSource, shape)
 }
 
-private class RingNode(private val source: InteractionSource, private val shape: Shape? = null) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+/** [FocusRing] for a tap much wider than what it shows: [width] wide, in its middle. */
+internal data class MiddleRing(private val width: Dp) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = RingNode(interactionSource, width = width)
+}
+
+private class RingNode(private val source: InteractionSource, private val shape: Shape? = null, private val width: Dp? = null) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
     private var focused = false
 
     override fun onAttach() {
@@ -65,6 +71,7 @@ private class RingNode(private val source: InteractionSource, private val shape:
             return drawOutline(shape.createOutline(size, layoutDirection, this), currentValueOf(LocalColors).foreground, style = Stroke(w * 2))
         }
         val r = minOf(8.dp.toPx(), size.minDimension / 2)
-        drawRoundRect(currentValueOf(LocalColors).foreground, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r), style = Stroke(w))
+        val wide = width?.toPx()?.coerceAtMost(size.width) ?: size.width
+        drawRoundRect(currentValueOf(LocalColors).foreground, Offset((size.width - wide + w) / 2, w / 2), Size(wide - w, size.height - w), CornerRadius(r), style = Stroke(w))
     }
 }
