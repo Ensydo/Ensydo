@@ -22,10 +22,11 @@ wait 800
 type "Dowels"
 key ENTER
 wait 800
-back
-wait 1200
+# (Ticked with the keyboard still up: without it, a tip on checklists may cover the line.)
 tap "~checklist-check-[5]"
 wait 1200
+back
+wait 1500
 shot lines
 tap "~checklist-text-[2]"
 wait 1500
@@ -70,6 +71,6 @@ shot swiped
 tap detail-more
 wait 1200
 tap menu-comment
-wait 2000
+wait 4000
 shot comment-asked
 tasks end
