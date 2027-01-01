@@ -429,6 +429,15 @@ export const startCutoff = coldCutoff();
 export const dbName = (userId: string) => `ensydo-${userId}`;
 
 /**
+ * Deletes a user's database and leaves it deleted: a read or write still under way (a queue that
+ * hung, native/queue.ts) fails instead of opening it again.
+ */
+export async function dropDb(db: EnsydoDb) {
+  db.close({ disableAutoOpen: true });
+  await db.delete();
+}
+
+/**
  * Everything this device keeps of a user's data: their database (`name`, dbName), search by
  * meaning's index of it (lib/meaning/db.ts), and Ask's key and what it sent (lib/ai/store.ts).
  */
