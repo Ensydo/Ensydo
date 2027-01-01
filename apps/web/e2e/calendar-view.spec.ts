@@ -569,7 +569,8 @@ test('month: a full day shows as many items as fit, then "n more" for the rest',
       })),
     );
   });
-  await a.setViewportSize({ width: 1440, height: 1000 });
+  // High enough for more than four in a month of six weeks too (January 2027).
+  await a.setViewportSize({ width: 1440, height: 1200 });
   await a.getByTestId('tool-calendar').click();
   const page = a.getByTestId('calendar-page');
   await a.keyboard.press('m');
