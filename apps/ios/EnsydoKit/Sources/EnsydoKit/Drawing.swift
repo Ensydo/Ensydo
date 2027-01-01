@@ -152,7 +152,7 @@ import Observation
       if let left, ended || readOnly { files.offer(left, for: purpose, replaces: now.id) }
       if ended { return }
       if !readOnly, let left {
-        (kept, changed, takenOver) = (left, true, true)
+        (kept, takenOver) = (left, true)
       } else {
         let opened = await files.open(now, of: purpose.task)
         if ended {
@@ -267,7 +267,11 @@ import Observation
     case .ready:
       ready = true
       await give()
-    case .opened: if given, stage == .loading { stage = .open }
+    case .opened:
+      guard given, stage == .loading else { return }
+      stage = .open
+      // Seen now, so closing saves it.
+      if takenOver { changed = true }
     case .failed: fail()
     case .changed: if !readOnly { changed = true }
     case .close: leaving += 1
@@ -322,6 +326,11 @@ import Observation
     // Gone meanwhile: that kept it its own way.
     guard !ended else { return true }
     end()
+    // Drawn before and never shown this time: not saved unseen, it stays offered.
+    if takenOver, !changed {
+      if let kept { files.offer(kept, for: purpose, replaces: file?.id) }
+      return true
+    }
     // A new one with nothing on it isn't one.
     if let kept {
       if file == nil, blank { files.letGo([kept]) } else { place?(kept, file) }
