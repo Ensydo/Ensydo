@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { haveAccount, ownAddress, settled, setUp, test, touchAgain } from './helpers';
 
 /**
@@ -128,13 +128,15 @@ test(
       s.open(await s.list('Home', { tasks: ['Call the plumber'] }));
     });
     await touchAgain(a);
-    const pages: [string, () => Promise<void>][] = [
-      ['list', async () => {}],
-      ['habits', () => a.goto('/routines').then(() => {})],
-      ['settings', () => a.goto('/settings').then(() => {})],
+    // (Each with something of its own: a page that has loaded may have nothing on it yet.)
+    const pages: [string, () => Promise<unknown>, Locator][] = [
+      ['list', async () => {}, a.getByTestId('task').filter({ hasText: 'Call the plumber' })],
+      ['habits', () => a.goto('/routines'), a.getByTestId('habits')],
+      ['settings', () => a.goto('/settings'), a.getByTestId('settings-profile-card')],
     ];
-    for (const [name, open] of pages) {
+    for (const [name, open, own] of pages) {
       await open();
+      await expect(own).toBeVisible();
       await settled(a);
       expect(await underBars(a, false), name).toEqual([]);
     }
