@@ -1,5 +1,14 @@
 import { expect, type BrowserContext, type Page, type Route } from '@playwright/test';
-import { account, anotherDevice, loginScreen, setUp, tasks, test } from './helpers';
+import {
+  account,
+  anotherDevice,
+  appOpened,
+  login,
+  loginScreen,
+  setUp,
+  tasks,
+  test,
+} from './helpers';
 
 /** The page's requests to `url` wait from when they come in (`asked`) until `go` */
 async function held(page: Page, url: string) {
@@ -147,5 +156,67 @@ test('a tab closed with a change that came too late has the logout say so (9oIYP
   await logout.go();
   await expect(loginScreen(a)).toBeVisible();
   await expect(a.getByText("Your last change wasn't saved.")).toBeVisible();
+  await ctx.close();
+});
+
+// @feature:account.logout
+test('Done tapped on a reminder during a logout leaves nothing behind for the next login (9oIYPZqK)', async ({
+  browser,
+}) => {
+  const user = `e2e-out-push-${Date.now()}`;
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  let itemId = '';
+  await setUp(page, user, async (s) => {
+    await s.tasks(s.inbox, ['Call the bank']);
+    itemId = s.inbox.tasks['Call the bank'];
+  });
+  await expect(tasks(page)).toHaveCount(1);
+  const dbs = () =>
+    page.evaluate(async () =>
+      (await indexedDB.databases()).map((d) => d.name!).filter((n) => n.startsWith('ensydo-')),
+    );
+  const [db] = await dbs();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const [worker] = ctx.serviceWorkers();
+  const logout = await held(page, '**/api/auth/logout');
+  await account(page, 'Log out');
+  await logout.asked;
+  // (No permission for real notifications here: the tap as the browser hands it over.)
+  await worker.evaluate(
+    (data) => {
+      const tap = Object.assign(new Event('notificationclick'), {
+        action: 'done',
+        notification: { data, close: () => {} },
+        waitUntil: (p: Promise<unknown>) =>
+          Object.assign(self, {
+            tapped: p.then(
+              () => 'saved',
+              () => 'refused',
+            ),
+          }),
+      });
+      self.dispatchEvent(tap);
+    },
+    {
+      type: 'reminder',
+      userId: db.slice('ensydo-'.length),
+      spaceId: '',
+      itemId,
+      fireAt: new Date().toISOString(),
+    },
+  );
+  // It waits for the logout.
+  await expect
+    .poll(() => page.evaluate(async () => (await navigator.locks.query()).pending?.length))
+    .toBeGreaterThan(0);
+  await logout.go();
+  await expect(loginScreen(page)).toBeVisible();
+  const tapped = () => (self as unknown as { tapped: Promise<string> }).tapped;
+  expect(await worker.evaluate(tapped)).toBe('refused');
+  expect(await dbs()).toEqual([]);
+  await login(page, user);
+  await appOpened(page);
+  await expect(tasks(page)).toHaveCount(1);
   await ctx.close();
 });
