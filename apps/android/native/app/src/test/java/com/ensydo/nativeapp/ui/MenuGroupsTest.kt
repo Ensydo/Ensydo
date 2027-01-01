@@ -2,10 +2,6 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -53,15 +49,12 @@ class MenuGroupsTest : NotesComposeTest() {
         assertEquals(line, (at("delete").top - at("describe").bottom).value, 0.5f)
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun aSwitchersMarginIsTheSameOnEverySide() {
         rule.setContent {
             EnsydoTheme {
                 Column(Modifier.width(300.dp)) {
-                    Segments(Modifier.testTag("track")) {
-                        for (i in 0..1) SegmentedButton(i == 0, {}, SegmentedButtonDefaults.itemShape(i, 2), Modifier.testTag("part$i")) { Text("$i") }
-                    }
+                    Segments(List(2) { Segment("$it", "part$it") }, 0, Modifier.testTag("track")) {}
                 }
             }
         }
