@@ -34,6 +34,7 @@ run() {
 run testPictures pictures
 run testColumns columns
 run testTypingBeside typing-beside
+run testDrawingBeside drawing-beside
 run testGuideBeside guide-beside
 run testNarrowWindow narrow
 run testWindowsButtons buttons
