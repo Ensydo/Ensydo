@@ -2,8 +2,8 @@ import XCTest
 
 /// A login the server ends while a new task is half typed, under a task's open card, and while a
 /// calendar is being added. inspect/inspect.sh gives the account and ends its login once a task
-/// "End this login" is there, then once one ends in "End it again", then once a file `end` is in
-/// the folder it names. Without them: skipped.
+/// "End this login" and a file `typed` in the folder it names are there, then once a task ends in
+/// "End it again", then once a file `end` is in the folder. Without them: skipped.
 nonisolated final class LockTests: XCTestCase {
   override func setUp() { continueAfterFailure = false }
 
@@ -48,6 +48,7 @@ nonisolated final class LockTests: XCTestCase {
     // At once the next one, which the end finds half typed.
     newTask()
     task.enter("Half a thou")
+    try Data().write(to: URL(filePath: signals).appending(path: "typed"))
     Thread.sleep(forTimeInterval: 25)
     XCTAssert(task.exists, "locked over what's being typed")
     XCTAssertEqual(task.stringValue, "Half a thou")
