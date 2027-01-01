@@ -408,6 +408,20 @@ for block in 0 1 2 3 4 5; do
         "canceling paths contacts:.* touching;" "digitizer did" druid; do
         echo " | HEARD $way $block: $what $(grep -c "$what" "$out/says-$way-$block.txt" || true)"
       done
+      # What everything said around a finger taken away: read afterwards, so it slows nothing down.
+      grep "backboardd\[.*canceling paths contacts.*touching" "$out/says-$way-$block.txt" | cut -c1-23 |
+        while read -r lost; do
+          echo " | LOST $way $block $lost"
+          python3 - "$lost" <<'PY' >"$out/around.txt"
+import datetime, sys
+at = datetime.datetime.strptime(sys.argv[1], "%Y-%m-%d %H:%M:%S.%f")
+for s in (-3, 1):
+    print((at + datetime.timedelta(seconds=s)).strftime("%Y-%m-%d %H:%M:%S"))
+PY
+          xcrun simctl spawn "$sim" log show --style compact --info --start "$(sed -n 1p "$out/around.txt")" \
+            --end "$(sed -n 2p "$out/around.txt")" </dev/null 2>/dev/null |
+            gzip >"$out/around-$way-$block-${lost:11:2}${lost:14:2}${lost:17:2}.txt.gz" || true
+        done || true
       gzip -f "$out/says-$way-$block.txt"
     fi
   done

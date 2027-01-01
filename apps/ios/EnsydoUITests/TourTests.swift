@@ -44,16 +44,23 @@ nonisolated final class TourTests: XCTestCase {
       var opened = 0
       var closed = 0
       for _ in 0..<3 {
-        if row.isHittable { row.tap() }
+        if row.isHittable {
+          print(" | TAP \(way) row \(stamp())")
+          row.tap()
+        }
         let close = app.buttons["close card"]
         guard close.waitForExistence(timeout: 10) else { continue }
         opened += 1
+        print(" | TAP \(way) close \(stamp())")
         close.tap()
         if close.waitForNonExistence(timeout: 10) { closed += 1 } else { break }
       }
       let add = app.buttons["new task"].firstMatch
       let there = add.waitForExistence(timeout: 30)
-      if there { add.tap() }
+      if there {
+        print(" | TAP \(way) plus \(stamp())")
+        add.tap()
+      }
       let keys = app.keyboards.firstMatch.waitForExistence(timeout: 15)
       look(3)
       let kept = app.keyboards.firstMatch.exists
@@ -68,10 +75,12 @@ nonisolated final class TourTests: XCTestCase {
       let plus = app.buttons["add"].firstMatch
       var held = "no plus"
       if plus.waitForExistence(timeout: 10), plus.isHittable {
+        print(" | TAP \(way) hold \(stamp())")
         plus.press(forDuration: 1)
         let note = app.buttons["Note"].firstMatch
         held = "no menu"
         if note.waitForExistence(timeout: 10) {
+          print(" | TAP \(way) menu \(stamp())")
           note.tap()
           held = app.field("title").waitForExistence(timeout: 10) ? "took" : "missed"
           if held == "missed", !note.exists { held = "missed, menu gone" }
@@ -80,6 +89,14 @@ nonisolated final class TourTests: XCTestCase {
       print(" | HELD \(way) \(round) \(held)")
       app.terminate()
     }
+  }
+
+  private func stamp() -> String {
+    let format = DateFormatter()
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.timeZone = TimeZone(identifier: "UTC")
+    format.dateFormat = "HH:mm:ss.SSS"
+    return format.string(from: .now)
   }
 
   private func entries(_ name: String) -> [[String: Any]] {
