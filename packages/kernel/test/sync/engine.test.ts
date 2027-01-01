@@ -10373,6 +10373,105 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     }
   });
 
+  // `during` has what happens in the middle of a device's sync: before and after each of its
+  // requests, counted from the first one. C is offline until it says otherwise.
+  it('has a line once that a repeating task got on one device while two others moved it and wrote on (2YpxOSV5)', async () => {
+    const { server, engines, from, to } = await devices(3);
+    const during: Record<string, string[]> = {
+      '1:4': ['1 add L1'],
+      '2:9': ['1 sync'],
+      '2:11': ['2 add L2'],
+      '0:18': ['2 sync'],
+      '2:19': ['0 add L3'],
+      '0:25': ['2 undo', '2 sync'],
+      '1:8': ['0 sync'],
+    };
+    const steps = ['0 add L0', '0 sync', '0 item box', '2 tick', '0 sync', '2 undo', '2 tick'];
+    steps.push('0 move', '1 online', '2 sync', '0 note', '1 sync');
+    const requests = [0, 0, 0];
+    const online = [true, true, true];
+    const syncing = new Set<number>();
+    let deep = 0;
+    const ticked: (() => Promise<unknown>)[] = [];
+
+    const play = async (step: string) => {
+      const [device, what, text = ''] = step.split(' ');
+      const d = Number(device);
+      const e = engines[d]!;
+      if (what === 'sync') {
+        if (syncing.has(d) || !online[d]) return;
+        syncing.add(d);
+        try {
+          await e.sync();
+        } finally {
+          syncing.delete(d);
+        }
+        return;
+      }
+      const open = (await e.storage.all()).filter((r) => {
+        const f = r.payload?.type === 'item' ? r.payload.fields : null;
+        return f?.title === 'x' && !f.deletedAt && !f.completedAt;
+      });
+      const r = open.find((o) => o.spaceId === to) ?? open[0]!;
+      const f = await fieldsOf(e, r.id);
+      await new Promise((done) => setTimeout(done, 2));
+      if (what === 'online') online[d] = true;
+      else if (what === 'add') await updateItem(e, r.id, { body: `${f.body}\n\n${text}` });
+      else if (what === 'item') {
+        await setChecklistMode(e, r.id, { on: true });
+        await changeChecklist(e, r.id, { op: 'add', text, line: text });
+      } else if (what === 'move') await moveTree(e, r.id, to);
+      else if (what === 'note') {
+        await setChecklistMode(e, r.id, { on: false });
+        await updateItem(e, r.id, { kind: 'note' });
+      } else if (what === 'tick') {
+        const done = await completeItem(e, r.id, new Date());
+        ticked[d] = () => undoComplete(e, r.id, f, done!);
+      } else await ticked[d]!();
+      await new Promise((done) => setTimeout(done, 2));
+    };
+    engines.forEach((e, d) => {
+      const inner = server.transport();
+      const between = async () => {
+        if (!online[d]) throw new TypeError('offline');
+        if (deep === 3) return;
+        deep++;
+        for (const step of during[`${d}:${requests[d]!++}`] ?? []) await play(step);
+        deep--;
+      };
+      const around =
+        <A extends unknown[], R>(send: (...args: A) => Promise<R>) =>
+        async (...args: A) => {
+          await between();
+          const answer = await send(...args);
+          await between();
+          return answer;
+        };
+      (e as unknown as { transport: Transport }).transport = {
+        ...inner,
+        push: around(inner.push),
+        pull: around(inner.pull),
+      };
+    });
+
+    const start = { date: new Date().toISOString().slice(0, 10) };
+    const repeat = { freq: 'daily', interval: 1 } as const;
+    await createItem(engines[0]!, from, { title: 'x', order: 'a0', body: 'top', start, repeat });
+    for (let i = 0; i < 2; i++) for (const d of [0, 1, 2]) await play(`${d} sync`);
+    online[1] = false;
+    for (const step of steps) await play(step);
+    for (const key of Object.keys(during)) delete during[key];
+    for (let i = 0; i < 5; i++) for (const d of [0, 1, 2]) await play(`${d} sync`);
+
+    for (const e of engines) {
+      const all = (await e.storage.all()).map((r) => r.payload);
+      const open = all.flatMap((p) => (p?.type === 'item' && p.fields.title === 'x' ? [p] : []));
+      const f = open.map((p) => p.fields).find((q) => !q.deletedAt && !q.completedAt)!;
+      const lines = (f.body ?? '').split('\n').filter(Boolean);
+      expect(lines.sort()).toEqual(['- [ ] box', 'L0', 'L1', 'L2', 'L3', 'top']);
+    }
+  });
+
   it('brings a line and the last switch of a checklist over once, though two devices do (2YpxOSV5, TnEimPdQ)', async () => {
     const { server, engines, from, to } = await devices(3);
     const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
