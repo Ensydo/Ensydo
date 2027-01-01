@@ -307,8 +307,9 @@ test('a logout whose question doesn’t load deletes nothing, and every tab stil
 }) => {
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const a = await ctx.newPage();
-  await setUp(a, `e2e-out-question-${Date.now()}`, (s) => s.tasks(s.inbox, ['Milk', 'Bread']));
+  // (Before the page opens: once idle it loads every part ahead (lib/lazy.svelte.ts), this one too.)
   const file = await logoutFile(a, 'Log out anyway?', (route) => route.abort());
+  await setUp(a, `e2e-out-question-${Date.now()}`, (s) => s.tasks(s.inbox, ['Milk', 'Bread']));
   // (As above: it started over already.)
   await a.evaluate(() => sessionStorage.setItem('ensydo:reloaded', String(Date.now())));
   const b = await ctx.newPage();
@@ -322,8 +323,9 @@ test('a logout whose question doesn’t load deletes nothing, and every tab stil
   await expect(tasks(b)).toHaveText(['Bread']);
   const ended: string[] = [];
   a.on('request', (r) => void (r.url().endsWith('/api/auth/logout') && ended.push(r.url())));
+  const before = file.asked;
   await account(a, 'Log out');
-  await expect.poll(() => file.asked).toBeGreaterThan(0);
+  await expect.poll(() => file.asked).toBeGreaterThan(before);
   await expect(a.getByRole('alertdialog')).toHaveCount(0);
   await expect(tasks(a)).toHaveText(['Bread']);
   // Neither tab is held: what one changes shows in the other, and the keys work in both.
