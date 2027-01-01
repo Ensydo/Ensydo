@@ -48,6 +48,7 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -365,6 +366,8 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit, toAd
                 lifted = lifted,
                 drag = HoldDrag(
                     onStart = {
+                        // (Over the line typed in, this one or another, it would go along or cover the lines.)
+                        fields.values.toList().forEach { it.closeMenu() }
                         dragged = line.id
                         dragIds = ids
                         startSpans = spans.toMap()
@@ -406,6 +409,9 @@ private class HoldDrag(val onStart: () -> Unit, val onMove: (Float) -> Unit, val
 private class LineField {
     val focus = FocusRequester()
     var toEnd: () -> Unit = {}
+
+    /** Closes the menu over its text ("Select all", Copy …), if it's the one typed in. */
+    var closeMenu: () -> Unit = {}
 
     fun write() {
         toEnd()
@@ -513,7 +519,23 @@ private fun Line(
     var focused by remember { mutableStateOf(false) }
     // Its ✕ was tapped: what's typed in it since isn't kept, nor is it deleted again as it's left.
     var gone by remember(line.id) { mutableStateOf(false) }
-    SideEffect { field.toEnd = { typed = typed.copy(selection = TextRange(typed.text.length)) } }
+    // Its text field's menu closes only as the field is left: the focus goes to [aside] and straight back, which
+    // leaves the keyboard open. What's typed isn't left by that: nothing is kept or deleted.
+    val aside = remember { FocusRequester() }
+    var steppedAside by remember { mutableStateOf(false) }
+    fun closeMenu() {
+        if (!focused) return
+        steppedAside = true
+        runCatching {
+            aside.requestFocus()
+            field.focus.requestFocus()
+        }
+        steppedAside = false
+    }
+    SideEffect {
+        field.toEnd = { typed = typed.copy(selection = TextRange(typed.text.length)) }
+        field.closeMenu = ::closeMenu
+    }
     val own = remember { OwnHold() }
     val keyboard = LocalSoftwareKeyboardController.current
     var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -632,6 +654,7 @@ private fun Line(
             }
             val pad = linePad()
             Box(Modifier.weight(1f)) {
+                Box(Modifier.focusRequester(aside).focusProperties { canFocus = steppedAside }.focusTarget())
                 TextInput(
                     value = typed,
                     onValueChange = { typed = if ('\n' in it.text) it.copy(text = it.text.replace("\n", " ")) else it },
@@ -647,6 +670,7 @@ private fun Line(
                         .then(if (focused) own.here else Modifier)
                         .focusRequester(field.focus)
                         .onFocusChanged {
+                            if (steppedAside) return@onFocusChanged
                             if (focused && !it.isFocused && !gone) {
                                 if (typed.text.isNotBlank()) keep() else if (owner.blurAdds()) onTap(ChecklistTap.Delete(line.id))
                             }
@@ -668,6 +692,8 @@ private fun Line(
                         onLongPress = {},
                         onTap = { at ->
                             val to = laidOut?.takeIf { it.lineCount <= MAX_ROWS }?.getOffsetForPosition(at + from() - Offset(0f, pad.toPx()))
+                            // (What was selected isn't any more, so its menu goes, as with a tap on the words.)
+                            closeMenu()
                             typed = typed.copy(selection = TextRange(to ?: typed.text.length))
                             runCatching { field.focus.requestFocus() }
                             keyboard?.show()

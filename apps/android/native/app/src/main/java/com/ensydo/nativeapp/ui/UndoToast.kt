@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.UndoToast
@@ -230,7 +232,8 @@ private fun placeName(t: UndoToast): String = when {
 /**
  * The toast of the last bulk action, with its Undo, for the web's undo time ([UNDO_MS], longer when
  * the accessibility settings ask for it), beside the + ([MessageHost]). A new toast takes the place of
- * the one before; [onGone] when it times out or is swiped away. Its time waits while it can't be seen ([covered]: a sheet
+ * the one before; [onGone] when it times out or is swiped away. Where it's shown [overKeyboard] it's above an open task's
+ * bottom row while one types there, else behind the keyboard. Its time waits while it can't be seen ([covered]: a sheet
  * over it, or the keyboard) and while a finger is on it, as the web's. A task moved somewhere
  * else than the page on screen ([elsewhere]) has Show too, which opens it there ([onShow], the
  * web's `follow`), as has one an event made; a subtask that's in another section than its parent
@@ -246,6 +249,7 @@ fun BoxScope.UndoHost(
     onShow: (UndoToast) -> Unit = {},
     elsewhere: (UndoToast) -> Boolean = { true },
     covered: () -> Boolean = { false },
+    overKeyboard: () -> Boolean = { false },
     onMakeTask: (UndoToast) -> Unit = {},
     ui: Chrome? = null,
     /** Shown over the toast, or in its place while there is none. */
@@ -260,6 +264,7 @@ fun BoxScope.UndoHost(
     val show by rememberUpdatedState(onShow)
     val gone by rememberUpdatedState(onGone)
     val hidden by rememberUpdatedState(covered)
+    val lifted by rememberUpdatedState(overKeyboard)
     val touched = remember { mutableStateOf(false) }
     val keyboard = WindowInsets.ime
     val density = LocalDensity.current
@@ -272,7 +277,7 @@ fun BoxScope.UndoHost(
         val ms = if (t.note) NOTE_MS else UNDO_MS
         val time = patience?.calculateRecommendedTimeoutMillis(ms, containsIcons = false, containsText = true, containsControls = !t.note) ?: ms
         val timer = launch {
-            passed(time) { touched.value || hidden() || keyboard.getBottom(density) > 0 }
+            passed(time) { touched.value || hidden() || (keyboard.getBottom(density) > 0 && !lifted()) }
             host.currentSnackbarData?.dismiss()
         }
         val shows = t.call == DRAFT_KEPT_CALL || t.kind == GUIDE_DONE_AWAY
@@ -287,7 +292,7 @@ fun BoxScope.UndoHost(
             else -> undo(t)
         }
     }
-    MessageHost(host, ui, { touched.value = it }, above) { data ->
+    MessageHost(host, ui, { touched.value = it }, above, overKeyboard) { data ->
         // (Its own: the toast is gone while it still fades.)
         val t = remember(data) { toast }
         val apart = t?.within?.apart == true
@@ -319,25 +324,43 @@ fun BoxScope.UndoHost(
     }
 }
 
+/** From the keyboard to a message over an open task's card: the card's gap ([cardBottomLimit]), its bottom row and a gap. */
+private val OVER_CARD_ROW = CARD_OVER_KEYBOARD + CARD_ROW + 8.dp
+
 /**
  * Where a page's messages show, [host]'s: in the +'s row, from the page's margin to just before the
  * + (which never moves for one and stays tappable), or as wide as the page where there's none
  * ([Chrome.plusHere]); a longer one grows upwards. Swiped sideways it goes, as when its time runs
  * out. The time waits while a finger has it ([onHold]). The jump buttons step aside for it
  * ([Chrome.messageUp]). [pill] draws a message (a [MessagePill]). [above] stands over it, or in its
- * place while there is none.
+ * place while there is none. [overKeyboard]: an open task's card is there, whose bottom row it stays above
+ * as the keyboard comes.
  *
  * In place of the stock `SnackbarHost`, which grows its content in, also with Animations off.
  */
 // @feature:tasks.undo
 @Composable
-internal fun BoxScope.MessageHost(host: SnackbarHostState, ui: Chrome?, onHold: (Boolean) -> Unit, above: @Composable () -> Unit = {}, pill: @Composable (SnackbarData) -> Unit) {
+internal fun BoxScope.MessageHost(
+    host: SnackbarHostState,
+    ui: Chrome?,
+    onHold: (Boolean) -> Unit,
+    above: @Composable () -> Unit = {},
+    overKeyboard: () -> Boolean = { false },
+    pill: @Composable (SnackbarData) -> Unit,
+) {
     val shape = LocalBarShape.current
     val edge = Bar.edge
+    val bottom = Bar.bottom() + Bar.plusRise(shape)
+    val keyboard = WindowInsets.ime
+    val lifted by rememberUpdatedState(overKeyboard)
     Column(
         Modifier
             .align(Alignment.BottomStart)
-            .padding(start = edge, end = if (ui?.plusHere != false) edge + Bar.plus + BESIDE_PLUS else edge, bottom = Bar.bottom() + Bar.plusRise(shape)),
+            .offset {
+                val ime = keyboard.getBottom(this)
+                IntOffset(0, if (ime > 0 && lifted()) minOf(0, bottom.roundToPx() - ime - OVER_CARD_ROW.roundToPx()) else 0)
+            }
+            .padding(start = edge, end = if (ui?.plusHere != false) edge + Bar.plus + BESIDE_PLUS else edge, bottom = bottom),
     ) {
         Box(Modifier.padding(bottom = if (host.currentSnackbarData != null) BETWEEN else 0.dp)) { above() }
         MessageHost(host, Modifier, onHold, pill)

@@ -641,6 +641,71 @@ class CardChecklistTest {
         assertEquals("t1:Delete(line=c1)", heard.last())
     }
 
+    /** How many menus are over a text ("Select all", Copy …): they're the window's, not the composition's. */
+    private class Menus(window: android.view.Window) {
+        var open = 0
+
+        init {
+            val was = window.callback
+            window.callback = object : android.view.Window.Callback by was {
+                override fun onActionModeStarted(mode: android.view.ActionMode) = was.onActionModeStarted(mode).also { open++ }
+                override fun onActionModeFinished(mode: android.view.ActionMode) = was.onActionModeFinished(mode).also { open-- }
+            }
+        }
+    }
+
+    // The menu over a selected word went along with the dragged line, and stayed after a tap beside the words (7LkRk0aN).
+    // The line is typed in all along: the keyboard stays, and nothing is kept or deleted by it.
+    // @feature:tasks.checklist
+    @Test
+    fun theMenuOverALinesTextClosesAsALineLiftsAndWithATapBesideItsWords() {
+        lateinit var menus: Menus
+        show { content ->
+            compose.setContent {
+                val view = androidx.compose.ui.platform.LocalView.current
+                androidx.compose.runtime.remember { Menus((view.context as android.app.Activity).window).also { menus = it } }
+                content()
+            }
+        }
+        compose.waitForIdle()
+        val text = compose.onNodeWithTag("checklist-text-c1")
+        fun selectAWord() {
+            // (As a held word is: with its menu.)
+            text.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 3, false) }
+            compose.waitForIdle()
+            assertEquals("a menu over the selected word", 1, menus.open)
+        }
+        text.performClick()
+        selectAWord()
+        compose.onNodeWithTag("checklist-check-c1").performTouchInput { down(center); advanceEventTime(700); moveBy(Offset(0f, 30f)) }
+        compose.waitForIdle()
+        assertEquals("dragged", 0, menus.open)
+        compose.onNodeWithTag("checklist-check-c1").performTouchInput { moveBy(Offset(0f, -30f)); up() }
+        compose.waitForIdle()
+        assertEquals("dropped", 0, menus.open)
+        assertTrue(focused("checklist-text-c1"))
+        // Another line is dragged.
+        selectAWord()
+        compose.onNodeWithTag("checklist-text-c2").performTouchInput { down(center); advanceEventTime(700); moveBy(Offset(0f, 30f)) }
+        compose.waitForIdle()
+        assertEquals("the other line dragged", 0, menus.open)
+        compose.onNodeWithTag("checklist-text-c2").performTouchInput { moveBy(Offset(0f, -30f)); up() }
+        compose.waitForIdle()
+        selectAWord()
+        text.performTouchInput { click(centerRight - Offset(2f, 0f)) }
+        compose.waitForIdle()
+        assertEquals("tapped beside its words", 0, menus.open)
+        assertEquals(TextRange("Oat milk".length), text.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        assertTrue(focused("checklist-text-c1"))
+        assertEquals(emptyList<String>(), heard)
+        // Emptied, it's not deleted by that either.
+        text.performTextReplacement("")
+        compose.waitForIdle()
+        holdAndDrag("checklist-check-c1", 0f)
+        assertTrue(focused("checklist-text-c1"))
+        assertEquals(emptyList<String>(), heard)
+    }
+
     // @feature:tasks.checklist
     @Test
     fun aTapBesideTheWordsOfTheLineBeingTypedInPutsTheCursorAtItsEnd() {

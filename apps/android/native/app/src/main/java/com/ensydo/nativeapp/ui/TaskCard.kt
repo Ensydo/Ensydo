@@ -2083,7 +2083,7 @@ private fun CardContent(
                 // Only what the keyboard doesn't cover already (the card ends above it).
                 .growBottom { (navBottom.getBottom(this) - imeBottom.getBottom(this)).coerceAtLeast(0) * if (geo.beside) 0f else geo.m }
                 .sides(geo)
-                .height(60.dp)
+                .height(CARD_ROW)
                 .padding(start = 13.dp, end = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2235,7 +2235,13 @@ internal fun rowBreaks(ride: Float): Float = 1f - ((ride - 0.2f) / 0.25f).coerce
  * reaches it. The lower of the two at every step, so a card waits where it is for the keyboard to push
  * it up (it used to drop to the bottom on the keyboard's first pixel).
  */
-internal fun cardBottomLimit(h: Float, ime: Float, px: Float): Float = min(h - 14f * px, h - ime - 8f * px)
+internal fun cardBottomLimit(h: Float, ime: Float, px: Float): Float = min(h - 14f * px, h - ime - CARD_OVER_KEYBOARD.value * px)
+
+/** The card's gap to the keyboard. */
+internal val CARD_OVER_KEYBOARD = 8.dp
+
+/** The card's bottom row: its list, ⋯ and ✓. */
+internal val CARD_ROW = 60.dp
 
 /** The content's height while the card grows ([m] 0 → 1): from its top down to the growing box's bottom edge. */
 internal fun contentHeight(card: Rect, full: Rect, contentTop: Float, m: Float): Float =

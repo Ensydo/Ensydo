@@ -70,7 +70,8 @@ finger up
 wait 1500
 record stop
 shot dropped-typing
-# The red x, line after line: each time the cursor goes to the line above, the keyboard stays. Undo brings the last back.
+# The red x, line after line: each time the cursor goes to the line above, the keyboard stays, and Undo is
+# over it: it brings the last one back.
 tap "~checklist-text-[4]"
 wait 1200
 type " 2B"
@@ -80,12 +81,15 @@ wait 1500
 shot removed-one
 tap "~checklist-remove-"
 wait 1500
-record stop
 shot removed
+tap undo-toast-undo
+wait 1500
+record stop
+shot removed-undone
 tasks removed
 back
 wait 1200
-swipe "~checklist-text-[2]@90%,50%" -60%,+0%
+swipe "~checklist-text-[1]@90%,50%" -60%,+0%
 wait 1500
 shot swiped
 tap detail-more
