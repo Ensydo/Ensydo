@@ -122,6 +122,13 @@ nonisolated final class TourTests: XCTestCase {
     // Typed in, it's dragged back by the space beside its words.
     hose.tap()
     see(app.buttons["remove item"], "the red x")
+    // Return after "Find" ends it, and adds nothing.
+    words.tap()
+    hose.typeText("\n")
+    XCTAssert(app.buttons["remove item"].waitForNonExistence(timeout: 5), "Return didn't end it")
+    see(app.field("item Find the hose"), "the same words")
+    hose.tap()
+    see(app.buttons["remove item"], "the red x again")
     let beside = hose.coordinate(withNormalizedOffset: .init(dx: 0.9, dy: 0.5))
     beside.press(forDuration: 0.7, thenDragTo: beside.withOffset(.init(dx: 0, dy: 50)))
     look(1)
@@ -133,14 +140,28 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(app.buttons["remove item"].waitForExistence(timeout: 5), "the line above isn't typed in")
     app.buttons["undo"].tap()
     see(hose, "the line after its x and Undo")
-    // A swipe over the lines scrolls the card, over the keyboard; a tap on a box ticks its line.
-    let (top, below) = (line.frame.minY, hose.frame.minY)
-    words.press(forDuration: 0.05, thenDragTo: words.withOffset(.init(dx: 0, dy: -120)))
-    look(1)
-    XCTAssertLessThan(line.frame.minY, top - 20, "a swipe over the lines didn't scroll the card")
-    XCTAssertEqual(hose.frame.minY - line.frame.minY, below - top, accuracy: 1, "it moved a line")
-    app.buttons["Complete Find the hose"].tap()
-    see(app.buttons["Reopen Find the hose"], "the ticked line")
+    // More lines than fit over the keyboard: a swipe over them scrolls the card, and moves no line.
+    app.field("add item").tap()
+    for n in 1...8 {
+      app.field("add item").enter("Pot \(n)")
+      app.field("add item").typeText("\n")
+      see(app.field("item Pot \(n)"), "pot \(n)")
+    }
+    let (pot, above) = (app.field("item Pot 8"), app.field("item Pot 7"))
+    func swipe(_ by: CGFloat) {
+      let at = pot.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5)).withOffset(.init(dx: 20, dy: 0))
+      at.press(forDuration: 0.05, thenDragTo: at.withOffset(.init(dx: 0, dy: by)))
+      look(1)
+    }
+    // To its end first, wherever it was.
+    swipe(-100)
+    let (was7, was8) = (above.frame.minY, pot.frame.minY)
+    swipe(60)
+    XCTAssertGreaterThan(pot.frame.minY, was8 + 20, "a swipe over the lines didn't scroll the card")
+    XCTAssertEqual(pot.frame.minY - above.frame.minY, was8 - was7, accuracy: 1, "it moved a line")
+    // A tap on a box ticks its line.
+    app.buttons["Complete Pot 7"].tap()
+    see(app.buttons["Reopen Pot 7"], "the ticked line")
     // Nobody else reads this task: no comment field until one is asked for.
     XCTAssertFalse(app.field("add comment").exists, "a comment field for nobody")
     app.buttons["close card"].tap()
@@ -400,8 +421,14 @@ nonisolated final class TourTests: XCTestCase {
     see(row, "the list")
     row.tap()
     let field = app.field("add comment")
+    // Nobody else reads it: the field comes with the menu's choice, with the keyboard.
+    see(app.buttons["more"], "the task's menu")
+    XCTAssertFalse(field.exists, "a comment field for nobody")
+    app.buttons["more"].tap()
+    see(app.buttons["comment on it"], "Add a comment")
+    app.buttons["comment on it"].tap()
     see(field, "the comment field")
-    field.tap()
+    XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard for the comment")
     field.enter("They come on Monday")
     look(1)
     app.buttons["send comment"].tap()
@@ -966,7 +993,7 @@ nonisolated final class TourTests: XCTestCase {
     let task = app.descendants(matching: .any)["open Paint the fence"].firstMatch
     see(task, "the task")
     task.tap()
-    see(app.buttons["comment attach"], "its card")
+    see(app.buttons["close card"], "its card")
     see(file, "the picture on its task")
   }
 
@@ -1045,7 +1072,7 @@ nonisolated final class TourTests: XCTestCase {
     let task = app.descendants(matching: .any)["open Fix the gate"].firstMatch
     see(task, "the task")
     task.tap()
-    see(app.buttons["comment attach"], "its card")
+    see(app.buttons["close card"], "its card")
     see(file, "the picture on its task")
     let size = try XCTUnwrap(file.value as? String)
     file.tap()
@@ -1105,7 +1132,7 @@ nonisolated final class TourTests: XCTestCase {
       let row = app.descendants(matching: .any)["open \(title)"].firstMatch
       see(row, "the task", 30)
       row.tap()
-      see(app.buttons["comment attach"], "its card")
+      see(app.buttons["close card"], "its card")
       return app.descendants(matching: .any).matching(
         NSPredicate(format: "identifier BEGINSWITH 'file '")
       ).firstMatch
@@ -1203,7 +1230,7 @@ nonisolated final class TourTests: XCTestCase {
     let task = app.descendants(matching: .any)["open Build a shed"].firstMatch
     see(task, "the task")
     task.tap()
-    see(app.buttons["comment attach"], "its card")
+    see(app.buttons["close card"], "its card")
     see(file, "the drawing on its task")
     let size = try XCTUnwrap(file.value as? String)
     // Only looked at: nothing to save, and nothing said.

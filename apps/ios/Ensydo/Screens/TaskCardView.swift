@@ -110,7 +110,7 @@ struct TaskCardView: View {
           content(card).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { text = $0 }
             .task {
               guard Launch.comments else { return }
-              whole = true
+              (whole, talked) = (true, true)
               try? await Task.sleep(for: .seconds(1))
               scroller.scrollTo("comments", anchor: .top)
             }
@@ -675,7 +675,7 @@ struct TaskCardView: View {
       BandTools(count: shown.count) {
         ForEach(shown, id: \.self) { quick($0, card, comment: comment) }
       }
-      HeldMenu { more(card) } label: { BandIcon(icon: .more) }
+      HeldMenu { more(card, comment: comment) } label: { BandIcon(icon: .more) }
         .simultaneousGesture(
           TapGesture().onEnded { session.guide.ok(.more) },
           including: guided && session.guide.beat == .more ? .all : .subviews)
@@ -806,7 +806,7 @@ struct TaskCardView: View {
     }
   }
 
-  @ViewBuilder private func more(_ card: TaskCard) -> some View {
+  @ViewBuilder private func more(_ card: TaskCard, comment: @escaping () -> Void) -> some View {
     if !card.row.isNote {
       Button(card.row.done ? "Reopen" : "task.done", systemImage: card.row.done ? "arrow.uturn.backward" : "checkmark") {
         leave { card.row.done ? session.reopen([card.id]) : session.complete([card.id]) }
@@ -828,6 +828,11 @@ struct TaskCardView: View {
     if offered(.attach, card), !shown.contains(.attach) {
       Menu("Attach a file", systemImage: "paperclip") { AttachWays { attaching = $0 } }
         .disabled(copying)
+    }
+    if !shown.contains(.comment) {
+      // The only way to a first one where nobody else reads it.
+      Button("Add a comment", systemImage: "text.bubble", action: comment)
+        .accessibilityIdentifier("comment on it")
     }
     Button("Tags", systemImage: "tag") { tag() }
     if !card.row.isNote {
@@ -979,8 +984,10 @@ private struct OpenLines: View {
     .sensoryFeedback(trigger: held?.id) { _, now in now == nil ? nil : .impact(weight: .medium) }
     .sensoryFeedback(.selection, trigger: to) { _, _ in held != nil }
     .onChange(of: lines.map(\.id)) {
-      // Deleted elsewhere while it was held.
-      if let id = held?.id, !lines.contains(where: { $0.id == id }) { (held, lifted) = (nil, false) }
+      // Deleted elsewhere while it was held, or the only one left: no end of its drag is heard.
+      if let id = held?.id, lines.count < 2 || !lines.contains(where: { $0.id == id }) {
+        (held, lifted) = (nil, false)
+      }
       if held == nil { order = nil }
     }
     // Not taken: as it was.
@@ -1176,10 +1183,12 @@ private struct CheckLine: View {
       .focused(focus, equals: .line(line.id))
       .foregroundStyle(line.done ? Tone.mutedForeground : Tone.foreground)
       .submitLabel(.done)
-      .onChange(of: typed.text) {
-        // It's one line: Return ends it.
-        guard typing, typed.text.contains(where: \.isNewline) else { return }
-        typed.text = typed.text.split(whereSeparator: \.isNewline).joined(separator: " ")
+      .onChange(of: typed.text) { was, now in
+        // It's one line: Return ends it, wherever the cursor is.
+        guard typing, now.contains(where: \.isNewline) else { return }
+        typed.text =
+          now.count == was.count + 1 && now.filter({ !$0.isNewline }) == was
+          ? was : now.split(whereSeparator: \.isNewline).joined(separator: " ")
         focus.wrappedValue = nil
       }
       .accessibilityActions { moves }
