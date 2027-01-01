@@ -9,10 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -210,18 +207,15 @@ private fun NameAndLook(name: String, onName: (String) -> Unit, color: String?, 
 /** What a new list shows as, and what that is for (the web's `list-kind-explain`). */
 @Composable
 private fun KindPick(kind: String, onPick: (String) -> Unit) {
-    Segments {
-        val labels = listOf(R.string.layout_list, R.string.layout_board, R.string.layout_notebook)
-        LIST_KINDS.zip(labels).forEach { (k, label) ->
-            SegmentedButton(
-                selected = kind == k,
-                onClick = { onPick(k) },
-                shape = CircleShape,
-                modifier = Modifier.testTag("list-kind-$k"),
-                colors = segmentColors(),
-            ) { Text(stringResource(label)) }
-        }
-    }
+    Choice(LIST_KINDS, kind, "list-kind", label = {
+        stringResource(
+            when (it) {
+                "board" -> R.string.layout_board
+                "notebook" -> R.string.layout_notebook
+                else -> R.string.layout_list
+            },
+        )
+    }, onPick = onPick)
     val explain = when (kind) {
         "board" -> R.string.list_kind_board_explain
         "notebook" -> R.string.list_kind_notebook_explain

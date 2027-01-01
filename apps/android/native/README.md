@@ -131,7 +131,7 @@ The Android app Ensydo releases, as `com.ensydo.app`: the update in place of the
   the text size scales every sp (the web's root font size; `TextScale`), the density sets the task
   rows' padding (`LocalRowDensity`, `RowDensity`), and Animations Off (or the system's Remove
   animations) makes the durations through `LocalMotion` 0. Not yet through `LocalMotion`: the stock
-  M3 components' own motion (sheets, dialogs, segmented buttons).
+  M3 components' own motion (sheets, dialogs).
 - Back's gesture (`ui/BackPeek.kt`, 8Etc6fBo): how the open card, the search, a page, a sheet and a sheet's page
   follow the finger is a style, on for everyone (Signal between pages, A for sheets and inside them, F for the
   card); Developer has the others, and Off, each its own switch (`DevSwitches`: Back from the card, between pages, …). Let go they close from there, taken back they return. With reduced
