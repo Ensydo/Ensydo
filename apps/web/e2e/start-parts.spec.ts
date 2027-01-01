@@ -1,13 +1,23 @@
 import { expect, type Page } from '@playwright/test';
 import { newDeviceLinkKey } from '@ensydo/kernel';
-import { account, loginScreen, setUp, tasks, test } from './helpers';
+import { account, loginScreen, setUp, tasks, test as base } from './helpers';
 
 /**
  * Questions that load after the start, not with it: what the app does while the file of one is
  * still on its way, and when it doesn't come.
  */
 
-test.use({ serviceWorkers: 'block' });
+/** Without the service worker, which would answer for the files from its cache: `test.use` doesn't
+ * reach the contexts of the helpers' browser, so the page comes from one of its own. */
+const test = base.extend({
+  page: async ({ browser }, use) => {
+    const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    await use(page);
+    // (The app still loads files ahead when a test ends: theirs are let go with the page.)
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  },
+});
 
 /** The app's file with `marker` in it (its name is a hash): held until `come`, or never there */
 async function partFile(page: Page, marker: string, then: 'hold' | 'missing') {
@@ -115,8 +125,8 @@ test('logging out whose question doesn’t load deletes nothing and says so, and
     if (r.url().endsWith('/api/auth/logout')) ended.push(r.url());
   });
   await account(page, 'Log out');
+  await expect.poll(() => file.asked).toBeGreaterThan(0);
   await expect(page.getByText(NOT_LOADED)).toBeVisible();
-  expect(file.asked).toBeGreaterThan(0);
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await expect(tasks(page)).toHaveText(['Bread']);
   expect(ended).toEqual([]);
