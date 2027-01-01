@@ -31,11 +31,12 @@ const hour = async (a: Page) =>
 
 const addDay = (day: string, by: number) =>
   new Date(Date.parse(day) + by * 86_400_000).toISOString().slice(0, 10);
-/** `count` days from `from` as the title says them in en-US: "Jan 4 – 10", "Dec 28 – Jan 3" */
+/** `count` days from `from` as the title says them in en-US: "Jan 4", "Jan 4 – 10", "Dec 28 – Jan 3" */
 function daysTitle(from: string, count: number): RegExp {
   const at = (day: string) =>
     new Date(`${day}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const to = addDay(from, count - 1);
+  if (count === 1) return new RegExp(`^\\s*${at(from)}\\s*$`);
   const end = from.slice(0, 7) === to.slice(0, 7) ? String(Number(to.slice(8))) : at(to);
   return new RegExp(`^\\s*${at(from)}\\s–\\s${end}\\s*$`);
 }
@@ -233,6 +234,8 @@ test('phone: a swipe over the hours pages Day, 3 days and Week too, not only Mon
     new Date(new Date(`${before}T12:00`).getTime() + 7 * 86_400_000).toLocaleDateString('sv'),
   );
   await expect(title).toHaveText(daysTitle(await firstDay(), 7));
+  await phoneRange(a, 'day');
+  await expect(title).toHaveText(daysTitle(await firstDay(), 1));
 });
 
 // @feature:calendar.views
