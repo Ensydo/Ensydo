@@ -101,6 +101,109 @@ nonisolated extension TourTests {
     drag(180)
   }
 
+  /// A row that has scrolled to where the page's name was, directly under the bar, opens as any
+  /// other: the room the name has left there takes no taps.
+  @MainActor func testRowUnderTheBar() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "all"]
+    app.start()
+    let row = app.buttons["settings notifications"]
+    XCTAssert(row.waitForExistence(timeout: 20), "Notifications")
+    let titles = app.staticTexts.matching(identifier: "page title")
+    let title = titles.matching(NSPredicate(format: "label == 'Settings'")).firstMatch
+    XCTAssert(title.waitForExistence(timeout: 10), "the page's name")
+    Thread.sleep(forTimeInterval: 1.5)
+    let place = title.frame.midY
+    // At the top nothing lies behind the name: a tap there does nothing.
+    let before = title.frame
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: before.midX, dy: place)).tap()
+    Thread.sleep(forTimeInterval: 1.5)
+    XCTAssertEqual(title.frame, before, "a tap on the name did something")
+    XCTAssert(row.isHittable, "a tap on the name opened something")
+    for _ in 0..<6 where abs(row.frame.midY - place) > 4 {
+      // The first points of a drag don't move the list.
+      let short = place - row.frame.midY
+      let way = CGVector(dx: 0, dy: short + (short < 0 ? -10 : 10))
+      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+      from.press(
+        forDuration: 0.05, thenDragTo: from.withOffset(way), withVelocity: 60,
+        thenHoldForDuration: 0.4)
+      Thread.sleep(forTimeInterval: 0.4)
+    }
+    // A tap on a list that still moves only stops it.
+    var last = CGRect.null
+    for _ in 0..<20 where row.frame != last {
+      last = row.frame
+      Thread.sleep(forTimeInterval: 0.5)
+    }
+    XCTAssertEqual(row.frame, last, "the list doesn't come to rest")
+    let bars = app.navigationBars.allElementsBoundByIndex.map(\.frame)
+    print(" | under the bar: the row \(last), the name \(title.frame), the bars \(bars)")
+    XCTAssertEqual(row.frame.midY, place, accuracy: 6, "it isn't where the name was")
+    XCTAssertLessThan(title.frame.midY, place - 20, "the name isn't in the bar")
+    // On the spot itself: `tap()` may look for a better one.
+    row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+    let page = titles.matching(NSPredicate(format: "label == 'Notifications'")).firstMatch
+    XCTAssert(page.waitForExistence(timeout: 15), "its page didn't open")
+    app.goBack()
+    XCTAssert(row.waitForExistence(timeout: 10), "the way back")
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertEqual(row.frame.midY, last.midY, accuracy: 1, "the page lost its place")
+    // The head's own buttons take theirs.
+    let search = app.buttons["settings search"]
+    XCTAssert(search.waitForExistence(timeout: 10), "the search")
+    search.tap()
+    let field = app.textFields["settings search field"]
+    XCTAssert(field.waitForExistence(timeout: 10), "the search didn't open")
+    let close = app.buttons["settings search close"]
+    XCTAssert(close.waitForExistence(timeout: 10), "its Cancel")
+    close.tap()
+    XCTAssert(field.waitForNonExistence(timeout: 10), "the search didn't close")
+    app.buttons["Done"].firstMatch.tap()
+    XCTAssert(title.waitForNonExistence(timeout: 10), "Done didn't close the settings")
+  }
+
+  /// A task's row level with the plus opens its card, and the plus still takes its own taps.
+  @MainActor func testRowBesideThePlus() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-tab", "today"]
+    app.start()
+    let plus = app.buttons["add"].firstMatch
+    XCTAssert(plus.waitForExistence(timeout: 20), "the plus")
+    Thread.sleep(forTimeInterval: 2)
+    let rows = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'open '"))
+    let level = plus.frame.midY
+    /// The row the plus's middle is level with, well inside it.
+    func beside() -> CGRect? {
+      rows.allElementsBoundByIndex.map(\.frame)
+        .first { $0.minY + 6 < level && level < $0.maxY - 6 }
+    }
+    for _ in 0..<6 where beside() == nil {
+      // The next one from below: pulled down, a page at its top only springs back.
+      guard let next = rows.allElementsBoundByIndex.map(\.frame).filter({ $0.midY > level })
+        .min(by: { $0.midY < $1.midY })
+      else { break }
+      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+      from.press(
+        forDuration: 0.05,
+        thenDragTo: from.withOffset(CGVector(dx: 0, dy: level - next.midY - 10)),
+        withVelocity: 60, thenHoldForDuration: 0.4)
+      Thread.sleep(forTimeInterval: 1.5)
+    }
+    guard let row = beside() else { return XCTFail("no row beside the plus") }
+    print(" | beside the plus: \(plus.frame), the row \(row)")
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: 150, dy: level)).tap()
+    let close = app.buttons["close card"]
+    XCTAssert(close.waitForExistence(timeout: 15), "its card didn't open")
+    close.tap()
+    XCTAssert(close.waitForNonExistence(timeout: 15), "the card stays")
+    plus.tap()
+    XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 15), "the plus did nothing")
+  }
+
   /// Upcoming's views and its week stay below the bar while its list goes on.
   @MainActor func testUpcomingStays() {
     let app = XCUIApplication()
