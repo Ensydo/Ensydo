@@ -44,13 +44,9 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.Txt
-import com.ensydo.nativeapp.ui.segmentColors
+import com.ensydo.nativeapp.ui.Segment
 import com.ensydo.nativeapp.ui.Segments
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SegmentedButton
 import com.ensydo.nativeapp.ui.Type
 
 /** Room for a routine's name, then a day's column (28 dp and its gap): `tableDays`' 11 rem and 2 rem. */
@@ -247,9 +243,8 @@ private object Sideways : Shape {
         Outline.Rectangle(Rect(0f, -size.height, size.width, size.height * 2))
 }
 
-/** The View menu's Days (`RoutinesViewChoices.svelte`): Auto, 7, 14 or 30, as segments (stock M3, [Choice]'s look). */
+/** The View menu's Days (`RoutinesViewChoices.svelte`): Auto, 7, 14 or 30, as segments ([Choice]'s look). */
 // @feature:habits.table-swipe-days
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RoutinesDaysChoice(on: RoutinesDays, onPick: (RoutinesDays) -> Unit) {
     val c = LocalColors.current
@@ -257,18 +252,7 @@ internal fun RoutinesDaysChoice(on: RoutinesDays, onPick: (RoutinesDays) -> Unit
     // A least width of its own (the menu asks its items' sizes first), then as wide as the menu's widest row.
     Column(Modifier.widthIn(min = if (LocalDensity.current.fontScale > 1f) 280.dp else 232.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Txt(stringResource(R.string.view_days), Type.label, c.mutedForeground, Modifier.padding(bottom = 6.dp))
-        Segments(Modifier.testTag("routines-view-days")) {
-            for (d in RoutinesDays.entries) {
-                SegmentedButton(
-                    selected = d == on,
-                    onClick = { if (d != on) onPick(d) },
-                    shape = CircleShape,
-                    modifier = Modifier.testTag("routines-view-days-" + d.core),
-                    icon = {},
-                    colors = segmentColors(),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                ) { Txt(if (d == RoutinesDays.Auto) auto else d.core, Type.row, if (d == on) c.foreground else c.mutedForeground, maxLines = 1) }
-            }
-        }
+        val parts = RoutinesDays.entries.map { Segment(if (it == RoutinesDays.Auto) auto else it.core, "routines-view-days-" + it.core) }
+        Segments(parts, on.ordinal, Modifier.testTag("routines-view-days")) { onPick(RoutinesDays.entries[it]) }
     }
 }
