@@ -122,6 +122,12 @@ impl TaskCard {
             a.unread = None;
         }
     }
+
+    /// Whether its comments show ([`Self::comments_shown`]); `others`: someone else is in its list.
+    pub(super) fn shows_comments(&self, others: bool) -> bool {
+        let to_write = others && !self.view_only && self.row.kind != "note";
+        to_write || !self.comments.is_empty() || !self.draft.is_empty()
+    }
 }
 
 /// A file attached to a task.
@@ -329,6 +335,11 @@ pub struct TaskCard {
     /// field opens with it. Empty: none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub draft: String,
+    /// Its comments show, with the field to write one (`TaskComments.svelte`'s rule): it has some,
+    /// one begun and not sent, or others in its list to write to, where the user may write.
+    /// Else the field waits for the menu's Comment (and the shell's own: files picked for one).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub comments_shown: bool,
     /// The IDs it had before it was moved to another list, newest first (the ones its comment
     /// draft is looked for under): what the shell itself keeps for its next comment, the files
     /// picked for it, is still its own under those.
@@ -1317,6 +1328,7 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
             })
             .collect(),
         draft: String::new(),
+        comments_shown: false,
         former: Vec::new(),
         attachments: objects(t, "attachments").filter_map(attachment).collect(),
         repeat,

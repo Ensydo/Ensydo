@@ -211,6 +211,8 @@ fn a_tasks_card_opens_with_the_comment_kept_for_it() {
         serde_json::to_value(t).unwrap()["draft"],
         json!("Half a thought")
     );
+    // (In a list of the user's own, with no comment yet: what's unsent is never out of sight.)
+    assert!(t.comments_shown);
     let core = started(None);
     assert_eq!(draft_of(&core, &card()), "");
     let Some(Screen::Task(t)) = core.screen(&card()) else {
