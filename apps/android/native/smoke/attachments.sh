@@ -273,6 +273,11 @@ attach_paste() {
   shot 11-pasted-on-card
   hide_keyboard
   copy_picture pasted-comment.png
+  # (No one else is in its list: its menu opens the field, 7LkRk0aN.)
+  tap detail-more
+  sleep 1
+  tap menu-comment
+  sleep 1
   tap comment-field
   sleep 1
   paste_keys

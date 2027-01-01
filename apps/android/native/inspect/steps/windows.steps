@@ -5,7 +5,10 @@ turn upright
 wait 3000
 tap "row:Call the dentist"
 wait 1200
-reach comment-field
+tap detail-more
+wait 1200
+tap menu-comment
+wait 1500
 tap comment-field
 wait 800
 type "Half a comment"

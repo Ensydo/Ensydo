@@ -8,6 +8,10 @@ finger down card-grip
 finger move +0%,-45% 300
 finger up
 wait 1500
+tap detail-more
+wait 1200
+tap menu-comment
+wait 1500
 tap comment-field
 wait 1200
 type "The hall today"
@@ -54,6 +58,10 @@ app stop
 app start
 wait 3000
 tap "row:Seeded"
+wait 1500
+tap detail-more
+wait 1200
+tap menu-comment
 wait 1500
 tap comment-field
 wait 1200

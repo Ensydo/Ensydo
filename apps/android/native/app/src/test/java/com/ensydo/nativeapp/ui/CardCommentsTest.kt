@@ -371,10 +371,15 @@ class CardCommentsTest {
     fun aFieldTypedInBeforeTheCardIsInStaysUnderTheFingers() {
         var comments by mutableStateOf(CardComments())
         val actions = CommentActions({ heard += "draft:$it" }, {}, { _, _, _ -> }, {}, {})
+        val jump = CommentsJump()
         val typing = FakeNotesCore()
         compose.setContent {
-            EnsydoTheme { CardCommentsSection("t1", comments, "", actions, typing) }
+            EnsydoTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalCommentsJump provides jump) { CardCommentsSection("t1", comments, "", actions, typing) }
+            }
         }
+        // (The menu's Comment, tapped that early.)
+        compose.runOnIdle { jump.asked++ }
         compose.await { compose.onAllNodes(field).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(field).performTextInput("!")
         compose.await { "draft:md1" in heard }
@@ -383,6 +388,73 @@ class CardCommentsTest {
         comments = CardModel.parse(json).comments
         compose.waitForIdle()
         compose.onNode(field and isFocused()).assertExists()
+    }
+
+    /** Whether the card shows its comments' heading and its field. */
+    private fun section() = compose.onAllNodesWithTag("comments-heading").fetchSemanticsNodes().size to
+        compose.onAllNodesWithTag("comment-composer").fetchSemanticsNodes().size
+
+    // No one to write to and nothing written: nothing of it, until the menu's Comment asks for the field (7LkRk0aN).
+    // @feature:comments.add
+    @Test
+    fun theFieldIsntShownWhereThereIsNoOneToWriteToUntilItsAskedFor() {
+        val jump = CommentsJump()
+        compose.setContent {
+            EnsydoTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalCommentsJump provides jump) {
+                    CardCommentsSection("t1", CardComments(loaded = true), "", CommentActions({}, {}, { _, _, _ -> }, {}, {}), FakeNotesCore())
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(0 to 0, section())
+        compose.runOnIdle { jump.asked++ }
+        compose.await { compose.onAllNodes(field and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1 to 1, section())
+    }
+
+    // With others in its list (the core's word), or with a comment.
+    // @feature:comments.add
+    @Test
+    fun theFieldIsShownWithOthersInTheListOrWithAComment() {
+        var comments by mutableStateOf(CardModel.parse(org.json.JSONObject("""{"row":{"id":"t1","title":"","done":false},"body":"","commentsShown":true}""")).comments)
+        compose.setContent { EnsydoTheme { CardCommentsSection("t1", comments, "", CommentActions({}, {}, { _, _, _ -> }, {}, {}), FakeNotesCore()) } }
+        compose.waitForIdle()
+        assertEquals(1 to 1, section())
+        comments = CardModel.parse(json).comments.copy(shown = false)
+        compose.waitForIdle()
+        assertEquals(1 to 1, section())
+    }
+
+    // What isn't sent is never hidden: a draft, a file picked, one that couldn't be sent. Emptied, the field stays under the fingers.
+    // @feature:comments.draft
+    @Test
+    fun whatIsntSentIsNeverHidden() {
+        val none = com.ensydo.nativeapp.CommentFilesState()
+        var draft by mutableStateOf("")
+        var files by mutableStateOf(none)
+        var task by mutableStateOf("t1")
+        compose.setContent {
+            EnsydoTheme { CardCommentsSection(task, CardComments(loaded = true), draft, CommentActions({}, {}, { _, _, _ -> }, {}, {}), FakeNotesCore(), files = files) }
+        }
+        compose.waitForIdle()
+        assertEquals(0 to 0, section())
+        draft = "Not sent"
+        compose.waitForIdle()
+        assertEquals(1 to 1, section())
+        draft = ""
+        compose.waitForIdle()
+        assertEquals(1 to 1, section())
+        task = "t2"
+        compose.waitForIdle()
+        assertEquals(0 to 0, section())
+        files = none.copy(problem = "offline")
+        compose.waitForIdle()
+        assertEquals(1 to 1, section())
+        task = "t3"
+        files = none.copy(files = listOf(com.ensydo.nativeapp.PickedFile("content://a", "a.pdf", 9, "application/pdf")))
+        compose.waitForIdle()
+        assertEquals(1 to 1, section())
     }
 
     @Test

@@ -57,6 +57,10 @@ finger move +0%,-45% 300
 finger up
 wait 1500
 shot {}-card-comment
+tap detail-more
+wait 1200
+tap menu-comment
+wait 1500
 tap comment-field
 wait 1200
 type "I will pay it"
