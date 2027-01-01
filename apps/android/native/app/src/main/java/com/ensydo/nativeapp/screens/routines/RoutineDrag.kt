@@ -243,9 +243,11 @@ internal fun Modifier.lifts(drag: RoutineDrag?, r: Routine, skip: ((Offset) -> B
                         // lifted, with no move, isn't a tap that opens the routine.
                         val e = awaitPointerEvent(PointerEventPass.Initial)
                         val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+                        // (An up already consumed is a cancelled touch, the screen locked say: nothing filed.)
+                        val cancelled = !ch.pressed && ch.isConsumed
                         ch.consume()
                         if (!ch.pressed) {
-                            drag.drop()
+                            if (!cancelled) drag.drop()
                             break
                         }
                         val was = drag.over

@@ -148,6 +148,28 @@ class RoutineDragComposeTest : NotesComposeTest() {
         assertEquals(emptyList<String>(), opened)
     }
 
+    /** The system takes the touch (a call, the screen locked) while a routine is held over a category: no one dropped it. */
+    // @feature:habits.categories
+    @Test
+    fun aCancelledDragFilesNothing() {
+        show(model())
+        val target = heading("Health").bounds().center
+        val snacks = routine("routine-name", "Snacks")
+        snacks.holdAndMove(target)
+        rule.waitForIdle()
+        heading("Health").assertIsSelected()
+        snacks.performTouchInput { cancel() }
+        rule.waitForIdle()
+        assertEquals(emptyList<Pair<String, String?>>(), filed)
+        rule.onNodeWithTag("routine-lifted").assertDoesNotExist()
+        assertEquals(emptyList<String>(), opened)
+        // And it can be dragged again.
+        snacks.holdAndMove(target)
+        snacks.letGo()
+        rule.waitForIdle()
+        assertEquals(listOf("s" to "health"), filed)
+    }
+
     /** A store that takes 3 seconds to write it: the routine stays where it was let go until the page has it there (8nq2R9Xq). */
     // @feature:habits.categories
     @Test
