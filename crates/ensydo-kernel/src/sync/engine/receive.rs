@@ -104,9 +104,9 @@ fn unnamed_list() -> Obj {
 /// The repeating tasks among `ready`, by the ID of the completed copy of the day each is on: one
 /// that has moved on since that day was finished isn't found by it. Without the copies that came
 /// themselves.
-fn finished_days(ready: &Ready) -> Result<IndexMap<String, &Obj>> {
+fn finished_days(ready: &Ready) -> Result<IndexMap<String, (&str, &Obj)>> {
     let mut days = IndexMap::new();
-    for (id, (_, payload)) in ready {
+    for (id, (r, payload)) in ready {
         let Some(p) = payload.as_ref().filter(|p| kind(p) == "item") else {
             continue;
         };
@@ -116,7 +116,7 @@ fn finished_days(ready: &Ready) -> Result<IndexMap<String, &Obj>> {
         {
             let copy = occurrence_record_id(id, date, &time_of(p, "start"))?;
             if !ready.contains_key(&copy) {
-                days.insert(copy, p);
+                days.insert(copy, (r.space_id.as_str(), p));
             }
         }
     }
@@ -131,12 +131,16 @@ fn finished_days(ready: &Ready) -> Result<IndexMap<String, &Obj>> {
 /// `None`: nothing to change.
 fn with_texts_of(
     cur: LocalRecord,
-    task: &Obj,
+    (space_id, task): (&str, &Obj),
 ) -> std::result::Result<Option<LocalRecord>, MergeError> {
     let (Some(p), Some(base)) = (&cur.payload, &cur.synced) else {
         return Ok(None);
     };
-    if cur.seq > 0 || !cur.dirty || kind(p) != "item" || truthy_str(field(p, "deletedAt")).is_some()
+    if cur.seq > 0
+        || !cur.dirty
+        || cur.space_id != space_id
+        || kind(p) != "item"
+        || truthy_str(field(p, "deletedAt")).is_some()
     {
         return Ok(None);
     }
@@ -242,7 +246,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let mut merge =
                 |cur: Option<LocalRecord>, id: &str| -> Result<Option<LocalRecord>, Abort> {
                     let Some((r, payload)) = ready.get(id) else {
-                        let (Some(cur), Some(task)) = (cur, days.get(id)) else {
+                        let (Some(cur), Some(task)) = (cur, days.get(id).copied()) else {
                             return Ok(None);
                         };
                         failed.shift_remove(id);
@@ -742,6 +746,46 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(out)
     }
 
+    /// The texts of repeating tasks that were moved or deleted here since a day was finished
+    /// (`records`, which aren't stored again), for the finished copies of that day: as
+    /// [`Self::merge_stored`] does with the tasks that stay.
+    async fn texts_to_finished(&self, records: &[ServerRecord]) -> Result<()> {
+        let all: Vec<&ServerRecord> = records.iter().collect();
+        let payloads = self.decrypt_all(&all).await?;
+        let ready: Ready = (records.iter().zip(payloads))
+            .map(|(r, payload)| (r.id.clone(), (r.clone(), payload)))
+            .collect();
+        let days = finished_days(&ready)?;
+        let ids: Vec<String> = days.keys().cloned().collect();
+        let here = self.storage.get_many(&ids).await?;
+        let ids: Vec<String> = (ids.into_iter().zip(here))
+            .filter_map(|(id, r)| r.map(|_| id))
+            .collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.clock_past(days.values().map(|(_, task)| *task))
+            .await?;
+        let mut failed = None;
+        let done = self
+            .storage
+            .modify(&ids, &mut |cur, id| {
+                let (Some(cur), Some(&task)) = (cur, days.get(id)) else {
+                    return Ok(None);
+                };
+                with_texts_of(cur, task).map_err(|e| {
+                    failed = Some(e);
+                    Abort
+                })
+            })
+            .await;
+        if let Some(e) = failed {
+            return Err(e.into());
+        }
+        done?;
+        Ok(())
+    }
+
     /// `keepForMoved`: newer versions of records a move here purged, which the server still has:
     /// what other devices changed since the version the move copied is kept (`Rescued`) for
     /// `rejoinMoved` to bring to the copy, as if it had been changed here. Otherwise the purge
@@ -754,6 +798,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if records.is_empty() {
             return Ok(unread);
         }
+        self.texts_to_finished(records).await?;
         let bases: BTreeMap<String, MoveBase> = self
             .queue::<MoveBase>(meta::MOVE_BASES)
             .await?
