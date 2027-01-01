@@ -320,7 +320,8 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit) {
     // The core's order has the drop (or another change came): the view's again.
     LaunchedEffect(ids) { if (dragged == null && dragIds != null) dragIds = null }
     val shown = dragIds?.let { d -> d.mapNotNull { id -> open.find { it.id == id } } + open.filter { it.id !in d } } ?: open
-    Column {
+    // (A lifted line goes over "Add an item" and the done lines below too.)
+    Column(if (dragged == null) Modifier else Modifier.zIndex(1f)) {
         shown.forEach { line -> key(line.id) {
             val lifted = dragged == line.id
             // A place up or down without a drag (TalkBack, a keyboard's Alt and an arrow).

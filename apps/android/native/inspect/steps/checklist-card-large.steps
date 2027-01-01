@@ -18,8 +18,11 @@ wait 800
 type "Pencil"
 key ENTER
 wait 1200
+shot added
+record start typing
 tap "~checklist-text-[1]"
 wait 1200
+record stop
 shot typing
 back
 wait 1500
