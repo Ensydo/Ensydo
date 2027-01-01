@@ -289,7 +289,7 @@ try {
   // Again on the same page: not saved twice. Ticked off in Today: gone from the next snapshot.
   popup = await open(`popup.html?tab=${tabId}`);
   await until(popup, inPage(`return text().includes('Already in your tasks')`), 'Already saved');
-  await run(popup, inPage(`document.querySelector('[aria-label="Mark as done"]').click()`));
+  await run(popup, inPage(`document.querySelector('[aria-label^="Mark as done"]').click()`));
   await until(
     popup,
     inPage(`return !button(new RegExp('^' + ${JSON.stringify(ARTICLE_TITLE)} + '$'))`),
@@ -337,7 +337,7 @@ try {
   const beforeLogout = targets.length;
   await run(
     app,
-    inPage(`const account = document.querySelector('[aria-label="Account"]');
+    inPage(`const account = document.querySelector('button[aria-label^="Account"]');
       account.focus();
       account.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       const item = () => [...document.querySelectorAll('[role=menuitem]')].find((i) => /^Log out$/.test(i.textContent.trim()));

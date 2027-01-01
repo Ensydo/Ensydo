@@ -136,7 +136,7 @@ same key skips the tests, once main has their Gradle and pnpm caches.
   a random user of the native Android app and the app killed at any moment
   ([apps/android/native/monkey/README.md](../apps/android/native/monkey/README.md)), a random user
   of the web app on a computer and on a phone, three devices at random in the same tasks
-  ([how](development.md#a-random-user-of-the-web-app)), the browser extension in Chromium
+  ([how](development.md#a-random-user-of-the-web-app)), the browser extension in Chromium and Firefox
   ([apps/extension/README.md](../apps/extension/README.md#check)), and the Flatpak's check in GNOME and KDE
   ([apps/desktop/flatpak/README.md](../apps/desktop/flatpak/README.md)). A red run shows in
   Actions only; it opens no GitHub issue.
