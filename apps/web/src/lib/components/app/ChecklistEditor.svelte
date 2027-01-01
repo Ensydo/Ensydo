@@ -233,6 +233,13 @@
     }),
   );
 
+  /** The cursor goes on to the line above `item`, which goes; from the first to the add field. */
+  function focusAbove(item: ChecklistItem) {
+    const above = open[open.findIndex((x) => x.id === item.id) - 1];
+    if (above) focusId = above.id;
+    else addInput?.focus();
+  }
+
   function removeLine(item: ChecklistItem) {
     onchange(
       at.task,
@@ -282,7 +289,10 @@
           onfocused={() => (focusId = null)}
           ontext={textOf(item.id)}
           ontoggle={(d) => toggle(item, d)}
-          ondelete={() => ondelete(item)}
+          ondelete={(typing) => {
+            if (typing) focusAbove(item);
+            ondelete(item);
+          }}
           onenter={(empty) => {
             if (empty) addInput?.focus();
             // Focused before the ID is back: typing on goes to the new line.
@@ -296,10 +306,8 @@
             refocusMoved(`[data-line-id="${CSS.escape(item.id)}"] textarea`);
           }}
           onbackspace={() => {
-            const i = open.findIndex((x) => x.id === item.id);
+            focusAbove(item);
             removeLine(item);
-            if (open[i - 1]) focusId = open[i - 1]!.id;
-            else addInput?.focus();
           }}
         />
       {/each}
