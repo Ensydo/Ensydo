@@ -11,6 +11,8 @@ import time
 PKG = os.environ["MONKEY_APP"]
 OUT = os.environ["MONKEY_OUT"]
 BACK, ENTER, MOVE_END, HOME = 4, 66, 123, 3
+# What says where the open task's card stands, and which buttons its bottom row has there.
+CARD = "card-surface", "card-title", "card-band", "when-open", "checklist-toggle"
 
 
 class Broken(Exception):
@@ -59,6 +61,9 @@ class Node:
         # A field's hint isn't its text.
         if "h" in self.flags:
             self.text = ""
+
+    def __str__(self):
+        return f"{self.tag} {self.left},{self.top},{self.right},{self.bottom}"
 
     def __contains__(self, flag):
         return flag in self.flags
@@ -143,7 +148,11 @@ class Screen:
 
 
 class Phone:
+    # Where every touch is written down (touches.txt), and where the card stood at the last look.
+    touches, card = None, None
+
     def __init__(self):
+        self.touches = open(f"{OUT}/touches.txt", "a", buffering=1)
         self.hand = None
         self.trouble = []
         self.pid = None
@@ -186,6 +195,8 @@ class Phone:
 
     def ask(self, line):
         """One command to Hand.java, started when it isn't there (adb's connection takes it along when it drops)."""
+        if not line.startswith("tree"):
+            self._note_touch(line)
         for attempt in range(3):
             if self.hand is None or self.hand.poll() is not None:
                 self.hand = subprocess.Popen(
@@ -232,7 +243,37 @@ class Phone:
 
     def look(self, idle=150):
         self.last = Screen(self.ask(f"tree {idle}"))
+        self._note_card()
         return self.last
+
+    # For a red run's log: where the finger went, what the last look had there, and every look at which the card stood
+    # elsewhere than before. From what was seen anyway: no look, wait or step of its own.
+
+    def _note(self, *said):
+        now = time.time()
+        print(f"{time.strftime('%H:%M:%S', time.gmtime(now))}.{int(now % 1 * 1000):03d}", *said, sep=" | ", file=self.touches)
+
+    def _note_touch(self, line):
+        if self.touches is None:
+            return
+        command = line.split(" ")[0]
+        if command == "text":
+            return self._note("text")
+        # (A drag's first place, after its two times.)
+        at = re.match(r"(?:tap|hold) (-?\d+) (-?\d+)|drag \S+ \S+ (-?\d+),(-?\d+)", line)
+        under = []
+        if at and self.last:
+            x, y = (int(n) for n in at.groups() if n is not None)
+            under = [n for n in self.last.nodes if n.tag and n.holds(x, y)]
+        self._note(line, "on " + (", ".join(map(str, under)) or "-"), "card " + (self.card or "-"))
+
+    def _note_card(self):
+        if self.touches is None:
+            return
+        card = ", ".join(str(n) for n in self.last.nodes if n.tag in CARD)
+        if card != (self.card or ""):
+            self._note("seen", "card " + (card or "-"))
+        self.card = card
 
     def wait(self, wanted, seconds=8, idle=80):
         """Looks until [wanted] of the screen is true, and gives that; None when it never was."""

@@ -17,7 +17,7 @@ By hand: the workflow `native-inspect.yml` with `what` = `monkey`, and `monkey` 
 - `together`, or `together same_line`: two devices in the same notes, all or some of the cases
 - `user 4711 20`: the user with that seed, for that many minutes
 
-`run` takes an earlier run's APK and server, so a round takes minutes. What it saw (the log, and where it broke a screenshot, the tree of the screen and the phone's log) is the artifact `native-inspect`.
+`run` takes an earlier run's APK and server, so a round takes minutes. What it saw (the log, and where it broke a screenshot, the tree of the screen and the phone's log; `touches.txt` has every touch with its time, what the last look had under it and where the open card stood, and each look at which the card had moved) is the artifact `native-inspect`.
 
 Every night `nightly.yml` runs all the cases (`killed`, `together`) and two users with new seeds.
 
