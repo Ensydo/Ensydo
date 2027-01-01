@@ -141,6 +141,8 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertEqual(hose.frame.minY - line.frame.minY, below - top, accuracy: 1, "it moved a line")
     app.buttons["Complete Find the hose"].tap()
     see(app.buttons["Reopen Find the hose"], "the ticked line")
+    // Nobody else reads this task: no comment field until one is asked for.
+    XCTAssertFalse(app.field("add comment").exists, "a comment field for nobody")
     app.buttons["close card"].tap()
     look(0.8)
 

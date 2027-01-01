@@ -505,6 +505,8 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
   public let subtasks: [TaskRow]
   public let subtaskProgress: TaskRow.Progress?
   public let comments: [Comment]
+  /// Its comments and the field for the next one show: others read it, or something is written; nil: no.
+  public let commentsShown: Bool?
   /// The comment written and not sent, kept on this device; nil: none.
   public let draft: String?
   /// The ids it had before it was moved to another list, newest first; nil: none.

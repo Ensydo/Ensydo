@@ -2057,9 +2057,13 @@ struct SessionTests {
   @Test func aCommentIsChangedDeletedAndBack() async throws {
     let s = try await started()
     let id = try #require(await s.add("Fix the bike", from: .today))
+    // Nobody else reads it: its comments show once something is written.
+    let quiet = try #require(await s.add("Wash the bike", from: .today))
+    let bare = try await screen(s, .task(quiet), as: TaskCard.self) { _ in true }
+    #expect(bare.commentsShown == nil)
     s.draft("The rear", on: id)
     var card = try await screen(s, .task(id), as: TaskCard.self) { $0.draft == "The rear" }
-    #expect(card.draft == "The rear")
+    #expect(card.draft == "The rear" && card.commentsShown == true)
     s.comment(on: id, "The rear one")
     card = try await screen(s, .task(id), as: TaskCard.self) { !$0.comments.isEmpty }
     let comment = try #require(card.comments.first)

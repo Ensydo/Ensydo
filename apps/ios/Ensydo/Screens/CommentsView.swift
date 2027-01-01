@@ -228,11 +228,24 @@ private struct Composer: View {
       try? await Task.sleep(for: .milliseconds(300))
       if !Task.isCancelled { keep() }
     }
-    .onChange(of: writing) { typing = true }
+    // Asked for, this may have come with it.
+    .onChange(of: writing, initial: true) { if writing > 0 { write() } }
     .onChange(of: scene) { if scene != .active { keep() } }
     .onDisappear(perform: keep)
     // Written on another card of this app, or read late from the store.
     .onChange(of: card.draft) { if !typing, text == kept { (text, kept) = (card.draft ?? "", card.draft ?? "") } }
+  }
+
+  /// The menu it was chosen in takes the focus with it as it closes: asked for until it's there.
+  private func write() {
+    typing = true
+    Task {
+      for _ in 0..<10 {
+        try? await Task.sleep(for: .milliseconds(200))
+        if typing { break }
+        typing = true
+      }
+    }
   }
 
   private func keep() {

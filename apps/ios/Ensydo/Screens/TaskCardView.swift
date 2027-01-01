@@ -55,6 +55,8 @@ struct TaskCardView: View {
   @State private var copying = false
   /// Counts up: a comment is to be typed.
   @State private var commenting = 0
+  /// Its comments have shown: they stay while it's open, whatever is typed there.
+  @State private var talked = false
   /// The event for another calendar, as its sheet shows.
   @State private var event: TaskEvent?
   /// Whom it can be given to.
@@ -132,8 +134,9 @@ struct TaskCardView: View {
               .padding(.horizontal, 12)
               .padding(.vertical, 10)
             band(card) {
-              withAnimation(.snappy) { scroller.scrollTo("comments", anchor: .top) }
               commenting += 1
+              // They may only come with this: there from the next frame on.
+              Task { withAnimation(.snappy) { scroller.scrollTo("comments", anchor: .top) } }
             }
           }
           .background(Tone.card)
@@ -391,11 +394,21 @@ struct TaskCardView: View {
         )
         .padding(.horizontal, 14).padding(.top, 24)
       }
-      CommentsView(card: card, writing: commenting).padding(.horizontal, 14).padding(.top, 24).id("comments")
+      if talked || talks(card) {
+        CommentsView(card: card, writing: commenting).padding(.horizontal, 14).padding(.top, 24).id("comments")
+      }
     }
+    .onChange(of: talks(card), initial: true) { if talks(card) { talked = true } }
     .padding(.bottom, 8)
     .frame(maxWidth: .infinity, alignment: .leading)
     .animation(.snappy, value: card)
+  }
+
+  /// Its comments show: the core says so, a comment was asked for, or one with files waits here.
+  private func talks(_ card: TaskCard) -> Bool {
+    if card.commentsShown == true || commenting > 0 { return true }
+    guard let held = session.files.comments[card.id] else { return false }
+    return !held.files.isEmpty || held.sending || held.problem != nil
   }
 
   // MARK: Dates, priority, tags
