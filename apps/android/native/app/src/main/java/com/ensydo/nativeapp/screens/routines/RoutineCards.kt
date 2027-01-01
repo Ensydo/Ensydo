@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,8 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SegmentedButton
 import com.ensydo.nativeapp.ui.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,7 +49,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
@@ -82,7 +78,7 @@ import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.MenuHeading
-import com.ensydo.nativeapp.ui.segmentColors
+import com.ensydo.nativeapp.ui.Segment
 import com.ensydo.nativeapp.ui.Segments
 import com.ensydo.nativeapp.ui.tap
 import kotlin.math.abs
@@ -168,28 +164,15 @@ internal fun RoutinesViewMenu(
 
 /** The View menu's Group by (`routines_group_by`): Categories or Lists, as the Days choice. */
 // @feature:habits.page
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RoutinesGroupChoice(on: RoutinesGroupBy, onPick: (RoutinesGroupBy) -> Unit) {
     val c = com.ensydo.nativeapp.ui.LocalColors.current
     Column(Modifier.widthIn(min = 232.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Txt(stringResource(R.string.routines_group_by), Type.label, c.mutedForeground, Modifier.padding(bottom = 6.dp))
-        Segments(Modifier.testTag("routines-view-group")) {
-            for (b in RoutinesGroupBy.entries) {
-                SegmentedButton(
-                    selected = b == on,
-                    onClick = { if (b != on) onPick(b) },
-                    shape = CircleShape,
-                    modifier = Modifier.testTag("routines-view-group-" + b.core),
-                    icon = {},
-                    colors = segmentColors(),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                ) {
-                    val label = stringResource(if (b == RoutinesGroupBy.Category) R.string.routines_group_categories else R.string.routines_group_lists)
-                    Txt(label, Type.row, if (b == on) c.foreground else c.mutedForeground, maxLines = 1)
-                }
-            }
+        val parts = RoutinesGroupBy.entries.map {
+            Segment(stringResource(if (it == RoutinesGroupBy.Category) R.string.routines_group_categories else R.string.routines_group_lists), "routines-view-group-" + it.core)
         }
+        Segments(parts, on.ordinal, Modifier.testTag("routines-view-group")) { onPick(RoutinesGroupBy.entries[it]) }
     }
 }
 
