@@ -1866,7 +1866,7 @@
   "habit_name_placeholder": "z. B. 20 Seiten lesen",
   "routine_kind_build": "Tun",
   "routine_kind_avoid": "Lassen",
-  "routine_kind_chore": "Hausarbeit",
+  "routine_kind_chore": "Aufgabe",
   "goal_label_daily": "Jeden Tag",
   "goal_label_count": "{count}-mal am Tag",
   "goal_label_weekly": [

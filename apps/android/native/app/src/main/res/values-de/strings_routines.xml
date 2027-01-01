@@ -15,7 +15,7 @@
     <string name="habit_archived">Archiviert</string>
     <string name="routine_kind_build">Tun</string>
     <string name="routine_kind_avoid">Lassen</string>
-    <string name="routine_kind_chore">Hausarbeit</string>
+    <string name="routine_kind_chore">Aufgabe</string>
     <plurals name="often_times_day">
         <item quantity="one">Einmal am Tag</item>
         <item quantity="other">%1$d-mal am Tag</item>

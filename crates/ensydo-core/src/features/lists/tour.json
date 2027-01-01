@@ -149,7 +149,7 @@
       "where": "Wo ist was?",
       "where.body": "Desktop: die Seitenleiste, oben mit dem Umschalter **Listen**, **Routinen** und **Kalender**. Handy: In **Übersicht** findest du Listen, Routinen und Kalender. Strg/⌘+K findet alles.",
       "routines": "Halte in Routinen fest, was du regelmäßig tust",
-      "routines.body": "Eine Routine hältst du täglich fest, mit Serie: etwas zum **Tun**, zum **Lassen** oder eine **Hausarbeit**. **Routinen** findest du in der Seitenleiste, am Handy in der Übersicht.",
+      "routines.body": "Eine Routine hältst du täglich fest, mit Serie. Es gibt drei Arten: **Tun**, **Lassen** und **Aufgabe**. **Routinen** findest du in der Seitenleiste, am Handy in der Übersicht.",
       "nested": "Listen liegen in Bereichen",
       "nested.body": "Diese Listen liegen im Bereich *Rundgang*. Ziehe eine Liste in der Seitenleiste auf einen anderen Bereich oder wähle in ihrem Menü **In Bereich verschieben**.",
       "remove": "Beende den Rundgang, wenn du fertig bist",
