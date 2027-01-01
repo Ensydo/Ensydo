@@ -15,7 +15,7 @@ nonisolated final class AccountTests: XCTestCase {
     else { throw XCTSkip("no server") }
 
     var app = XCUIApplication()
-    app.launchArguments = ["-server", server, "-toast", "30"]
+    app.launchArguments = ["-server", server, "-toast", "30", "-touches", "YES"]
     app.launch()
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     XCTAssert(app.buttons["sign in"].waitForExistence(timeout: 30), "no welcome page")
