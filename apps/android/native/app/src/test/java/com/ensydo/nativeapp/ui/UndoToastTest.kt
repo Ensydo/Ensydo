@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.json.JSONObject
@@ -386,6 +387,73 @@ class UndoToastTest : NotesComposeTest() {
         rule.mainClock.advanceTimeBy(3 * UNDO_MS)
         assertEquals(emptyList<Long>(), gone)
         covered = false
+        rule.mainClock.advanceTimeBy(UNDO_MS - 500)
+        assertEquals("still offered", emptyList<Long>(), gone)
+        rule.mainClock.advanceTimeBy(1500)
+        assertEquals(listOf(7L), gone)
+    }
+
+    // A checklist item's ✕ in an open task is tapped while the keyboard is open: its Undo was behind it (7LkRk0aN).
+    // It's above the keyboard and the card's bottom row, tappable, and its time runs; on a page it still waits behind it.
+    // @feature:tasks.undo tasks.checklist
+    @Test
+    fun overAnOpenTaskItsAboveTheKeyboard() {
+        rule.mainClock.autoAdvance = false
+        val gone = mutableListOf<Long>()
+        val undone = mutableListOf<Long>()
+        var inTask by mutableStateOf(false)
+        val t = parse("""{"kind":"checklistDeleted","count":1}""")
+        lateinit var view: android.view.View
+        rule.setContent {
+            view = androidx.compose.ui.platform.LocalView.current
+            EnsydoTheme {
+                Box(Modifier.fillMaxSize().testTag("page")) { UndoHost(t, onUndo = { undone += it.undo }, onGone = { gone += it.undo }, overKeyboard = { inTask }) }
+            }
+        }
+        fun keyboard(px: Int) {
+            rule.runOnUiThread {
+                val ime = androidx.core.view.WindowInsetsCompat.Builder()
+                    .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, px)).build()
+                androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view, ime)
+            }
+            rule.mainClock.advanceTimeBy(1000)
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        val toast = { rule.onNodeWithTag("undo-toast").getUnclippedBoundsInRoot() }
+        val page = rule.onNodeWithTag("page").getUnclippedBoundsInRoot()
+        val rest = toast()
+        val high = 300.dp
+        keyboard(with(rule.density) { high.roundToPx() })
+        assertEquals("on a page it stays", rest, toast())
+        rule.mainClock.advanceTimeBy(3 * UNDO_MS)
+        assertEquals(emptyList<Long>(), gone)
+        inTask = true
+        rule.mainClock.advanceTimeBy(500)
+        val row = page.bottom - high - CARD_OVER_KEYBOARD - CARD_ROW
+        assertTrue("${toast()} above the card's row at $row", toast().bottom < row && toast().bottom > row - 20.dp)
+        keyboard(0)
+        assertEquals("the keyboard closed", rest, toast())
+        keyboard(with(rule.density) { high.roundToPx() })
+        rule.onNodeWithTag("undo-toast-undo").performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals(listOf(7L), undone)
+    }
+
+    // @feature:tasks.undo
+    @Test
+    fun overAnOpenTaskItsTimeRunsWithTheKeyboard() {
+        rule.mainClock.autoAdvance = false
+        val gone = mutableListOf<Long>()
+        lateinit var view: android.view.View
+        rule.setContent {
+            view = androidx.compose.ui.platform.LocalView.current
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(parse(trashed), onUndo = {}, onGone = { gone += it.undo }, overKeyboard = { true }) } }
+        }
+        rule.runOnUiThread {
+            val ime = androidx.core.view.WindowInsetsCompat.Builder()
+                .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, 800)).build()
+            androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view, ime)
+        }
         rule.mainClock.advanceTimeBy(UNDO_MS - 500)
         assertEquals("still offered", emptyList<Long>(), gone)
         rule.mainClock.advanceTimeBy(1500)
