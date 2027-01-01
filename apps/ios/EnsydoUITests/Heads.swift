@@ -5,7 +5,7 @@ extension XCUIApplication {
   /// on a busy Mac for a quarter of a minute: a test looked for one that wasn't there yet.
   @MainActor func start() {
     let filled = XCTDarwinNotificationExpectation(notificationName: "com.ensydo.ios.demo-filled")
-    launchArguments += ["-touches", "YES"]
+    if !launchArguments.contains("-touches") { launchArguments += ["-touches", "YES"] }
     launch()
     guard launchArguments.contains("-demo") else { return }
     let end = XCTWaiter().wait(for: [filled], timeout: 60)

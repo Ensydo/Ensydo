@@ -222,7 +222,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [tests-1]
+        part: [tests-1, tests-2]
     runs-on: macos-26
     timeout-minutes: 120
     defaults:

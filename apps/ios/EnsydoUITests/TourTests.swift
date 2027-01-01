@@ -10,9 +10,13 @@ nonisolated final class TourTests: XCTestCase {
   @MainActor private func launch(_ arguments: String...) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = arguments
+    // No listener of ours at all on the window, nor the touches' log.
+    if Self.bare { app.launchArguments += ["-deaf", "YES", "-touches", "NO"] }
     app.start()
     return app
   }
+
+  private static let bare = ProcessInfo.processInfo.environment["DEAF"] == "BARE"
 
   @MainActor private func look(_ seconds: Double = 1) { Thread.sleep(forTimeInterval: seconds) }
 
@@ -114,9 +118,9 @@ nonisolated final class TourTests: XCTestCase {
   @MainActor func testTrialSheet() {
     let env = ProcessInfo.processInfo.environment
     let times = Int(env["TIMES"] ?? "") ?? 2
-    let app = launch("-demo", "YES", "-deaf", env["DEAF"] ?? "NO")
+    let app = launch("-demo", "YES", "-deaf", env["DEAF"] == "NO" ? "NO" : "YES")
     let task = app.field("new task")
-    var lost = 0
+    var (lost, done) = (0, 0)
     // As the red one: one added first, and the sheet opened again at once.
     see(app.buttons["add"].firstMatch, "the plus")
     app.buttons["add"].firstMatch.tap()
@@ -124,6 +128,7 @@ nonisolated final class TourTests: XCTestCase {
     task.enter("End this login")
     task.typeText("\n")
     for turn in 1...times {
+      done = turn
       see(app.buttons["add"].firstMatch, "the plus")
       app.buttons["add"].firstMatch.tap()
       see(task, "a new task")
@@ -146,13 +151,13 @@ nonisolated final class TourTests: XCTestCase {
       }
       guard !task.exists else { break }
     }
-    print(" | LOST \(lost) of \(times)")
+    print(" | LOST \(lost) of \(done)")
   }
 
   /// TRIAL, never to land: the view options closed by a tap beside them, again and again.
   @MainActor func testTrialOptions() {
     let times = Int(ProcessInfo.processInfo.environment["TIMES"] ?? "") ?? 2
-    let deaf = ProcessInfo.processInfo.environment["DEAF"] ?? "NO"
+    let deaf = ProcessInfo.processInfo.environment["DEAF"] == "NO" ? "NO" : "YES"
     let app = launch("-demo", "YES", "-tab", "lists", "-deaf", deaf)
     func find(_ row: XCUIElement) {
       for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
@@ -182,8 +187,9 @@ nonisolated final class TourTests: XCTestCase {
     area.tap()
     see(app.buttons["check Oat milk"], "the area's page")
     let more = app.buttons["view more"]
-    var lost = 0
+    var (lost, done) = (0, 0)
     for turn in 1...times {
+      done = turn
       app.buttons["page menu"].tap()
       app.buttons["view options"].tap()
       let board = !turn.isMultiple(of: 2)
@@ -207,7 +213,7 @@ nonisolated final class TourTests: XCTestCase {
       }
       guard !more.exists else { break }
     }
-    print(" | LOST \(lost) of \(times)")
+    print(" | LOST \(lost) of \(done)")
   }
 
   // @feature:tasks.complete

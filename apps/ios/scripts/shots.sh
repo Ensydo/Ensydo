@@ -378,13 +378,16 @@ go() {
   cp /tmp/ensydo-touches.json "$out/$1-${block:-0}-${TEST_RUNNER_DEAF:-NO}-touches.json" || true
   for one in "${burn[@]:-}"; do [ -z "$one" ] || kill "$one" || true; done
 }
-# Fixed beforehand: 100 of each kind with the finger's listener and 100 without, taking turns.
+# Fixed beforehand: 100 each with the finger's listener (NO), without it (YES), and with no gesture of
+# ours on the window at all (BARE), taking turns. 6 or more lost of 100 with one of ours and none
+# without any: ours has a part in it. Less: open. None at all: not seen, not cleared.
+case $part in tests-1) trial=testTrialSheet ;; *) trial=testTrialOptions ;; esac
 for block in 1 2 3 4; do
-  for deaf in NO YES; do
+  for deaf in NO YES BARE; do
     export TEST_RUNNER_DEAF=$deaf
+    rm -f /tmp/ensydo-touches.json /tmp/ensydo-redraws.json
     echo " | BLOCK $block DEAF $deaf"
-    go testTrialSheet 3 25 0 NO NO
-    go testTrialOptions 3 25 0 NO NO
+    go "$trial" 3 25 0 NO NO
   done
 done
 kill "$says" || true
