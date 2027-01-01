@@ -169,6 +169,14 @@ test('the page says that it is open once the drawing is there, not while it load
   await expect.poll(() => said(page, 'scene')).toEqual([{ t: 'scene', id: 1, json: null }]);
 });
 
+// On an iPhone it happened: the drawing was there, and for 17 s no frame came to say so in.
+// @feature:attachments.drawing
+test('the page says that it is open without waiting for a frame', async ({ page }) => {
+  await page.addInitScript(() => (window.requestAnimationFrame = () => 0));
+  await open(page, { ...opening, json: drawing() });
+  await expect.poll(() => said(page, 'opened')).toEqual([{ t: 'opened', there: true }]);
+});
+
 /** A drawing with a rectangle in it, and whatever else is `put` into it */
 const drawing = (put: { elements?: object[]; files?: object } = {}) =>
   JSON.stringify({
