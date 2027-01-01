@@ -464,7 +464,10 @@ test('sync flow: added again after an Add cut short and a log-out, every list is
   // Closed there: the next start goes on with it behind the app, and the user logs out meanwhile.
   await a.reload();
   await expect(a.getByTestId('list').filter({ hasText: 'Garden' })).toBeVisible();
+  // (The page starts over once the account is gone from it: two waits, each its own time.)
+  const startsOver = a.waitForEvent('load');
   await account(a, 'Log out');
+  await startsOver;
   // Back to the tasks on this device only, then into the same account again. (The form opens as
   // the login and becomes this one once the server says it takes new accounts: the button moves
   // down then, and a click in that moment hit Continue.)
