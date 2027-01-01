@@ -25,6 +25,7 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onFirst
@@ -269,6 +270,27 @@ class RoutineDragComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("routine-lifted").assertDoesNotExist()
         assertEquals(emptyList<String>(), opened)
         assertEquals(emptyList<Pair<String, String?>>(), filed)
+    }
+
+    /** Shared with me shows only with a routine under it (XpzqG1dE): one filed elsewhere still goes back there. */
+    // @feature:habits.categories
+    @Test
+    fun aSharedRoutineInACategoryFindsSharedWithMeWhileItIsHeld() {
+        val m = model()
+        show(m.copy(groups = m.groups.map { g -> g.copy(routines = g.routines.map { if (it.name == "Read") it.copy(drops = listOf("home", "shared")) else it }) }))
+        val shared = { rule.onAllNodesWithText("Shared with me").fetchSemanticsNodes() }
+        assertEquals(0, shared().size)
+        val read = routine("routine-name", "Read")
+        val start = read.bounds().center
+        read.holdAndMove(null)
+        rule.waitForIdle()
+        val to = shared().single().boundsInRoot.center
+        read.performTouchInput { repeat(4) { moveBy((to - start) / 4f) } }
+        rule.waitForIdle()
+        assertTrue(heading("Shared with me").fetchSemanticsNode().config.getOrElse(SemanticsProperties.Selected) { false })
+        read.letGo()
+        rule.waitForIdle()
+        assertEquals(listOf("r" to null), filed)
     }
 
     // @feature:habits.categories
