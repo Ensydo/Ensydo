@@ -18,6 +18,9 @@ nonisolated struct Touch: Decodable {
     return lifted - down > 2
   }
 
+  /// All of it reached the app only once the finger was gone: a list doesn't take that for a drag.
+  var afterUp: Bool { up.map { reached > $0 } ?? false }
+
   /// All since the app started.
   static var all: [Touch] {
     guard let log = try? Data(contentsOf: URL(filePath: "/tmp/ensydo-touches.json")) else { return [] }
@@ -58,5 +61,25 @@ extension XCUICoordinate {
       print(" | touch: \(what): REPEATED, it was late and never carried (\(turn) of 2)")
     }
     XCTFail("\(what) was never carried")
+  }
+}
+
+extension XCUIApplication {
+  /// Swipes up, slowly. In run 53120446988 the whole swipe reached an idle app 0.55 s after the finger
+  /// had gone, and the page stood still; why iOS was late with it isn't known. Only that is done over,
+  /// at most twice: the app has the touch, it came after its own end, and `mark`, which scrolling
+  /// moves, is where it was. A swipe that never reached the app, or came in time and moved nothing,
+  /// isn't: the test's own checks say so then. Only for testUpcomingStays' first swipe.
+  @MainActor func swipeUpUnlessLate(_ what: String, moving mark: XCUIElement) {
+    let place = mark.frame
+    for turn in 1...3 {
+      let before = Touch.all.count
+      swipeUp(velocity: .slow)
+      Thread.sleep(forTimeInterval: 1)
+      let touch = Touch.all.dropFirst(before).last
+      Touch.tell(what, touch)
+      guard turn < 3, let touch, touch.afterUp, mark.frame == place else { return }
+      print(" | touch: \(what): REPEATED, it came after the finger had gone (\(turn) of 2)")
+    }
   }
 }
