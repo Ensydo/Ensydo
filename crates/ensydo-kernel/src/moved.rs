@@ -358,9 +358,14 @@ pub fn merge_into_moved(
         if set_by_move(kind, name) || name == BROUGHT_AT {
             continue;
         }
-        // Who joined counts only in a list: a routine of one's own has no `mode`, and nobody in it.
-        if kind == "habit" && name == "joined" && !copy_fields.contains_key("mode") {
-            continue;
+        // Who joined counts only in a list (a routine of one's own has no `mode`) and as Each of
+        // us: moved as Together it took nobody along. A copy that has some did, and was changed to
+        // Together since: they stay known, for when it's each of them again.
+        if kind == "habit" && name == "joined" {
+            let each = copy_fields.get("mode").map(|m| m.as_str() == Some("each"));
+            if each.is_none_or(|each| !each && !copy_fields.contains_key("joined")) {
+                continue;
+            }
         }
         let strategy = strategy_of(kind, name);
         if strategy == Some(Strategy::Entries) {
@@ -2271,6 +2276,15 @@ mod tests {
             merge_into_moved(&own, &kept, None, &mut clock()).unwrap(),
             None
         );
+        // Nor where it's done together in another list: the move took nobody along.
+        let together = habit(
+            json!({ "name": "run", "mode": "together", "formerIds": ["old"] }),
+            json!({}),
+        );
+        assert_eq!(
+            merge_into_moved(&together, &kept, None, &mut clock()).unwrap(),
+            None
+        );
         // In another list each still does it: who joined goes along.
         let each = habit(
             json!({ "name": "run", "mode": "each", "formerIds": ["old"] }),
@@ -2280,6 +2294,20 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(field(&merged, "joined"), Some(&joined));
+        // Moved as Each of us and done together since: those who joined stay known, for when it's
+        // each of them again.
+        let since = habit(
+            json!({
+                "name": "run", "mode": "together", "formerIds": ["old"],
+                "joined": { "bob": { "t": "t1", "fields": { "on": true } } },
+            }),
+            json!({}),
+        );
+        let merged = merge_into_moved(&since, &kept, None, &mut clock())
+            .unwrap()
+            .unwrap();
+        let both = field(&merged, "joined").and_then(Value::as_object).unwrap();
+        assert_eq!(both.keys().collect::<Vec<_>>(), ["bob", "ann"]);
     }
 
     #[test]

@@ -33,14 +33,17 @@ import {
   getAgent,
   getContact,
   habitPrefsRecordId,
+  joinHabit,
   listOwner,
   markRead,
   markReminderSeen,
   profileKeyRecordId,
+  project,
   purgeItems,
   reminderSeenRecordId,
   rotateSpaceKey,
   saveAgent,
+  setCheckin,
   setFollow,
   setListLayout,
   setListOwner,
@@ -321,6 +324,90 @@ describe('backup', () => {
       layout: 'board',
     });
     expect(await b.storage.get(await listLayoutRecordId(b, list))).toBeUndefined();
+  });
+
+  it('leaves the user in the routines they took part in, and out of the ones they left', async () => {
+    const mk = await generateKey();
+    const rk = await generateRecoveryKey();
+    const a = await engine(alice, mk);
+    const list = await createList(a, { name: 'Home', order: 'a0' });
+    const each = { startDate: '2026-10-01', mode: 'each' } as const;
+    const run = await createHabit(a, { ...each, name: 'Run', order: 'a0' }, list);
+    const swim = await createHabit(a, { ...each, name: 'Swim', order: 'a1' }, list);
+    await setCheckin(a, run, '2026-10-02', { count: 1 });
+    await joinHabit(a, swim, false);
+    const { head } = await read((await backupOf(a, rk, mk, [])).bytes);
+    const joined = async (e: SyncEngine, id: string) =>
+      (
+        (await e.storage.get(id))!.payload as unknown as {
+          fields: { joined: Record<string, { t: string; fields: { on: boolean } }> };
+        }
+      ).fields.joined;
+    const was = { run: await joined(a, run), swim: await joined(a, swim) };
+
+    // (A new account with the backup's key, and one that has a key and data of its own.)
+    for (const join of [false, true]) {
+      const key = join ? await generateKey() : mk;
+      const b = await engine(fresh, key);
+      const from = { userId: alice, spaces: head.manifest.spaces };
+      const restore = () =>
+        b.restoreBackup(head.records, from, join ? { masterKey: mk, join } : {});
+      await restore();
+      const habits = async () =>
+        new Map(
+          project(await b.storage.all(), { me: () => fresh }).habits.map((h) => [h.id, h] as const),
+        );
+      const now = await habits();
+      expect(now.get(run)).toMatchObject({ takesPart: true, joined: [fresh] });
+      expect(now.get(run)!.byPerson[fresh]).toMatchObject({ '2026-10-02': { count: 1 } });
+      expect(now.get(swim)).toMatchObject({ takesPart: false, joined: [] });
+      // As it was written, not as something done now.
+      expect(await joined(b, run)).toEqual({ [fresh]: was.run[alice] });
+      expect(await joined(b, swim)).toEqual({ [fresh]: was.swim[alice] });
+
+      // What they chose since is newer than the backup.
+      await joinHabit(b, run, false);
+      await joinHabit(b, swim, true);
+      await restore();
+      expect((await habits()).get(run)).toMatchObject({ takesPart: false });
+      expect((await habits()).get(swim)).toMatchObject({ takesPart: true, joined: [fresh] });
+    }
+  });
+
+  it('puts the user back in a routine an earlier version restored without them', async () => {
+    const mk = await generateKey();
+    const rk = await generateRecoveryKey();
+    const a = await engine(alice, mk);
+    const list = await createList(a, { name: 'Home', order: 'a0' });
+    const run = await createHabit(
+      a,
+      { name: 'Run', order: 'a0', startDate: '2026-10-01', mode: 'each' },
+      list,
+    );
+    const { head } = await read((await backupOf(a, rk, mk, [])).bytes);
+    const from = { userId: alice, spaces: head.manifest.spaces };
+    const takesPart = async (e: SyncEngine) =>
+      project(await e.storage.all(), { me: () => fresh }).habits[0]!.takesPart;
+    type Joined = { fields: { joined: object } };
+    // As it was restored then: the one who takes part is the old user.
+    const broken = async () => {
+      const b = await engine(fresh, mk);
+      await b.restoreBackup(head.records, from);
+      const old = (await a.storage.get(run))!.payload as unknown as Joined;
+      await b.storage.modify([run], (r) => {
+        const p = structuredClone(r!.payload) as unknown as Joined;
+        p.fields.joined = old.fields.joined;
+        return { ...r!, payload: p as never };
+      });
+      expect(await takesPart(b)).toBe(false);
+      return b;
+    };
+    const again = await broken();
+    await again.restoreBackup(head.records, from);
+    expect(await takesPart(again)).toBe(true);
+    const pressed = await broken();
+    await joinHabit(pressed, run, true);
+    expect(await takesPart(pressed)).toBe(true);
   });
 
   it("brings others' lists back as the new account's own, with a key of their own", async () => {
