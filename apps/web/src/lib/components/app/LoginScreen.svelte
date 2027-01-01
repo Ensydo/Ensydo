@@ -212,9 +212,10 @@
   /**
    * No answer in that moment, or the question failed: the sign-up form, and it stays whatever the
    * answer turns out to be (someone may be typing in it, or have their code). Log in is its other
-   * tab, and a server that takes no new accounts says so when it's sent.
+   * tab, and a server that takes no new accounts says so when it's sent. (From the start when the
+   * screen before asked and that failed.)
    */
-  let keepSignup = $state(false);
+  let keepSignup = $state(app.moving && known?.methods === null);
   $effect(() => {
     const timer = setTimeout(() => {
       if (holdMove) keepSignup = true;

@@ -762,6 +762,48 @@ for (const [server, offers] of Object.entries(answers)) {
 }
 
 // @feature:sync.start
+test('sync flow: step 1 asked what the server offers: after an error step 2 is still Create your account, where no new accounts are taken just the login (AGvzrtMO)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext();
+  const a = await ctx.newPage();
+  await getStarted(a);
+  const body = (await (await a.request.get('/api/auth/methods')).json()) as object;
+  const signUp = a.getByRole('heading', { name: 'Create your account' });
+  const logIn = a.getByTestId('tab-login');
+  // (A new page: an answer is kept for a minute.)
+  const toStep1 = async (answer: { status: number } | { json: object }) => {
+    await a.unrouteAll();
+    await a.route('**/api/auth/methods', (route) => route.fulfill(answer));
+    await a.reload();
+    await a.getByTestId('sidebar-account').click();
+    const answered = a.waitForResponse('**/api/auth/methods');
+    await a.getByTestId('menu-start-syncing').click();
+    await (await answered).finished();
+    await expect(a.getByTestId('sync-start')).toBeVisible();
+  };
+
+  await toStep1({ status: 503 });
+  await a.getByTestId('sync-start-go').click();
+  await expect(signUp).toBeVisible();
+  await expect(logIn).toBeVisible();
+  // Back, and on again while the failure is still remembered.
+  await a.goBack();
+  await a.getByTestId('sync-start-go').click();
+  await expect(signUp).toBeVisible();
+  await expect(logIn).toBeVisible();
+  await a.getByTestId('move-cancel').click();
+  await expect(a.getByTestId('list')).toHaveText([/Inbox/]);
+
+  await toStep1({ json: { ...body, signup: false, inviteOnly: true } });
+  await a.getByTestId('sync-start-go').click();
+  await expect(a.getByTestId('login-submit')).toBeVisible();
+  await expect(signUp).toHaveCount(0);
+  await expect(a.getByTestId('tab-signup')).toHaveCount(0);
+  await ctx.close();
+});
+
+// @feature:sync.start
 test("sync flow: the browser's Back goes back one step, not past the page (YFhqmyzw)", async ({
   browser,
 }) => {
