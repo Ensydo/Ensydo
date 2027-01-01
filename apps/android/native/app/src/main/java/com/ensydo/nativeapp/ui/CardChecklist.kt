@@ -1,10 +1,10 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,18 +39,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -69,11 +77,15 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -85,17 +97,26 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.tips.tipAnchor
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
-import com.ensydo.nativeapp.ui.lucide.GripVertical
 import com.ensydo.nativeapp.ui.lucide.ListChecks
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
-/** A line's height: a finger's room for its box and its grip (NpTdkIHp). */
-private val LINE = 48.dp
+/**
+ * A line's height, as on the web's phone card (`--spacing-check-line`): lines this close read as one
+ * list (7LkRk0aN). Its tap areas are as tall, so none reaches into the next line's.
+ */
+internal val LINE = 36.dp
+
+/** A line's text, its rows as close as the web's (1.2). */
+private val LINE_TEXT = Type.row.copy(lineHeight = 18.sp)
+
+/** The Done fold's row (the web's `h-control` under a finger). */
+private val FOLD = 40.dp
 
 /** What a line's box takes before its text. */
 private val BOX = 29.dp
@@ -103,13 +124,22 @@ private val BOX = 29.dp
 /** How far a box's tap area goes on before the line: to the card's edge, which cuts off what's past it. */
 private val BOX_REACH = 14.dp
 
+/** What the ✕ takes after a line's text, there while it's typed in, kept free before: the text doesn't wrap anew under the finger. */
+private val REMOVE = 32.dp
+
+/** How far its tap area goes on after the line, to the card's edge. */
+private val REMOVE_REACH = 12.dp
+
+/** How far a lifted line's surface goes past it on both sides. */
+private val LIFT_REACH = 4.dp
+
 /** The height beside a line's first row of text: [LINE], more with larger text, never less. */
 @Composable
-private fun lineRoom(): Dp = LINE + lineGrowth(Type.row).coerceAtLeast(0.dp)
+private fun lineRoom(): Dp = LINE + lineGrowth(LINE_TEXT).coerceAtLeast(0.dp)
 
 /** What's over and under a line's text, so its first row is at [lineRoom]'s middle at any text size. */
 @Composable
-private fun linePad(): Dp = (lineRoom() - lineOf(Type.row)) / 2
+private fun linePad(): Dp = (lineRoom() - lineOf(LINE_TEXT)) / 2
 
 /** What a tap on the checklist asks of the core's `checklist` feature. */
 sealed interface ChecklistTap {
@@ -131,7 +161,7 @@ sealed interface ChecklistTap {
     /** An open line dragged to place [to] among the open lines (counted without it). */
     data class Move(val line: String, val to: Int) : ChecklistTap
 
-    /** A line swiped away; its toast's Undo brings it back. */
+    /** A line swiped away, or its ✕ tapped; its toast's Undo brings it back. */
     data class Delete(val line: String) : ChecklistTap
 }
 
@@ -164,9 +194,9 @@ fun ChecklistToggle(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier
  * The checklist under the notes (TaskDetailContent's heading and ChecklistEditor): "Checklist 1/2",
  * the open lines, "Add an item", then the done lines under a "Done (n)" fold, open at first.
  * A line's box ticks it; Enter in the field adds what's typed and keeps the field for the next.
- * A tap on a line's text edits it (kept as the focus leaves it; emptied, it's deleted); an open
- * line's grip drags it to another place; a swipe deletes a line, and the toast's Undo brings it
- * back (gohxtBNy). The core works out every order: a drop sends the line's new place.
+ * A tap on a line's text edits it (kept as the focus leaves it; emptied, it's deleted), with a red ✕
+ * beside it meanwhile; an open line held anywhere is dragged to another place (7LkRk0aN); the ✕ or a
+ * swipe deletes a line, and the toast's Undo brings it back (gohxtBNy). The core works out every order: a drop sends the line's new place.
  */
 // @feature:tasks.checklist
 @Composable
@@ -222,7 +252,7 @@ fun CardChecklistSection(
             TextInput(
                 value = line.text,
                 onValueChange = line::typed,
-                textStyle = Type.row.copy(color = c.foreground),
+                textStyle = LINE_TEXT.copy(color = c.foreground),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 keyboardActions = KeyboardActions(onNext = { addTyped(line) }),
                 modifier = Modifier
@@ -241,7 +271,7 @@ fun CardChecklistSection(
                     .semantics { if (line.text.isEmpty()) contentDescription = add },
                 decorationBox = { inner ->
                     Box {
-                        if (line.text.isEmpty()) Txt(add, Type.row, c.mutedForeground)
+                        if (line.text.isEmpty()) Txt(add, LINE_TEXT, c.mutedForeground)
                         inner()
                     }
                 },
@@ -251,7 +281,7 @@ fun CardChecklistSection(
             val folded = stringResource(if (doneOpen) R.string.detail_actions_expanded else R.string.detail_actions_collapsed)
             Row(
                 Modifier
-                    .heightIn(min = LINE)
+                    .heightIn(min = FOLD)
                     .tap { doneOpen = !doneOpen }
                     .semantics { stateDescription = folded }
                     .testTag("checklist-done"),
@@ -270,13 +300,14 @@ fun CardChecklistSection(
 }
 
 /**
- * The open lines, each with its grip. While one is dragged, and until the core's order has its
+ * The open lines, each dragged by holding it. While one is dragged, and until the core's order has its
  * drop, they're shown in the dragged order (the web's `dragIds`); the drop sends the core the
  * line's new place among the others.
  */
 @Composable
 private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit) {
     val ids = open.map { it.id }
+    val haptics = rememberHaptics()
     var dragIds by remember { mutableStateOf<List<String>?>(null) }
     var dragged by remember { mutableStateOf<String?>(null) }
     var dy by remember { mutableFloatStateOf(0f) }
@@ -289,7 +320,7 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit) {
     Column {
         shown.forEach { line -> key(line.id) {
             val lifted = dragged == line.id
-            // A place up or down without a drag (TalkBack, a keyboard's arrows on the grip).
+            // A place up or down without a drag (TalkBack, a keyboard's Alt and an arrow).
             val place = ids.indexOf(line.id)
             fun step(up: Boolean): (() -> Unit)? {
                 val to = if (up) place - 1 else place + 1
@@ -309,105 +340,86 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit) {
                             // Under the finger: where it started, moved by the finger, less where it's laid out now.
                             val from = startSpans[line.id]?.start ?: 0f
                             translationY = from + dy - (spans[line.id]?.start ?: from)
+                            scaleX = LIFT_SCALE
+                            scaleY = LIFT_SCALE
                         },
                     ),
                 step = ::step,
-                grip = { mod ->
-                    Grip(
-                        mod,
-                        line.text,
-                        ::step,
-                        onStart = {
-                            dragged = line.id
-                            dragIds = ids
-                            startSpans = spans.toMap()
-                            dy = 0f
-                        },
-                        onMove = { by ->
-                            dy += by
-                            val from = startSpans[line.id] ?: return@Grip
-                            val mid = (from.start + from.endInclusive) / 2 + dy
-                            val others = ids.filter { it != line.id }
-                            val to = others.count { o -> startSpans[o]?.let { (it.start + it.endInclusive) / 2 < mid } ?: false }
-                            dragIds = others.take(to) + line.id + others.drop(to)
-                        },
-                        onEnd = {
-                            val to = dragIds?.indexOf(line.id) ?: -1
-                            dragged = null
-                            dy = 0f
-                            if (to < 0 || to == ids.indexOf(line.id)) dragIds = null
-                            else onTap(ChecklistTap.Move(line.id, to))
-                        },
-                        onCancel = {
-                            dragged = null
-                            dragIds = null
-                            dy = 0f
-                        },
-                    )
-                },
+                lifted = lifted,
+                drag = HoldDrag(
+                    onStart = {
+                        dragged = line.id
+                        dragIds = ids
+                        startSpans = spans.toMap()
+                        dy = 0f
+                        haptics.press()
+                    },
+                    onMove = onMove@{ by ->
+                        dy += by
+                        val from = startSpans[line.id] ?: return@onMove
+                        val mid = (from.start + from.endInclusive) / 2 + dy
+                        val others = ids.filter { it != line.id }
+                        val to = others.count { o -> startSpans[o]?.let { (it.start + it.endInclusive) / 2 < mid } ?: false }
+                        val now = others.take(to) + line.id + others.drop(to)
+                        if (dragIds != null && dragIds != now) haptics.tick()
+                        dragIds = now
+                    },
+                    onEnd = {
+                        val to = dragIds?.indexOf(line.id) ?: -1
+                        dragged = null
+                        dy = 0f
+                        if (to < 0 || to == ids.indexOf(line.id)) dragIds = null
+                        else onTap(ChecklistTap.Move(line.id, to))
+                    },
+                    onCancel = {
+                        dragged = null
+                        dragIds = null
+                        dy = 0f
+                    },
+                ),
             )
         } }
     }
 }
 
-/** A line's grip: only it drags (the rest scrolls the card); [onMove] gets how far the finger went down since the last. */
+/** What holding a line and moving the finger does; [onMove] gets how far it went down since the last. */
+private class HoldDrag(val onStart: () -> Unit, val onMove: (Float) -> Unit, val onEnd: () -> Unit, val onCancel: () -> Unit)
+
+/**
+ * Holding it still drags it ([drag]; null: not now). A finger that moves sooner scrolls the card or
+ * swipes the line, as ever. Once it's lifted nothing under or around it hears the finger: not the
+ * card's scroller, the swipe, nor the box it may have been held by.
+ */
 @Composable
-private fun Grip(
-    modifier: Modifier,
-    name: String,
-    step: (up: Boolean) -> (() -> Unit)?,
-    onStart: () -> Unit,
-    onMove: (Float) -> Unit,
-    onEnd: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    val c = LocalColors.current
-    val label = stringResource(R.string.drag_reorder)
-    val steps = stepActions(step)
-    val source = remember { MutableInteractionSource() }
+private fun Modifier.holdDrags(drag: HoldDrag?): Modifier {
     // The gesture outlives recompositions: it calls the latest callbacks.
-    val start by rememberUpdatedState(onStart)
-    val moved by rememberUpdatedState(onMove)
-    val end by rememberUpdatedState(onEnd)
-    val cancel by rememberUpdatedState(onCancel)
-    Box(
-        Modifier
-            .size(width = 36.dp, height = lineRoom())
-            // As wide as a finger, towards the card's edge: the text keeps its room.
-            .wrapContentWidth(Alignment.Start, unbounded = true)
-            .size(width = 48.dp, height = lineRoom())
-            .then(modifier)
-            // A keyboard moves it a place with the arrows.
-            .onKeyEvent { e ->
-                val up = when (e.key) {
-                    Key.DirectionUp -> true
-                    Key.DirectionDown -> false
-                    else -> return@onKeyEvent false
+    val now by rememberUpdatedState(drag)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (now == null) return@awaitEachGesture
+            val long = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+            val started = now ?: return@awaitEachGesture
+            var ended = false
+            try {
+                started.onStart()
+                long.consume()
+                while (true) {
+                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                    val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+                    val by = ch.positionChange().y
+                    e.changes.forEach { it.consume() }
+                    if (!ch.pressed) {
+                        ended = true
+                        (now ?: started).onEnd()
+                        break
+                    }
+                    if (by != 0f) (now ?: started).onMove(by)
                 }
-                val move = step(up) ?: return@onKeyEvent false
-                if (e.type == KeyEventType.KeyDown) move()
-                true
+            } finally {
+                if (!ended) (now ?: started).onCancel()
             }
-            .indication(source, FocusRing)
-            .focusable(interactionSource = source)
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { start() },
-                    onDrag = { change, by ->
-                        change.consume()
-                        moved(by.y)
-                    },
-                    onDragEnd = { end() },
-                    onDragCancel = { cancel() },
-                )
-            }
-            .semantics {
-                contentDescription = "$label, $name"
-                customActions = steps
-            },
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Ico(LucidePaths.GripVertical, c.subtleForeground, 18.dp, modifier = Modifier.padding(start = 9.dp))
+        }
     }
 }
 
@@ -423,7 +435,8 @@ private fun stepActions(step: (up: Boolean) -> (() -> Unit)?): List<CustomAccess
 }
 
 /**
- * A line: its box, its text to edit in place, an open line's grip ([grip]); a swipe to the left
+ * A line: its box, its text to edit in place, the red ✕ beside it meanwhile. An open one is dragged by
+ * holding it anywhere ([drag]), but while it's typed in, when a hold selects its text. A swipe to the left
  * deletes it (stock Material 3 swipe, the card's own row), past 110 dp or 35 % of its width as on
  * the web (or with Material's flick), and not while it's being typed in (the finger moves the caret then).
  */
@@ -435,7 +448,9 @@ private fun Line(
     modifier: Modifier = Modifier,
     /** Its move a place up or down, where there is one. */
     step: (up: Boolean) -> (() -> Unit)? = { null },
-    grip: (@Composable (Modifier) -> Unit)? = null,
+    /** Held and under the finger. */
+    lifted: Boolean = false,
+    drag: HoldDrag? = null,
 ) {
     val c = LocalColors.current
     val check = stringResource(if (line.done) R.string.mark_not_done else R.string.mark_done)
@@ -443,23 +458,35 @@ private fun Line(
     val deleteLabel = stringResource(R.string.checklist_delete)
     val more = stepActions(step) + CustomAccessibilityAction(deleteLabel) { onTap(ChecklistTap.Delete(line.id)); true }
     val focus: FocusManager = LocalFocusManager.current
-    var typed by remember(line.id) { mutableStateOf(line.text) }
+    var typed by remember(line.id) { mutableStateOf(TextFieldValue(line.text)) }
     // The text the typing started from, or was last kept as: only a change of it is kept.
     var was by remember(line.id) { mutableStateOf(line.text) }
     var focused by remember { mutableStateOf(false) }
+    // Its ✕ was tapped: what's typed in it since isn't kept, nor is it deleted again as it's left.
+    var gone by remember(line.id) { mutableStateOf(false) }
+    val field = remember { FocusRequester() }
+    var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
     val owner = LocalLifecycleOwner.current
     // Another device's edit shows, unless this line is being typed in.
     LaunchedEffect(line.text) {
         if (!focused) {
-            typed = line.text
+            typed = TextFieldValue(line.text)
             was = line.text
         }
     }
+    // Still here (it couldn't be deleted): as it's stored.
+    LaunchedEffect(gone) {
+        if (!gone) return@LaunchedEffect
+        delay(GONE_MS)
+        typed = TextFieldValue(line.text)
+        was = line.text
+        gone = false
+    }
     /** Keeps the text as typed; untouched, another device's edit since shows. */
     fun keep() {
-        val t = typed.trim()
+        val t = typed.text.trim()
         if (t == was) {
-            typed = line.text
+            if (typed.text != line.text) typed = TextFieldValue(line.text)
             was = line.text
         } else {
             was = t
@@ -467,11 +494,11 @@ private fun Line(
         }
     }
     // The app left while it's typed in: Android may end it before the field is left. (Emptied, it's only deleted when that is.)
-    val keepTyped by rememberUpdatedState { if (focused && typed.isNotBlank() && typed.trim() != was) keep() }
+    val keepTyped by rememberUpdatedState { if (focused && !gone && typed.text.isNotBlank() && typed.text.trim() != was) keep() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { keepTyped() }
     // And after a pause in typing, as the title is.
     LaunchedEffect(line.id) {
-        snapshotFlow { typed }.collectLatest {
+        snapshotFlow { typed.text }.collectLatest {
             delay(TITLE_SAVE_MS)
             keepTyped()
         }
@@ -485,11 +512,37 @@ private fun Line(
             swipe.snapTo(SwipeToDismissBoxValue.Settled)
         }
     }
+    val ground = if (lifted) c.popover else c.taskCard
     SwipeToDismissBox(
         state = swipe,
-        modifier = modifier.testTag("checklist-item"),
+        modifier = Modifier
+            .holdDrags(drag.takeUnless { focused })
+            .then(modifier)
+            .then(
+                if (!lifted) Modifier
+                else Modifier.drawBehind {
+                    val side = LIFT_REACH.toPx()
+                    val at = Offset(-side, 0f)
+                    val all = Size(size.width + 2 * side, size.height)
+                    val corner = Radii.radiusLg.toPx()
+                    drawShadowLayers(c.shadowIsland, at, all, corner)
+                    drawRoundRect(ground, at, all, CornerRadius(corner))
+                },
+            )
+            // A keyboard moves it a place with Alt and an arrow, as on the web.
+            .onPreviewKeyEvent { e ->
+                val up = when (e.key) {
+                    Key.DirectionUp -> true
+                    Key.DirectionDown -> false
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (drag == null || !e.isAltPressed) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown) step(up)?.invoke()
+                true
+            }
+            .testTag("checklist-item"),
         enableDismissFromStartToEnd = false,
-        gesturesEnabled = !focused,
+        gesturesEnabled = !focused && !lifted,
         backgroundContent = {
             Row(
                 Modifier.fillMaxSize().background(c.destructiveSoft, RoundedCornerShape(Radii.radiusItem)).padding(horizontal = 12.dp),
@@ -499,7 +552,7 @@ private fun Line(
         },
     ) {
         Row(
-            Modifier.fillMaxWidth().background(c.taskCard),
+            Modifier.fillMaxWidth().background(ground),
             horizontalArrangement = Arrangement.Start,
         ) {
             // The box's tap fills the line's height and reaches the text (the web's gap-2.5), and
@@ -524,32 +577,76 @@ private fun Line(
             ) {
                 TaskBox(filled = line.done, priority = 0, size = 19.dp, modifier = Modifier.padding(start = BOX_REACH))
             }
-            TextInput(
-                value = typed,
-                onValueChange = { typed = it.replace("\n", " ") },
-                // Done reads muted, as a finished task or subtask does (the web's one convention, D3Z5jj6w).
-                textStyle = Type.row.copy(color = if (line.done) c.mutedForeground else c.foreground),
-                maxLines = 12,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = linePad())
-                    .onFocusChanged {
-                        if (focused && !it.isFocused) {
-                            if (typed.isNotBlank()) keep() else if (owner.blurAdds()) onTap(ChecklistTap.Delete(line.id))
+            val pad = linePad()
+            Box(Modifier.weight(1f)) {
+                TextInput(
+                    value = typed,
+                    onValueChange = { typed = if ('\n' in it.text) it.copy(text = it.text.replace("\n", " ")) else it },
+                    // Done reads muted, as a finished task or subtask does (the web's one convention, D3Z5jj6w).
+                    textStyle = LINE_TEXT.copy(color = if (line.done) c.mutedForeground else c.foreground),
+                    maxLines = 12,
+                    onTextLayout = { laidOut = it },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = pad)
+                        .focusRequester(field)
+                        .onFocusChanged {
+                            if (focused && !it.isFocused && !gone) {
+                                if (typed.text.isNotBlank()) keep() else if (owner.blurAdds()) onTap(ChecklistTap.Delete(line.id))
+                            }
+                            focused = it.isFocused
                         }
-                        focused = it.isFocused
-                    }
-                    .onEnterKey { focus.clearFocus() }
-                    .tabLeaves()
-                    .testTag("checklist-text-${line.id}")
-                    .semantics {
-                        if (typed.isEmpty()) contentDescription = itemLabel
-                        customActions = more
-                    },
-            )
-            grip?.invoke(Modifier.testTag("checklist-grip-${line.id}"))
+                        .onEnterKey { focus.clearFocus() }
+                        .tabLeaves()
+                        .testTag("checklist-text-${line.id}")
+                        .semantics {
+                            if (typed.text.isEmpty()) contentDescription = itemLabel
+                            customActions = more
+                        },
+                )
+                // Until it's typed in, the text takes no touches itself: a hold would select a word, not
+                // drag the line. A tap puts the cursor where it landed (the web's `tapped`).
+                if (!focused) {
+                    Box(
+                        Modifier.matchParentSize().pointerInput(line.id) {
+                            detectTapGestures(
+                                onLongPress = {},
+                                onTap = { at ->
+                                    laidOut?.let { typed = typed.copy(selection = TextRange(it.getOffsetForPosition(at - Offset(0f, pad.toPx())))) }
+                                    runCatching { field.requestFocus() }
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+            Box(Modifier.size(width = REMOVE, height = lineRoom())) {
+                // @feature:tasks.checklist
+                // While it's typed in: the ✕ deletes it, with Undo. What was typed in it goes with it, unsaved.
+                if (focused) {
+                    Box(
+                        Modifier
+                            .wrapContentWidth(Alignment.Start, unbounded = true)
+                            .size(width = REMOVE + REMOVE_REACH, height = lineRoom())
+                            // (It takes no focus from the text: leaving it would write the line first.)
+                            .focusProperties { canFocus = false }
+                            .tap {
+                                if (gone) return@tap
+                                gone = true
+                                onTap(ChecklistTap.Delete(line.id))
+                                focus.clearFocus()
+                            }
+                            .semantics { contentDescription = deleteLabel }
+                            .testTag("checklist-remove-${line.id}"),
+                        contentAlignment = Alignment.CenterStart,
+                    ) { Ico(LucidePaths.X, c.destructive, 18.dp, modifier = Modifier.padding(start = 10.dp)) }
+                }
+            }
         }
     }
 }
+
+/** How long a line whose ✕ was tapped may take to go. */
+private const val GONE_MS = 2000L
