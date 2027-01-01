@@ -392,6 +392,15 @@ export class EnsydoDb extends Dexie {
         },
       }),
     });
+    // A logout elsewhere deletes the database: closed for good then, whoever opened it (the service
+    // worker and the desktop's quick add too). Dexie's default lets the next read or write open it
+    // again, so a change that waited for the logout (write-gate.ts) made a new one with only itself
+    // in it. After another tab's upgrade opening it again is right.
+    this.on('versionchange', (e) => {
+      if (e.newVersion) return;
+      this.close({ disableAutoOpen: true });
+      return false;
+    });
     // When the start's database is open, its upgrades included: the "app start" span's `db`
     // (telemetry-start). Once a page load: the first database opened is the start's.
     this.on('ready', () => {
