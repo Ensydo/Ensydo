@@ -507,6 +507,7 @@ nonisolated final class TourTests: XCTestCase {
     let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'all day '"))
     see(days.element(boundBy: 2), "three days")
     XCTAssertEqual(days.count, 3)
+    titledWithDays(app, days)
     look(1.5)
     app.swipeLeft()
     let back = app.buttons["Go to today"]
@@ -525,6 +526,7 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(back.wait(for: \.isEnabled, toEqual: false, timeout: 10), "not today")
     app.segment("Week").tap()
     see(days.element(boundBy: 6), "a week")
+    titledWithDays(app, days)
     look(1.5)
     days.element(boundBy: 1).tap()
     see(app.field("new task"), "a new task")
@@ -540,6 +542,14 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["Add task"], "the month's plus")
     app.segment("List").tap()
     see(app.buttons["check Dentist"], "the list")
+  }
+
+  /// The page's name says its first and its last day, and no year.
+  @MainActor private func titledWithDays(_ app: XCUIApplication, _ days: XCUIElementQuery) {
+    let title = app.staticTexts["page title"].firstMatch.label
+    let numbers = title.split { !$0.isNumber }.compactMap { Int($0) }
+    let shown = days.allElementsBoundByIndex.compactMap { Int($0.identifier.suffix(2)) }
+    XCTAssertEqual(numbers, [shown.first, shown.last].compactMap { $0 }, "the title is \(title)")
   }
 
   // @feature:calendar.plan-mode
