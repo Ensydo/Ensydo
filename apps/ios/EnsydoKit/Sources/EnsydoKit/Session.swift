@@ -624,7 +624,7 @@ public final class Session {
   /// The profile is on its way out: nothing else may take it there too.
   @ObservationIgnored var lettingGo = false
   /// A change was refused meanwhile: the core takes none after it counted what isn't synced yet.
-  @ObservationIgnored private var refusedLeaving = false
+  @ObservationIgnored var refusedLeaving = false
   /// The sync that's running left something out.
   @ObservationIgnored private var leftOut = false
   /// The server's event stream is up: another device's changes come at once.
@@ -1337,6 +1337,8 @@ public final class Session {
     try? keys.delete(Self.over)
     forgetEnded(profile.store)
     kept = nil
+    // Its Undo is for what's gone, and its words name something of it. A crash's are the app's own.
+    if undoable?.kind != "crashed" { undoable = nil }
     await reminders?.clear()
     newRecoveryKey = nil
     left = why

@@ -70,6 +70,15 @@ extension Session {
     if let i = unsavedComments.firstIndex(of: edit) { unsavedComments.remove(at: i) }
   }
 
+  /// The core took nothing any more. Once its profile is gone there's no comment to go back to, and
+  /// the next one that's opened has nothing to do with it: only the start screen says so.
+  func commentRefused(_ change: String, _ comment: String, of store: String?) {
+    // Noted in any case: a log-out that goes through clears what's said of the comment itself.
+    if lettingGo { refusedLeaving = true }
+    if kept?.store == store { return commentFailed(change, comment, "refused") }
+    if !lettingGo, left == .loggedOut { changeLost = true }
+  }
+
   func commentFailed(_ change: String, _ comment: String, _ error: String) {
     let failed = commentChanges.failed(change, of: comment, error: error)
     if let edit = failed.edit { unsavedComments.append(edit) }

@@ -1009,6 +1009,51 @@ struct AccountTests {
     print("lost with a word: \(lost) of 12")
   }
 
+  /// What was said of the account goes with it: an Undo, and a comment's change that was refused. The
+  /// start screen says that one, whenever it was.
+  // @feature:account.logout @feature:comments.reply-edit-delete
+  @Test func nothingSaidOutlivesTheLogOut() async throws {
+    let server = try #require(server)
+    let s = await Device().session()
+    #expect(await s.signUp(server: server, email: email, password: password) == .signedIn)
+    defer { s.close() }
+    try await wait("the Inbox") { s.browse.shown.model?.inbox != nil }
+    let id = try #require(await s.add("Call Grandma", from: .today))
+    s.complete([id])
+    try await wait("its Undo") { s.undoable != nil }
+    let store = try #require(s.kept?.store)
+
+    let out = Task { await s.signOut() }
+    try await wait("the log-out") { s.lettingGo }
+    s.noted(
+      .done(
+        call: ["call": "comment", "id": "c1", "change": "edit"], error: "the engine was stopped"))
+    #expect(await out.value == .signedOut)
+    #expect(s.changeLost)
+    #expect(s.undoable == nil)
+
+    // One that comes only now.
+    s.changeLost = false
+    s.commentRefused("edit", "c1", of: store)
+    #expect(s.changeLost)
+    #expect(s.problem == nil)
+    #expect(s.unsavedComments.isEmpty)
+
+    #expect(await s.signIn(server: server, email: email, password: password) == .signedIn)
+    #expect(s.problem == nil && s.undoable == nil && !s.changeLost)
+
+    // And one in between: refused already, with the profile still here.
+    let again = try #require(s.kept?.store)
+    let second = Task { await s.signOut() }
+    try await wait("the second log-out") { s.lettingGo }
+    s.commentRefused("edit", "c1", of: again)
+    #expect(s.problem != nil && s.kept?.store == again)
+    #expect(await second.value == .signedOut)
+    #expect(s.changeLost)
+    #expect(s.problem == nil)
+    #expect(s.unsavedComments.isEmpty)
+  }
+
   /// One that's called off lets the change in that came meanwhile.
   // @feature:account.logout @feature:reminders.snooze
   @Test func aDoneDuringALogOutCalledOffIsKept() async throws {

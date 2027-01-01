@@ -62,9 +62,10 @@ extension Session {
     }
     fields["event"] = .string(event)
     let id = comment.id
+    let store = kept?.store
     let taken = sent("comments", fields) { [weak self] in
       guard let self else { return }
-      Task { @MainActor in self.commentFailed(event, id, "refused") }
+      Task { @MainActor in self.commentRefused(event, id, of: store) }
     }
     if !taken { commentFailed(event, id, "refused") }
   }
