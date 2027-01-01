@@ -117,8 +117,8 @@ swiftc -frontend -parse -swift-version 6 <file>            # on Linux: only the 
 Two workflows run on GitHub's Macs, started by hand on your branch (Actions › Run workflow). They
 aren't part of the merge gate, so look at them yourself.
 
-- **iOS app** (`ios.yml`): builds the app once, then takes the pictures and runs each fifth of the UI
-  tests on a Mac of its own. The artifacts `ios-pictures` and `ios-tests-1` to `ios-tests-5` hold the
+- **iOS app** (`ios.yml`): builds the app once, then takes the pictures and runs each sixth of the UI
+  tests on a Mac of its own. The artifacts `ios-pictures` and `ios-tests-1` to `ios-tests-6` hold the
   pictures, videos and logs, `ios-build` the build's log and `ios-app` the app for another simulator. It also runs by itself when `apps/ios`
   changes on `main` or `next`; on `next` not for a commit whose run by hand was green in every job at
   the first attempt (`packages/release/src/same-tree.ts`).
