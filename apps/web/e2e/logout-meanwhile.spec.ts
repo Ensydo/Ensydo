@@ -169,7 +169,7 @@ test('Done tapped on a reminder during a logout leaves nothing behind for the ne
   let itemId = '';
   await setUp(page, user, async (s) => {
     await s.tasks(s.inbox, ['Call the bank']);
-    itemId = s.inbox.tasks['Call the bank'];
+    itemId = s.inbox.tasks['Call the bank']!;
   });
   await expect(tasks(page)).toHaveCount(1);
   const dbs = () =>
@@ -183,7 +183,7 @@ test('Done tapped on a reminder during a logout leaves nothing behind for the ne
   await account(page, 'Log out');
   await logout.asked;
   // (No permission for real notifications here: the tap as the browser hands it over.)
-  await worker.evaluate(
+  await worker!.evaluate(
     (data) => {
       const tap = Object.assign(new Event('notificationclick'), {
         action: 'done',
@@ -200,7 +200,7 @@ test('Done tapped on a reminder during a logout leaves nothing behind for the ne
     },
     {
       type: 'reminder',
-      userId: db.slice('ensydo-'.length),
+      userId: db!.slice('ensydo-'.length),
       spaceId: '',
       itemId,
       fireAt: new Date().toISOString(),
@@ -213,7 +213,7 @@ test('Done tapped on a reminder during a logout leaves nothing behind for the ne
   await logout.go();
   await expect(loginScreen(page)).toBeVisible();
   const tapped = () => (self as unknown as { tapped: Promise<string> }).tapped;
-  expect(await worker.evaluate(tapped)).toBe('refused');
+  expect(await worker!.evaluate(tapped)).toBe('refused');
   expect(await dbs()).toEqual([]);
   await login(page, user);
   await appOpened(page);
