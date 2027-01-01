@@ -291,9 +291,15 @@ struct AccountView: View {
       VStack(alignment: .leading, spacing: 0) {
         Text(
           session.server == nil
-            ? String(localized: "On this phone only") : session.email ?? String(localized: "Account")
+            ? String(localized: "On this phone only")
+            : Browse.accountName(session.browse.shown.model, email: session.email)
+              ?? String(localized: "Account")
         )
         .type(Typography.rowSemibold).foregroundStyle(Tone.foreground).lineLimit(1)
+        if session.server != nil, let email = session.email {
+          Text(verbatim: email)
+            .type(Typography.meta).foregroundStyle(Tone.mutedForeground).lineLimit(1)
+        }
         if let server = session.server {
           Text(server.host() ?? server.absoluteString)
             .type(Typography.meta).foregroundStyle(Tone.mutedForeground).lineLimit(1)
