@@ -57,7 +57,7 @@ import { getLocale } from '#lib/i18n.js';
 import { localDate } from '#lib/dates.js';
 import { lookOf } from './list-looks.js';
 import { presetLook, presetOf } from './notebooks.js';
-import { coloursBack, putBack } from './put-back.js';
+import { coloursBack, putBack, undoLists } from './put-back.js';
 import { tagKey, type List, type SavedFilter, type Section } from '#lib/tasks.js';
 import { deferred, undoable } from '#lib/undo.js';
 import { part } from '#lib/lazy.svelte.js';
@@ -419,15 +419,16 @@ export class ListActions {
               )
             : []),
         ];
-    const set = (on: boolean) =>
-      this.#edit(async () => {
-        for (const x of lists) await updateList(engine(), x.id, { archivedAt: on ? at : null });
-      });
-    await set(archived);
+    const ids = lists.map((x) => x.id);
+    const set = (id: string, on: boolean) =>
+      updateList(engine(), id, { archivedAt: on ? at : null });
+    await this.#edit(async () => {
+      for (const id of ids) await set(id, archived);
+    });
     const name = l.name || m.untitled();
     undoable(
       archived ? m.toast_list_archived({ name }) : m.toast_list_unarchived({ name }),
-      () => set(!archived),
+      () => this.#edit(() => undoLists(engine(), ids, (id) => set(id, !archived))),
       { short: archived ? m.undo_archived() : m.undo_unarchived() },
     );
   };
@@ -575,17 +576,20 @@ export class ListActions {
     const { show } = this.#ws.nav;
     const ids = showcaseLists(this.#view.lists, l.id);
     show(this.#view.inbox?.id ?? '');
-    const trash = (deletedAt: string | null) =>
-      this.#edit(async () => {
-        for (const id of ids) await updateList(engine(), id, { deletedAt });
-        if (found.filter) await updateFilter(engine(), found.filter, { deletedAt });
-      });
-    await trash(new Date().toISOString());
+    const all = found.filter ? [...ids, found.filter] : ids;
+    const set = (id: string, deletedAt: string | null) =>
+      id === found.filter
+        ? updateFilter(engine(), id, { deletedAt })
+        : updateList(engine(), id, { deletedAt });
+    const at = new Date().toISOString();
+    await this.#edit(async () => {
+      for (const id of all) await set(id, at);
+    });
     undoable(
       m.toast_showcase_removed(),
       async () => {
-        await trash(null);
-        show(l.id);
+        const back = await this.#edit(() => undoLists(engine(), all, (id) => set(id, null)));
+        if (back?.includes(l.id)) show(l.id);
       },
       { short: m.undo_trashed() },
     );
@@ -624,10 +628,10 @@ export class ListActions {
         name: l.name || m.untitled(),
       }),
       async () => {
-        await this.#edit(async () => {
-          for (const id of ids) await updateList(engine(), id, { deletedAt: null });
-        });
-        show(l.id);
+        const back = await this.#edit(() =>
+          undoLists(engine(), ids, (id) => updateList(engine(), id, { deletedAt: null })),
+        );
+        if (back?.includes(l.id)) show(l.id);
       },
       { short: m.undo_trashed() },
     );

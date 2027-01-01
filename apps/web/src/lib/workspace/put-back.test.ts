@@ -9,11 +9,12 @@ import {
   SyncEngine,
   updateItem,
   updateItems,
+  updateList,
   type RepeatRule,
   type Transport,
 } from '@ensydo/kernel';
 import { describe, expect, it, vi } from 'vitest';
-import { coloursBack, putBack, tagsBack, undoEach, undoItems } from './put-back.js';
+import { coloursBack, putBack, tagsBack, undoEach, undoItems, undoLists } from './put-back.js';
 
 const offline: Transport = {
   pull: async () => {
@@ -179,5 +180,49 @@ it('puts back only the colours the action changed', () => {
   expect(coloursBack({ work: 'red' }, { job: 'red' }, { job: 'green' })).toEqual({
     job: 'green',
     work: 'red',
+  });
+});
+
+describe('undoLists', () => {
+  const three = async () => {
+    const { engine } = await setUp();
+    const at = '2026-12-16T11:00:00.000Z';
+    const ids: string[] = [];
+    for (const name of ['Home', 'Errands', 'Garden']) {
+      const id = await createList(engine, { name, order: 'a1' });
+      await updateList(engine, id, { deletedAt: at });
+      ids.push(id);
+    }
+    const restore = (id: string) => updateList(engine, id, { deletedAt: null });
+    const deletedAt = async (id: string) => {
+      const payload = (await engine.storage.get(id))?.payload;
+      return payload?.type === 'list' ? (payload.fields.deletedAt ?? null) : 'gone';
+    };
+    return { engine, ids, restore, deletedAt };
+  };
+
+  // @feature:areas.archive-delete
+  it.each([0, 1, 2])('goes on past one deleted for good since (number %i)', async (gone) => {
+    const { engine, ids, restore, deletedAt } = await three();
+    await engine.storage.remove([ids[gone]!]);
+    const back = await undoLists(engine, ids, restore);
+    expect(back).toEqual(ids.filter((_, i) => i !== gone));
+    const left = await Promise.all(ids.map(deletedAt));
+    expect(left).toEqual(ids.map((_, i) => (i === gone ? 'gone' : null)));
+  });
+
+  // @feature:areas.archive-delete
+  it('stops at a write that failed for another reason', async () => {
+    const { engine, ids, restore, deletedAt } = await three();
+    const full = (id: string) => (id === ids[1] ? Promise.reject(new Error('full')) : restore(id));
+    await expect(undoLists(engine, ids, full)).rejects.toThrow('full');
+    expect(await deletedAt(ids[2]!)).not.toBeNull();
+  });
+
+  // @feature:areas.archive-delete
+  it('fails when none is left', async () => {
+    const { engine, ids, restore } = await three();
+    await engine.storage.remove(ids);
+    await expect(undoLists(engine, ids, restore)).rejects.toThrow('No list');
   });
 });
