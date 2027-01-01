@@ -36,7 +36,7 @@ nichts.
 
 - **Überfällig** sind offene Aufgaben, die an einem früheren Tag begonnen haben oder deren Frist
   vorbei ist.
-- **Eine Routine ist im Rückstand**, wenn sie eine Routine der Art **Hausarbeit** ist und ihr
+- **Eine Routine ist im Rückstand**, wenn sie eine Routine der Art **Aufgabe** ist und ihr
   Termin vorbei ist, oder wenn du ihre letzten drei fälligen Tage nacheinander verpasst hast.
 - **Einstellungen › Benachrichtigungen › Überfällig** legt fest, wann sie kommt: jeden Tag oder
   Montag bis Freitag, zu einer Uhrzeit deiner Wahl, oder **Aus**. Am Anfang steht sie auf jeden Tag um 9:00.
