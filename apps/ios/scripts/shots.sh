@@ -235,6 +235,8 @@ crash testCrashReport
 own-news testOwnNews 90
 swiped-undo testSwipedUndo 60
 title testTitleMoves 110
+under-bar testRowUnderTheBar 75
+beside-plus testRowBesideThePlus 55
 upcoming-stays testUpcomingStays"
 # The longest first, each to the part that has least to do so far: a new test joins one by itself.
 fifth() {
