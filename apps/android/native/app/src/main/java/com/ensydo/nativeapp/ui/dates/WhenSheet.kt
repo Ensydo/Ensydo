@@ -64,6 +64,8 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PickRow
+import com.ensydo.nativeapp.ui.PickRowView
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.PICK_GAP
 import com.ensydo.nativeapp.ui.RowWords
@@ -242,7 +244,7 @@ private fun TypedField(text: String, onChange: (String) -> Unit, focus: FocusReq
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         modifier = Modifier
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp)
             .fillMaxWidth()
             .focusRequester(focus)
             .semantics {
@@ -257,7 +259,7 @@ private fun TypedField(text: String, onChange: (String) -> Unit, focus: FocusReq
                     .fillMaxWidth()
                     .heightIn(min = 44.dp)
                     .background(c.item, RoundedCornerShape(EnsydoTokens.radius.control))
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (text.isEmpty()) Txt(stringResource(R.string.when_type_placeholder), Type.input, c.mutedForeground, maxLines = 1)
@@ -283,23 +285,22 @@ private fun TypedReading(read: Pair<String, WhenReading?>?, line: String?, onApp
                 stringResource(R.string.when_type_none),
                 Type.body,
                 c.mutedForeground,
-                Modifier.align(Alignment.CenterStart).padding(horizontal = 18.dp).testTag("when-typed-none"),
+                Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp).testTag("when-typed-none"),
             )
             return@Box
         }
-        PressBox(
-            onClick = onApply,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("when-typed"),
-            shape = joinedShape(0, 1),
-            fill = c.item,
-            pressed = c.accent,
-        ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Ico(if (reading.someday) LucidePaths.Sofa else LucidePaths.CalendarDays, c.primaryText, 18.dp)
-                Txt(line, Type.bodyMedium, c.primaryText, Modifier.weight(1f), maxLines = 1)
-                Ico(LucidePaths.CornerDownLeft, c.mutedForeground, 18.dp)
-            }
-        }
+        PickRowView(
+            PickRow(
+                "when-typed",
+                line,
+                lit = true,
+                icon = { Ico(if (reading.someday) LucidePaths.Sofa else LucidePaths.CalendarDays, c.primaryText, 20.dp) },
+                end = { Ico(LucidePaths.CornerDownLeft, c.mutedForeground, 18.dp) },
+                onClick = onApply,
+            ),
+            joinedShape(0, 1),
+            Modifier.heightIn(min = 56.dp),
+        )
     }
 }
 

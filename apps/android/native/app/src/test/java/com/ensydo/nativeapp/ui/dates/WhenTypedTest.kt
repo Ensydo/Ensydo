@@ -2,8 +2,12 @@ package com.ensydo.nativeapp.ui.dates
 
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -91,6 +95,17 @@ class WhenTypedTest : NotesComposeTest() {
         // Cleared, the quick starts come back.
         rule.onNodeWithTag("when-type").performTextReplacement("")
         rule.onNodeWithTag("pick-today").assertIsDisplayed()
+    }
+
+    @Test
+    fun theFieldItsReadingAndTheRowBelowLineUp() {
+        show()
+        rule.onNodeWithTag("when-type").performTextInput("every fri 3pm {next fri}")
+        val boxes = listOf("when-type", "when-typed", "when-more").map { rule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+        assertEquals(1, boxes.distinctBy { it.left to it.right }.size)
+        fun text(tag: String) = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.left
+        assertEquals(text("when-more"), text("when-typed"))
     }
 
     @Test
