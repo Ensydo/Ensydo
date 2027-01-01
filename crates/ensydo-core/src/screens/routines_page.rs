@@ -1387,6 +1387,11 @@ pub fn page(
         !matches!(g.kind, GroupKind::None | GroupKind::Mine)
             && (matches!(g.kind, GroupKind::Category { .. }) || !g.routines.is_empty())
     });
+    // A heading with nothing under it isn't sent ("Shared with me 0", XpzqG1dE), but a category's,
+    // to drag routines onto. (Those without a category stay too: no heading, and where drags go.)
+    groups.retain(|g| {
+        !g.routines.is_empty() || matches!(g.kind, GroupKind::None | GroupKind::Category { .. })
+    });
     let all_hidden = !places.is_empty()
         && (places.iter().all(|k| !sw.shown(k)) || (!habits.is_empty() && placed.is_empty()));
     let switch = |key: String, shown: bool| Switch {
