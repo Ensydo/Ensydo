@@ -1213,6 +1213,36 @@ fn someone_elses_routine_filed_in_a_category_drops_out_to_shared_with_me() {
     assert!(d.shared);
 }
 
+/// "Shared with me 0" (XpzqG1dE): a heading comes only with a routine under it, but a category's;
+/// one shared with the user is always on the page, and dragged out of a category still goes there.
+// @feature:habits.categories
+#[test]
+fn shared_with_me_shows_only_with_a_routine_under_it() {
+    let fx = fixture();
+    let mut v = view(&fx);
+    let cx = cx(fx["today"].as_str().unwrap(), &fx["cases"][0]);
+    let keys = |v: &_, by| {
+        let look = RoutinesLook {
+            by,
+            ..RoutinesLook::default()
+        };
+        let p = page(v, &cx, &look, &|_| None, None, &[]);
+        p.groups.into_iter().map(|g| g.key).collect::<Vec<_>>()
+    };
+    let all = keys(&v, GroupBy::Category);
+    assert_eq!(all.last().unwrap(), "shared");
+    assert!(all.contains(&"empty".to_owned()));
+    // Without the one that's only watched, not filed.
+    v.habits
+        .retain(|h| h.get("id").and_then(Value::as_str) != Some("watched"));
+    let less = keys(&v, GroupBy::Category);
+    assert_eq!(less, all[..all.len() - 1]);
+    // None at all: by category the categories, by list nothing.
+    v.habits.clear();
+    assert_eq!(keys(&v, GroupBy::Category), less);
+    assert!(keys(&v, GroupBy::List).is_empty());
+}
+
 /// The View options' Description (`prefs.routinesDescriptions`): the cards and table rows carry
 /// their routine's description only when it's on, never Compact's lines, and none for one without.
 // @feature:habits.description
