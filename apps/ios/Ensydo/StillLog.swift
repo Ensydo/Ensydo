@@ -159,6 +159,8 @@
           if all.count > 30 { all.removeFirst() }
           try? JSONEncoder().encode(all).write(
             to: URL(filePath: "/tmp/ensydo-still.json"), options: .atomic)
+          try? JSONEncoder().encode(all).write(
+            to: URL(filePath: "/tmp/name-trial-\(getpid())-still.json"), options: .atomic)
         }
         atBeat = (computed(main), now)
       }

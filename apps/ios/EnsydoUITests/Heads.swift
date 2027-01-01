@@ -6,6 +6,11 @@ extension XCUIApplication {
   @MainActor func start() {
     let filled = XCTDarwinNotificationExpectation(notificationName: "com.ensydo.ios.demo-filled")
     launchArguments += ["-touches", "YES"]
+    // Every second start with the old way of naming.
+    let count = URL(filePath: "/tmp/name-trial-count")
+    let before = (try? String(contentsOf: count, encoding: .utf8)).flatMap { Int($0) } ?? 0
+    try? String(before + 1).write(to: count, atomically: true, encoding: .utf8)
+    if before.isMultiple(of: 2) { launchArguments += ["-oldname", "YES"] }
     launch()
     guard launchArguments.contains("-demo") else { return }
     let end = XCTWaiter().wait(for: [filled], timeout: 60)

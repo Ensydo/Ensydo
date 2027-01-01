@@ -164,78 +164,9 @@ fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`, and the seconds of one that takes
 # longer than most.
-tests="tour testTour
-restart testLocalProfileSurvivesARestart 150
-reminder testReminder 130
-page-loading testAPageStillLoading 60
-paste-picture testPasteAPicture
-new-task-files testFilesOnANewTask 60
-edit-picture testEditPicture 110
-picture-restart testPictureSurvivesARestart 100
-drawing testDrawing 130
-saved-filter testSavedFilter 70
-formatted-notes testFormattedNotes 70
-composed-notes testComposedNotes 70
-routines testRoutines 75
-add-to-calendar testAddToCalendar
-calendar-pinch testCalendarPinch
-calendar-rings testRoutineRings
-plan-mode testPlanMode 70
-detail-actions testDetailActions 90
-routine-new testNewRoutine
-routine-move testMoveRoutine
-routine-share testShareRoutine
-routine-category testRoutineCategory
-list-new testNewList
-dragging testDragging 145
-selecting testSelecting 60
-finding testFindingAndJumping 80
-commands testCommands 60
-searching-again testSearchingAgain 50
-history testHistory 155
-menu-held testMenuWhileThePageChanges
-menu-moved testMenuWhileTheRowsMove 150
-settings-search testSettingsSearch
-settings-search-early testSettingsSearchFromTheStart
-areas testAreas 130
-reminders testRemindersPage 100
-length testLengthAndOwnReminder
-import testGoogleTakeout
-backup-folder testBackupFolderAndRestore 350
-appearance testAppearance
-access testAccessibleSettings 450
-feedback testFeedback
-licenses testLicenses
-notification testSettingsNotification
-help testTourFromHelp
-guide testGuide 75
-arranging testArrangingLists
-arranging-far testArrangingScrollsAlong
-board testBoard 350
-today-board testTodayAsABoard
-calendars testCalendarAndUpdates
-calendar-dragging testCalendarDragging 70
-calendar-layers testCalendarLayers 75
-routine-layers testRoutineLayers 80
-comments testComments 70
-sharing-to-it testSharingToIt 120
-tile testTileByTheApp
-words-in-files testWordsInFiles 90
-favourites testFavourites
-holding testHoldingATask 60
+tests="holding testHoldingATask 60
 holding-add testHoldingAdd 170
-dragging-add testDraggingThePlus 110
-dragging-add-routine testDraggingThePlusAmongRoutines 150
-template testListFromATemplate 110
-notes testNotes
-notebook testNotebook 60
-upcoming-calendar testUpcomingAsCalendar 60
-tip testTipFromHelp
-crash testCrashReport
-own-news testOwnNews 90
-swiped-undo testSwipedUndo 60
-title testTitleMoves 110
-upcoming-stays testUpcomingStays"
+board testBoard 110"
 # The longest first, each to the part that has least to do so far: a new test joins one by itself.
 fifth() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v fifth="$1" '
@@ -366,7 +297,7 @@ if [ "$part" != pictures ]; then
   # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
   if ! xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-    "${only[@]}" -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
+    "${only[@]}" -test-iterations 4 -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
     status=1
     grep -E "error:|failed" "$out/tests.log" | sort -u | head -40 || true
   fi
@@ -377,6 +308,8 @@ if [ "$part" != pictures ]; then
       status=1
     fi
   done <<<"$tests"
+  python3 scripts/name-trial.py || true
+  cp /tmp/name-trial-*.json "$out/" 2>/dev/null || true
   heard
   echo "iOS's drag service: process $drags before the tests, $(scripts/drag-service.sh running) after them"
 fi

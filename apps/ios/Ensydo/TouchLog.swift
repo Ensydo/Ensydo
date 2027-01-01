@@ -139,6 +139,8 @@ enum FocusLog {
       let reached: Double
       /// What it landed on, as the class of the view.
       let on: String?
+      let old: Bool
+      let took: Double
       /// When it was let go.
       var up: Double?
       /// When iOS took it for a drag.
@@ -172,8 +174,14 @@ enum FocusLog {
         // Swift.: a view has a `type` of its own here (Look).
         // `_typeName`: `String(describing:)` first looks for how a class describes itself, which took
         // half a second at the first touch on one, with the finger down.
-        let on = touch.view.map { String(_typeName(Swift.type(of: $0), qualified: false).prefix(60)) }
-        log.append(Entry(down: touch.timestamp, reached: now, on: on))
+        let old = UserDefaults.standard.bool(forKey: "oldname")
+        let on = touch.view.map {
+          old
+            ? String(String(describing: Swift.type(of: $0)).prefix(60))
+            : String(_typeName(Swift.type(of: $0), qualified: false).prefix(60))
+        }
+        let took = CACurrentMediaTime() - now
+        log.append(Entry(down: touch.timestamp, reached: now, on: on, old: old, took: took))
         if let window { lists = Self.lists(in: window) }
         self.on = touch.view
         last = now
@@ -212,6 +220,8 @@ enum FocusLog {
         written = CACurrentMediaTime()
         try? JSONEncoder().encode(log).write(
           to: URL(filePath: "/tmp/ensydo-touches.json"), options: .atomic)
+        try? JSONEncoder().encode(log).write(
+          to: URL(filePath: "/tmp/name-trial-\(getpid())-touches.json"), options: .atomic)
       }
 
       private static func lists(in view: UIView) -> [UICollectionView] {
