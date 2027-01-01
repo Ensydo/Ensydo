@@ -2,6 +2,7 @@ import { mergePayloads, normalize, type FieldPayload } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 
 import type { Device, Person, Rec, View } from '../e2e-real-clients/device';
+import { mergeIntoMoved } from '../../../packages/kernel/test/internal';
 import { Oracle } from '../e2e-real-clients/oracle';
 
 const person: Person = { name: 'ann', email: 'ann@example.test', password: '', user: 'u1' };
@@ -159,6 +160,173 @@ describe('what a restored backup may change, for the real clients test', () => {
     expect(found[0]).toContain(
       '\n  its copy T1, no longer here, last had "T1 #1" (1) in the list list',
     );
+  });
+});
+
+describe("a newer value a restored backup had under a moved task's old ID, for the real clients test", () => {
+  // Run 53098125060, seed 279258 (and nightly seed 964894): two devices moved T1, and one of its
+  // copies never heard of the title it got between the moves. The backup still had the original.
+  const [made, moved, titled, later] = [
+    '0mycm47nw002x1njkz8br1',
+    '0mycm48vd003m6ap0cgf7',
+    '0mycm490w001x1njkz8br1',
+    '0mycm4jan002m6ap0cgf7',
+  ];
+  const stepOn = '0mycm490w002x1njkz8br1';
+  const item = (id: string, fields: object, ts?: object, t = made) =>
+    ({
+      id,
+      spaceId: 'list',
+      seq: 1,
+      dirty: false,
+      payload: { type: 'item', schema: 4, t, ...(ts && { ts }), fields },
+    }) as unknown as Rec;
+  type Times = Record<string, string>;
+  const original = (fields: object = { title: 'T1 #2' }, ts: Times = { title: titled }) =>
+    item('T1', fields, ts);
+  const copy = (fields: object = {}, ts: Times = {}) =>
+    item('T7', { title: 'T1 #1', formerIds: ['T1'], ...fields }, { formerIds: moved, ...ts });
+  const note = (at: string, t = stepOn) => ({ t, fields: { at } });
+  const brought = (fields: object = {}, ts: Times = {}) =>
+    copy(
+      { title: 'T1 #2', broughtAt: { title: note(titled) }, ...fields },
+      { title: stepOn, ...ts },
+    );
+  const view = (records: Rec[]) =>
+    ({ records, spaces: [], purges: [], rescued: '' }) as unknown as View;
+  const changed = (was: Rec, before: Rec[], after: Rec[]) => {
+    const oracle = new Oracle([person]);
+    oracle.look(device, view([was]));
+    const held = (records: Rec[]) => [{ device, view: view(records) }];
+    oracle.unchanged('Restored', held(before), held(after));
+    return oracle.problems;
+  };
+
+  it('may come to a copy that had an older one', () => {
+    expect(changed(original(), [copy()], [brought()])).toEqual([]);
+  });
+
+  it('as the kernel writes it', () => {
+    const [to, from] = [copy(), original()].map((r) => r.payload as never);
+    expect(mergeIntoMoved(to!, from!, null, () => later)).toEqual(
+      normalize(brought().payload as never),
+    );
+  });
+
+  it('also where the copy has something newer still by another device, a step after that', () => {
+    const at = '0mycm4jan003x1njkz8br1';
+    const [was, is] = [{ priority: 1 }, { broughtAt: { title: note(titled, at) }, priority: 1 }];
+    const times = { priority: later };
+    const after = brought(is, { ...times, title: at });
+    const [to, from] = [copy(was, times), original()].map((r) => r.payload as never);
+    expect(mergeIntoMoved(to!, from!, null, () => later)).toEqual(
+      normalize(after.payload as never),
+    );
+    expect(changed(original(), [copy(was, times)], [after])).toEqual([]);
+    // (Not a step after the older of the two, and not by the device of the newer.)
+    const theirs = '0mycm4jan003m6ap0cgf7';
+    for (const [note, wrong] of [
+      [{ t: stepOn, fields: { at: titled } }, stepOn],
+      [{ t: theirs, fields: { at: titled } }, theirs],
+    ] as const) {
+      const red = brought({ ...is, broughtAt: { title: note } }, { ...times, title: wrong });
+      expect(changed(original(), [copy(was, times)], [red])).toHaveLength(1);
+    }
+  });
+
+  it('but never an older one over a newer one, whatever time it gets', () => {
+    // The title the copy has is the newer, and the old one comes with a time past it
+    const at = '0mycm4jan003x1njkz8br1';
+    const was = copy({}, { title: later });
+    for (const written of [titled, later]) {
+      const after = brought({ broughtAt: { title: note(written, at) } }, { title: at });
+      expect(changed(original(), [was], [after])).toHaveLength(1);
+    }
+    // Nor one written at the same time
+    const same = copy({}, { title: titled });
+    expect(changed(original(), [same], [brought()])).toHaveLength(1);
+  });
+
+  const other = '0mycm490w002m6ap0cgf7';
+  const two = '0mycm490w003x1njkz8br1';
+  it.each<[string, Rec[]]>([
+    ['a title nobody gave it there', [brought({ title: 'T1 #3' })]],
+    ['the value of an ID it never had', [brought({ formerIds: ['T5'] })]],
+    ['a copy without the IDs it had', [brought({ formerIds: undefined })]],
+    ['the value while the original is there', [brought(), original()]],
+    [
+      'a time by another device',
+      [brought({ broughtAt: { title: note(titled, other) } }, { title: other })],
+    ],
+    ['a time two steps on', [brought({ broughtAt: { title: note(titled, two) } }, { title: two })]],
+    ['no note of when it was written', [brought({ broughtAt: undefined })]],
+    ['a note of another time', [brought({ broughtAt: { title: note(made) } })]],
+  ])('nor may it be %s', (_, after) => {
+    const found = changed(original(), [copy()], after);
+    expect(found.filter((p) => p.includes('title was'))).toHaveLength(1);
+  });
+
+  it('nor when the original was there before the restore', () => {
+    expect(changed(original(), [copy(), original()], [brought()])).toHaveLength(1);
+  });
+
+  it.each(['body', 'parent', 'section', 'order', 'assignee', 'assignedBy'])(
+    'nor for its %s, which a move sets or a merge puts together',
+    (name) => {
+      const was = original({ title: 'T1 #1', [name]: 'new' }, { [name]: titled });
+      const is = copy({ [name]: 'new', broughtAt: { [name]: note(titled) } }, { [name]: stepOn });
+      const found = changed(was, [copy({ [name]: 'old' })], [is]);
+      expect(found).toHaveLength(1);
+      expect(found[0]).toContain(`${name} was "old"`);
+    },
+  );
+
+  it('nor for the IDs it had, or a line of its checklist', () => {
+    const line = (text: string, t: string) => ({ l1: { t, fields: { text } } });
+    const lines = changed(
+      original({ title: 'T1 #1', checklist: line('new', titled) }, {}),
+      [copy({ checklist: line('old', made) })],
+      [copy({ checklist: line('new', stepOn), broughtAt: { checklist: note(titled) } })],
+    );
+    expect(lines).toHaveLength(1);
+    const ids = changed(
+      original({ title: 'T1 #1', formerIds: ['T0', 'T1'] }, { formerIds: titled }),
+      [copy()],
+      [
+        copy(
+          { formerIds: ['T0', 'T1'], broughtAt: { formerIds: note(titled) } },
+          { formerIds: stepOn },
+        ),
+      ],
+    );
+    expect(ids).toHaveLength(1);
+  });
+
+  it("nor for a field of that name in a record that isn't a task", () => {
+    const comment = (r: Rec) => ({ ...r, payload: { ...r.payload, type: 'comment' } }) as Rec;
+    const [was, before, after] = [original(), copy(), brought()].map(comment);
+    expect(changed(was!, [before!], [after!])).toHaveLength(1);
+  });
+
+  it("nor for a comment's text", () => {
+    const text = (id: string, body: string, t: string, more: object = {}) =>
+      ({
+        ...item(id, { item: 'T7', body, ...more }, { body: t }),
+        payload: {
+          type: 'comment',
+          schema: 4,
+          t: made,
+          ts: { body: t },
+          fields: { item: 'T7', body, ...more },
+        },
+      }) as unknown as Rec;
+    const to = { formerIds: ['C1'] };
+    const found = changed(
+      text('C1', 'c1 #2', titled),
+      [text('C2', 'c1 #1', made, to)],
+      [text('C2', 'c1 #2', stepOn, { ...to, broughtAt: { body: note(titled) } })],
+    );
+    expect(found).toHaveLength(1);
   });
 });
 
