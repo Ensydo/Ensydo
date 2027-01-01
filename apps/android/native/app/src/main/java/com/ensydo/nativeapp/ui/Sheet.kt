@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -246,6 +247,8 @@ private const val DISMISS_FRAMES = 6
 /** How many sheets are up: each is a window over the app's own, which hides what that shows (the Undo toast). */
 internal val sheetsUp = mutableIntStateOf(0)
 
+private val HandleRing = MiddleRing(64.dp)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boolean, state: SheetState, peek: BackPeek, keepUp: () -> Boolean, content: @Composable ColumnScope.() -> Unit) {
@@ -304,36 +307,41 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
         Box(m.then(pull.value?.let { Modifier.pulls(it) } ?: Modifier).fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
     }
     val tried = peek.style != null
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        modifier = if (tried) Modifier.pulledSheet(peek, state, c.sheetScrim) else Modifier,
-        sheetState = state,
-        properties = if (dismissible) {
-            ModalBottomSheetProperties(securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)
-        } else {
-            // (Nor does the page behind it: a screen reader would stop there at a "Close sheet" that does nothing.)
-            ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn, shouldDismissOnBackPress = false, shouldDismissOnClickOutside = false)
-        },
-        shape = RoundedCornerShape(topStart = r, topEnd = r),
-        containerColor = c.popover,
-        contentColor = c.foreground,
-        tonalElevation = 0.dp,
-        // (Under a style of the back gesture it lightens as the sheet goes: drawn by [pulledSheet], this one only takes the taps.)
-        scrimColor = if (tried) Color.Transparent else c.sheetScrim,
-        // The platform's handle is a button that opens or closes the sheet: named, and only where it does.
-        dragHandle = if (dismissible) ({ handle(Modifier.semantics { contentDescription = handles }) }) else null,
-    ) {
-        // The sheet is a window of its own: the root's testTagsAsResourceId doesn't reach it, and
-        // the smoke finds the sheet's fields by their tags.
-        // (On its way out already, by a swipe, back or a first tap: a later touch changes nothing about that.)
-        TellsBeside(tap) { state.targetValue == SheetValue.Hidden || peek.gone > 0f }
-        val above = with(LocalDensity.current) { EnsydoTokens.size.sheetHandle.toPx() }
-        Column(Modifier.onGloballyPositioned { tap.sheet = it.boundsInWindow().let { b -> b.copy(top = b.top - above) } }.clearOfSides().imePadding().semantics { testTagsAsResourceId = true }) {
-            if (tried) SheetBack(peek, state, dismissible, onDismiss)
-            if (!dismissible) handle(Modifier)
-            CompositionLocalProvider(LocalColors provides c, LocalSheetPull provides pull, LocalSheetBeside provides beside) { content() }
-        }
-    }
+    // Material's button round the handle is as wide as the sheet, and its ripple filled all of that:
+    // a finger leaves no mark on it, a keyboard has its ring round the grip.
+    val marks = LocalIndication.current
+    CompositionLocalProvider(LocalIndication provides HandleRing) {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            modifier = if (tried) Modifier.pulledSheet(peek, state, c.sheetScrim) else Modifier,
+            sheetState = state,
+            properties = if (dismissible) {
+                ModalBottomSheetProperties(securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)
+            } else {
+                // (Nor does the page behind it: a screen reader would stop there at a "Close sheet" that does nothing.)
+                ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn, shouldDismissOnBackPress = false, shouldDismissOnClickOutside = false)
+            },
+            shape = RoundedCornerShape(topStart = r, topEnd = r),
+            containerColor = c.popover,
+            contentColor = c.foreground,
+            tonalElevation = 0.dp,
+            // (Under a style of the back gesture it lightens as the sheet goes: drawn by [pulledSheet], this one only takes the taps.)
+            scrimColor = if (tried) Color.Transparent else c.sheetScrim,
+            // The platform's handle is a button that opens or closes the sheet: named, and only where it does.
+            dragHandle = if (dismissible) ({ handle(Modifier.semantics { contentDescription = handles }) }) else null,
+        ) {
+            // The sheet is a window of its own: the root's testTagsAsResourceId doesn't reach it, and
+            // the smoke finds the sheet's fields by their tags.
+            // (On its way out already, by a swipe, back or a first tap: a later touch changes nothing about that.)
+            TellsBeside(tap) { state.targetValue == SheetValue.Hidden || peek.gone > 0f }
+            val above = with(LocalDensity.current) { EnsydoTokens.size.sheetHandle.toPx() }
+            Column(Modifier.onGloballyPositioned { tap.sheet = it.boundsInWindow().let { b -> b.copy(top = b.top - above) } }.clearOfSides().imePadding().semantics { testTagsAsResourceId = true }) {
+                if (tried) SheetBack(peek, state, dismissible, onDismiss)
+                if (!dismissible) handle(Modifier)
+                CompositionLocalProvider(LocalIndication provides marks, LocalColors provides c, LocalSheetPull provides pull, LocalSheetBeside provides beside) { content() }
+            }
+        }    }
+
 }
 
 /** Whether the [last] touch of a sheet's window began beside the [sheet]: Material closes on it, drawn along or not. */
