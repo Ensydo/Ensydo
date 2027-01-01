@@ -1252,6 +1252,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
         if (ready) ListColumn(columns) { UndoHost(
             undoToast, onUndo = vm::undo, onGone = vm::undoGone, covered = { sheetsUp.intValue > 0 },
+            // Typing in an open task (a checklist item's ✕), its Undo is there at once, not once the keyboard is gone (7LkRk0aN).
+            overKeyboard = { ui.card?.task != null },
             // A move is shown where it went, unless that list is the page on screen; its section always is.
             // (Not over a new task's card, whose text it would add or lose.)
             elsewhere = { ui.card.let { card -> card == null || card.task != null } && (it.kind == "taskMade" || it.within != null || listRoute(it.to, state.inboxId) != route) },
