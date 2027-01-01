@@ -3,7 +3,9 @@ package com.ensydo.nativeapp.ui.dates
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -71,6 +74,23 @@ class WhenGrowTest : NotesComposeTest() {
         rule.onNodeWithTag("when-type").assertIsDisplayed()
         rule.onNodeWithTag("pick-today").assertIsDisplayed()
         rule.onNodeWithTag("when-more").assertTextContains("Reminders", substring = true)
+    }
+
+    /** Another row tapped while the first one's page slides in adds none to it (XpzqG1dE). */
+    // @feature:tasks.deadline
+    @Test
+    fun twoQuickTapsOpenOnePage() {
+        show(full = true)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("tile-deadline").performSemanticsAction(SemanticsActions.OnClick)
+        rule.runOnUiThread { Snapshot.sendApplyNotifications() }
+        rule.mainClock.advanceTimeBy(50)
+        rule.onNodeWithTag("tile-repeat").performSemanticsAction(SemanticsActions.OnClick)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("deadline-page").assertExists()
+        rule.onNodeWithTag("page-back").performClick()
+        rule.onNodeWithTag("tile-repeat").assertExists()
     }
 
     @Test
