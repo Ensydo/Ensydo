@@ -117,6 +117,13 @@ nonisolated extension TourTests {
     XCTAssert(title.waitForExistence(timeout: 10), "the page's name")
     Thread.sleep(forTimeInterval: 1.5)
     let place = title.frame.midY
+    // At the top nothing lies behind the name: a tap there does nothing.
+    let before = title.frame
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: before.midX, dy: place)).tap()
+    Thread.sleep(forTimeInterval: 1.5)
+    XCTAssertEqual(title.frame, before, "a tap on the name did something")
+    XCTAssert(row.isHittable, "a tap on the name opened something")
     for _ in 0..<6 where abs(row.frame.midY - place) > 4 {
       // The first points of a drag don't move the list.
       let short = place - row.frame.midY
@@ -142,6 +149,19 @@ nonisolated extension TourTests {
     row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
     let page = titles.matching(NSPredicate(format: "label == 'Notifications'")).firstMatch
     XCTAssert(page.waitForExistence(timeout: 15), "its page didn't open")
+    // The head's own buttons take theirs.
+    app.goBack()
+    let search = app.buttons["settings search"]
+    XCTAssert(search.waitForExistence(timeout: 10), "the search")
+    search.tap()
+    let field = app.textFields["settings search field"]
+    XCTAssert(field.waitForExistence(timeout: 10), "the search didn't open")
+    let close = app.buttons["settings search close"]
+    XCTAssert(close.waitForExistence(timeout: 10), "its Cancel")
+    close.tap()
+    XCTAssert(field.waitForNonExistence(timeout: 10), "the search didn't close")
+    app.buttons["Done"].firstMatch.tap()
+    XCTAssert(title.waitForNonExistence(timeout: 10), "Done didn't close the settings")
   }
 
   /// Upcoming's views and its week stay below the bar while its list goes on.
