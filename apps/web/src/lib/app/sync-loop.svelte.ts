@@ -335,7 +335,7 @@ export class SyncLoop {
    * has just set the account or the local profile up, which has no Inbox yet.
    */
   async start(masterKey: Uint8Array | null, { bind = false, fresh = false } = {}) {
-    this.account.starting();
+    this.account.starting(!!masterKey && bind);
     this.app.bootStep = m.boot_sync();
     this.app.lastSynced = readLastSync(this.app.me!.id);
     // The local key (local-key.ts): kept sealed with the master key too, and opened with it when
