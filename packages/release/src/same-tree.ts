@@ -62,6 +62,7 @@ export const IOS_JOBS = [
   'tests-3',
   'tests-4',
   'tests-5',
+  'tests-6',
 ];
 
 export interface Run {
