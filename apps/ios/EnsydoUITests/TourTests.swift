@@ -509,11 +509,14 @@ nonisolated final class TourTests: XCTestCase {
   @MainActor func testLongDaysTitle() {
     for size in ["L", "XXXL"] {
       let app = launch(
-        "-demo", "YES", "-tab", "upcoming", "-upcoming", "week", "-calendarfrom", "2027-08-28",
+        "-demo", "YES", "-tab", "upcoming", "-upcoming", "week", "-calendarfrom", "2027-08-30",
         "-AppleLanguages", "(de)", "-AppleLocale", "de_DE",
         "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)")
       let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'all day '"))
       see(days.element(boundBy: 6), "a week")
+      // Only a week over a month's end names two months.
+      XCTAssert(days.element(boundBy: 0).identifier.hasSuffix("08-30"), "the week begins in August")
+      XCTAssert(days.element(boundBy: 6).identifier.hasSuffix("09-05"), "and ends in September")
       titledWithDays(app, days)
       look(1)
       let picture = XCTAttachment(screenshot: app.screenshot())
