@@ -24,6 +24,9 @@ struct EnsydoApp: App {
             if Launch.ownNews, let task = await session.add(NewsDesk.sample, from: .other) {
               session.news.sampleOwn(task)
             }
+            if let title = Launch.notified, let task = await session.add(title, from: .other) {
+              Task { await Launch.notify(session, of: task) }
+            }
             Launch.filled = true
             Launch.tellFilled()
             if Launch.startSync { _ = await session.startSyncing() }
@@ -160,6 +163,14 @@ enum Launch {
   static let plan = UserDefaults.standard.string(forKey: "plan")
   /// `-ownnews YES`: the line about a change from another device, with a made-up one.
   static let ownNews = UserDefaults.standard.bool(forKey: "ownnews")
+  /// `-notified "Collect the parcel"`: a new task, and a tap on a notification about it some seconds
+  /// after something was typed or drawn that isn't saved yet.
+  static let notified = UserDefaults.standard.string(forKey: "notified")
+  static func notify(_ session: Session, of task: String) async {
+    while !session.hasUnsaved, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+    try? await Task.sleep(for: .seconds(10))
+    session.news.goal = .task(task)
+  }
   /// `-crash YES`: as after a crash, with one made up and its report offered;
   /// `-crash sheet`: with that open.
   static let crash = UserDefaults.standard.string(forKey: "crash") != nil

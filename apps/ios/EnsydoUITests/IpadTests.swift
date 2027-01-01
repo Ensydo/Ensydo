@@ -396,6 +396,64 @@ nonisolated final class IpadTests: XCTestCase {
     try picture("typing-beside")
   }
 
+  /// A notification is tapped while a drawing is open from the card beside the list: its task comes,
+  /// and what was drawn is offered on its own.
+  // @feature:attachments.drawing
+  @MainActor func testDrawingBeside() throws {
+    defer { XCUIDevice.shared.orientation = .portrait }
+    turn(.landscapeLeft)
+    let app = launch([
+      "-demo", "YES", "-list", "Moving to the new flat", "-notified", "Collect the parcel",
+    ])
+    let order = app.any("open Order internet for the new flat")
+    see(order, "the list")
+    order.tap()
+    let card = app.any("task beside")
+    let title = card.descendants(matching: .any)["title"].firstMatch
+    holds(title, "Order internet", "its card")
+    look(1)
+    // In the card's band, or behind its dots where that has no room.
+    let clip = card.buttons["attach"].firstMatch
+    if clip.exists {
+      clip.tap()
+    } else {
+      card.buttons["more"].firstMatch.tap()
+      let ways = app.buttons.matching(
+        NSPredicate(format: "label == 'Attach a file' AND identifier != 'comment attach'")
+      ).firstMatch
+      see(ways, "Attach a file")
+      ways.tap()
+    }
+    see(app.buttons["Drawing"], "Drawing")
+    app.buttons["Drawing"].tap()
+    let close = app.buttons["drawing close"]
+    see(close, "the drawing")
+    let page = app.webViews.firstMatch
+    let pen = page.descendants(matching: .any)["Draw"].firstMatch
+    see(pen, "the page's pen", 60)
+    pen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    page.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4)).press(
+      forDuration: 0.05,
+      thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6)))
+    XCTAssert(close.wait(for: \.label, toEqual: "Save and close", timeout: 8), "nothing is drawn")
+    try picture("drawing-beside")
+
+    XCTAssert(close.waitForNonExistence(timeout: 30), "the drawing stays over the other task")
+    holds(title, "Collect the parcel", "the notification's task")
+    XCTAssertFalse(card.buttons["Try again"].exists, "the drawing is offered on the other task")
+    order.tap()
+    holds(title, "Order internet", "the first task")
+    let again = card.buttons["Try again"].firstMatch
+    see(again, "what was drawn, offered")
+    look(1)
+    try picture("drawing-offered")
+    again.tap()
+    let file = card.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'file '")
+    ).firstMatch
+    see(file, "the drawing on its task")
+  }
+
   /// Signed by somebody else for their own iPad: the keychain group it was built for is another
   /// team's, and there's no App Group (scripts/signed-again.entitlements). It starts, keeps its keys
   /// and its tasks, and says it can't take what other apps share.
