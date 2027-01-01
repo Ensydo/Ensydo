@@ -142,10 +142,14 @@ describe('attachments', () => {
   it('removes and restores an attachment', async () => {
     const { engine, item } = await setUp();
     const id = await addAttachment(engine, item, { name: 'a', type: '', data: bytes('a') });
-    await setAttachmentDeleted(engine, item, id, '2026-10-29T10:00:00.000Z');
+    const before = (await taskOf(engine, item)).attachments;
+    // Not a date written out: more than TRASH_DAYS ago, the next write clears the file's entry.
+    await setAttachmentDeleted(engine, item, id, new Date().toISOString());
     expect((await taskOf(engine, item)).attachments).toEqual([]);
     await setAttachmentDeleted(engine, item, id, null);
-    expect((await taskOf(engine, item)).attachments.map((a) => a.id)).toEqual([id]);
+    // All of it: without its key the file couldn't be opened.
+    expect(before.map((a) => a.id)).toEqual([id]);
+    expect((await taskOf(engine, item)).attachments).toEqual(before);
   });
 
   it('puts a file in the place of others in one write (an edited drawing, never there twice)', async () => {
@@ -202,14 +206,16 @@ describe('attachments', () => {
       data: bytes('new'),
       addedAt: old!.addedAt,
     });
-    await setAttachmentDeleted(engine, comment, old!.id, '2026-11-02T10:00:00.000Z');
+    await setAttachmentDeleted(engine, comment, old!.id, new Date().toISOString());
     const [now] = (await commentOf()).attachments;
     expect((await commentOf()).attachments).toHaveLength(1);
     expect(now).toMatchObject({ id, name: 'a.png', addedAt: old!.addedAt });
     expect(text(await readAttachment(engine, list, id, now!.key))).toBe('new');
     expect((await commentOf()).body).toBe('Look');
     await setAttachmentDeleted(engine, comment, old!.id, null);
-    expect((await commentOf()).attachments.map((a) => a.id).sort()).toEqual([old!.id, id].sort());
+    const files = (await commentOf()).attachments;
+    expect(files.map((a) => a.id).sort()).toEqual([old!.id, id].sort());
+    expect(files.find((a) => a.id === old!.id)).toEqual(old);
   });
 
   // Files of one comment shared its createdAt, and the app reads drawings with the
