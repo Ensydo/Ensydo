@@ -228,7 +228,8 @@ test('Done tapped on a reminder during a logout leaves nothing behind for the ne
 async function logoutFile(page: Page, marker: string, then: (route: Route) => Promise<void>) {
   const files = '**/_app/immutable/**/*.js';
   let url = '';
-  const seen = { asked: 0, off: () => page.unroute(files) };
+  // (Waits for the files on their way: taken off under one, its answer here came too late.)
+  const seen = { asked: 0, off: () => page.unrouteAll({ behavior: 'wait' }) };
   page.on('request', (r) => void (r.url() === url && seen.asked++));
   await page.route(files, async (route) => {
     const file = await route.fetch();
