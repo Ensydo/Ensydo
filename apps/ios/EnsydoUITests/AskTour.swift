@@ -15,6 +15,12 @@ nonisolated extension TourTests {
     e.tapAtRest()
   }
 
+  /// The same for a row further down a long list, which isn't there at all until it's scrolled to.
+  @MainActor private func tapBelow(_ e: XCUIElement, _ what: String, in app: XCUIApplication) {
+    for _ in 0..<6 where !(e.exists && e.isHittable) { app.swipeUp(velocity: .slow) }
+    tap(e, what, in: app)
+  }
+
   /// In Settings: Ollama at the model's address, with the model from its list.
   @MainActor private func pick(_ model: PretendModel, in app: XCUIApplication) {
     tap(app.any("ask provider"), "where it runs", in: app)
@@ -48,10 +54,8 @@ nonisolated extension TourTests {
 
   /// The developer switches: in About, with seven taps on the version.
   @MainActor private func showSwitches(_ app: XCUIApplication) {
-    // At the list's end: it isn't there at all until it's scrolled to.
     see(app.buttons["settings general"], "Settings")
-    for _ in 0..<6 where !app.buttons["settings about"].isHittable { app.swipeUp(velocity: .slow) }
-    tap(app.buttons["settings about"], "About", in: app)
+    tapBelow(app.buttons["settings about"], "About", in: app)
     let version = app.any("about version")
     see(version, "the version")
     for _ in 0..<7 { version.tap() }
@@ -145,17 +149,17 @@ nonisolated extension TourTests {
     app.goBack()
     openSettings(app)
     tap(page, "Ask's page", in: app)
-    tap(app.buttons["ask sent entry"].firstMatch, "what was sent", in: app)
+    tapBelow(app.buttons["ask sent entry"].firstMatch, "what was sent", in: app)
     let sent = app.staticTexts["ask sent text"]
     see(sent, "the request")
     XCTAssert(sent.label.contains("Rename the oat milk"), "not the question that was sent")
     closeTop(app)
-    tap(app.buttons["ask sent clear"], "Clear the list", in: app)
+    tapBelow(app.buttons["ask sent clear"], "Clear the list", in: app)
     see(app.staticTexts["ask sent none"], "that nothing is kept")
 
     // Off again: its page goes with it.
     app.goBack()
-    tap(app.buttons["settings about"], "About", in: app)
+    tapBelow(app.buttons["settings about"], "About", in: app)
     see(on, "Ask's switch, without the taps")
     flip(on, to: "0")
     app.goBack()
