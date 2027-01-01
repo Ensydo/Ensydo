@@ -148,6 +148,7 @@ class Cases(User):
 
     def comment(self, end):
         title, word = self.in_task(), self.word()
+        self.phone.comment_field()
         self.typed("comment-field", word)
         self.again(end, title)
         self.there("the comment being typed", lambda s: s.text("card-title") == title and s.shows(word))
@@ -290,6 +291,7 @@ class Cases(User):
     def picked_for_comment(self, end):
         """A file from the phone waiting in a comment that isn't sent yet."""
         name, title = self.file_on_phone(), self.in_task()
+        self.phone.comment_field()
         self.phone.edit("comment-field")
         self.pick(name, "comment-attach")
         self.there("the file picked for the comment", lambda s: s.has("comment-file") and s.shows(name))
