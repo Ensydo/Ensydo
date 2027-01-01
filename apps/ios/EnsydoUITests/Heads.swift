@@ -103,8 +103,8 @@ nonisolated extension TourTests {
 
   /// A row that has scrolled to where the page's name was, directly under the bar, opens as any
   /// other: the room the name has left there takes no taps.
-  @MainActor func testUnderBarRoom() { underTheBar(1) }
-  @MainActor func testUnderBarAll() { underTheBar(2) }
+  @MainActor func testUnderBarPadding() { underTheBar(3) }
+  @MainActor func testUnderBarMargin() { underTheBar(4) }
 
   @MainActor private func underTheBar(_ trial: Int) {
     let app = XCUIApplication()

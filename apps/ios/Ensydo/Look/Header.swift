@@ -118,7 +118,7 @@ private struct Header: ViewModifier {
       } action: {
         if !fixed { slide.y = $1 }
       }
-      .safeAreaInset(edge: .top, spacing: 0) { parts }
+      .modifier(Roomy(parts: parts))
       .modifier(Edge(hidden: solid))
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
@@ -220,6 +220,28 @@ private struct Header: ViewModifier {
 
 /// The trial's: 1 lets taps through the head's empty room, 2 through all of it.
 private let underBar = UserDefaults.standard.integer(forKey: "under-bar")
+
+/// The trial's: the head's room as an inset (as it is now), as padding of the safe area (3) or as a
+/// margin of what scrolls (4), the head then drawn over the page.
+private struct Roomy<Parts: View>: ViewModifier {
+  let parts: Parts
+  @State private var height: CGFloat = 0
+
+  func body(content: Content) -> some View {
+    switch underBar {
+    case 3: content.safeAreaPadding(.top, height).overlay(alignment: .top) { measured }
+    case 4:
+      content.contentMargins(.top, height, for: .scrollContent)
+        .overlay(alignment: .top) { measured }
+    default: content.safeAreaInset(edge: .top, spacing: 0) { parts }
+    }
+  }
+
+  private var measured: some View {
+    parts.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+      .allowsHitTesting(false)
+  }
+}
 
 /// Room for the name, which is drawn over everything.
 private struct Row: View {
