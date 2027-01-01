@@ -7,6 +7,9 @@
   /// from when to when, how much it computed meanwhile and what it was at, in
   /// `/tmp/ensydo-still.json`. A hold that came to nothing says so what the app was waiting for. Names
   /// of functions only, nothing of what's shown. scripts/still.py reads it.
+  ///
+  /// Beside it, in `/tmp/ensydo-free.json`, the stretches in which the main thread was seen to go on
+  /// all the time, which also prove that somebody watched. EnsydoUITests/Touches.swift reads those.
   nonisolated enum StillLog {
     private struct Written: Encodable {
       struct Look: Encodable {
@@ -22,6 +25,11 @@
       let looks: [Look]
     }
 
+    private struct Free: Encodable {
+      let from: Double
+      var to: Double
+    }
+
     private static let beat = Atomic<UInt64>(0)
     private static let started = Atomic<Bool>(false)
     private static let idler = Atomic<UInt32>(0)
@@ -29,6 +37,9 @@
     /// A standstill begins after this, and is looked at as often, in millionths of a second.
     private static let still: UInt64 = 120_000
     private static let often: UInt64 = 50_000
+    /// A stretch of going on ends at a gap of this. Shorter than `still`, which stays as it is for
+    /// what reads the standstills: between two beats seen there are 0.04 s at most on a free Mac.
+    private static let gap: UInt64 = 80_000
 
     private static func now() -> UInt64 { UInt64(CACurrentMediaTime() * 1_000_000) }
 
@@ -118,12 +129,30 @@
       var atBeat = (computed(main), now())
       var starved = 0.0
       var last = now()
+      var free: [Free] = []
+      var seen: UInt64 = 0
+      var told: UInt64 = 0
       while true {
         usleep(15_000)
         let now = Self.now()
         let waited = Double(now &- last) / 1_000_000 - 0.015
         last = now
         let beaten = beat.load(ordering: .relaxed)
+        if beaten != seen {
+          // Watched too seldom, it's a gap as well: what nobody saw doesn't count as going on.
+          if free.isEmpty || beaten - seen >= gap {
+            free.append(Free(from: Double(beaten) / 1_000_000, to: Double(beaten) / 1_000_000))
+            if free.count > 60 { free.removeFirst() }
+          } else {
+            free[free.count - 1].to = Double(beaten) / 1_000_000
+          }
+          seen = beaten
+          if now - told > 500_000 {
+            told = now
+            try? JSONEncoder().encode(free).write(
+              to: URL(filePath: "/tmp/ensydo-free.json"), options: .atomic)
+          }
+        }
         if now > beaten, now - beaten > still {
           if since != beaten {
             since = beaten
