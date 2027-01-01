@@ -52,6 +52,9 @@ private const val PEEK = 0.4f
 /** Whether the page around is still one of its sheet's: false while it slides off, on the way back. */
 internal val LocalPageStays = staticCompositionLocalOf { { true } }
 
+/** Whether the page around is the one its sheet shows: false under another one, where a back gesture lets it be seen, and sliding off. */
+internal val LocalPageShown = staticCompositionLocalOf { { true } }
+
 /**
  * A sheet's pages, one at a time: [stack] is where it is, the sheet's first page to the one shown.
  * A deeper page slides in over the one it came from, which moves a quarter aside; back ([onBack]:
@@ -206,7 +209,8 @@ fun <P : Enum<P>> SheetPages(
         kept.SaveableStateProvider(key(s)) {
             Column((if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).then(style?.takeIf { it.slides }?.let { Modifier.slidden(slid, s, it, fill) } ?: Modifier.background(fill))) {
                 val stays = remember(s) { { now.size >= s.size && now.take(s.size) == s } }
-                CompositionLocalProvider(LocalPageStays provides stays) { page(s.last()) }
+                val shown = remember(s) { { now == s } }
+                CompositionLocalProvider(LocalPageStays provides stays, LocalPageShown provides shown) { page(s.last()) }
             }
         }
     }

@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens.routines
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -12,7 +11,12 @@ import androidx.compose.ui.semantics.Role
 import com.ensydo.nativeapp.ui.ChoiceChip
 import com.ensydo.nativeapp.ui.Connected
 import com.ensydo.nativeapp.ui.ConnectedRow
+import com.ensydo.nativeapp.ui.GrowingSheet
+import com.ensydo.nativeapp.ui.HandlePulls
+import com.ensydo.nativeapp.ui.LocalPageStays
+import com.ensydo.nativeapp.ui.SheetPages
 import com.ensydo.nativeapp.ui.Switch
+import com.ensydo.nativeapp.ui.dates.rememberSheetGrow
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Lock
 import com.ensydo.nativeapp.ui.lucide.Merge
@@ -103,8 +107,9 @@ import java.time.format.TextStyle as JTextStyle
 
 /*
  * The routine editor (`HabitEditor.svelte` on a phone): the name beside the routine's icon, the
- * description, the kind, then a row each for How often, How much and Reminders that opens its page;
- * the icon's tile opens Icon and colour. Every
+ * description and the kind in one group, then a row each for How often, How much and Reminders that
+ * opens its page, which slides in as a task's menu's do ([SheetPages]); the icon's tile opens Icon
+ * and colour. Pulled up, the sheet takes all of the window's height ([GrowingSheet]). Every
  * choice is a change the core applies ([onChange]); the name and description are typed here and go
  * with each change and with Save ([onSave]).
  */
@@ -132,60 +137,71 @@ fun RoutineEditor(
     // What's typed, from the draft the editor opened with.
     var name by rememberSaveable { mutableStateOf(model.draft.name) }
     var description by rememberSaveable { mutableStateOf(model.draft.description) }
-    var page by rememberSaveable { mutableStateOf(start) }
     val change = { ch: EditorChange -> onChange(name, description, ch) }
-    // Back leaves a page of the sheet first, not the sheet.
-    val up = { page = if (page == EditorPage.Time) EditorPage.Reminders else EditorPage.Main }
-    BackHandler(enabled = page != EditorPage.Main) { up() }
+    var stack by rememberSaveable { mutableStateOf(start.way()) }
+    // One page further from [from]: only while it shows, so a second tap while the next slides in adds none.
+    val open = { from: EditorPage, p: EditorPage -> if (stack.last() == from) stack = stack + p }
+    // One page back from [p]: nothing more when it's on its way out already (a second tap).
+    val up = { p: EditorPage -> if (stack.size > 1 && stack.last() == p) stack = stack.dropLast(1) }
+    val grow = rememberSheetGrow(full = false)
+    HandlePulls(grow)
     Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-        val title = when (page) {
-            EditorPage.Main -> if (model.creating) R.string.habit_new else R.string.habit_edit
-            EditorPage.Often -> if (model.limit) R.string.routine_limit else R.string.routine_often
-            EditorPage.Amount -> R.string.routine_how_much
-            EditorPage.Icon -> R.string.icon_and_colour
-            EditorPage.Reminders -> R.string.habit_reminders
-            EditorPage.Time -> R.string.habit_add_reminder
-            EditorPage.List -> R.string.habit_in_list
-            EditorPage.Who -> R.string.routine_who
-            EditorPage.Category -> R.string.habit_category
-        }
-        SheetHead(stringResource(title), onBack = up.takeIf { page != EditorPage.Main })
-        // (Each page from its top.)
-        key(page) {
-            SheetGroups(Modifier.testTag("routine-editor"), bottom = if (page == EditorPage.Main) 4.dp else 16.dp) {
-                when (page) {
-                    EditorPage.Main -> Main(model, name, { name = it }, description, { description = it }, change) { page = it }
-                    EditorPage.Often -> Often(model, change)
-                    EditorPage.Amount -> SheetGroup { Amount(model, change) }
-                    EditorPage.Icon -> IconAndColor(model, change)
-                    EditorPage.Reminders -> Reminders(model, change) { page = EditorPage.Time }
-                    EditorPage.Time -> SheetGroup {
-                        TimePicker(kind = "reminder", onPick = {
-                            change(EditorChanges.addReminder(it))
-                            page = EditorPage.Reminders
-                        })
+        // Back leaves a page of the sheet first, not the sheet.
+        SheetPages(stack, onBack = { if (stack.size > 1) stack = stack.dropLast(1) }) { page ->
+            val title = when (page) {
+                EditorPage.Main -> if (model.creating) R.string.habit_new else R.string.habit_edit
+                EditorPage.Often -> if (model.limit) R.string.routine_limit else R.string.routine_often
+                EditorPage.Amount -> R.string.routine_how_much
+                EditorPage.Icon -> R.string.icon_and_colour
+                EditorPage.Reminders -> R.string.habit_reminders
+                EditorPage.Time -> R.string.habit_add_reminder
+                EditorPage.List -> R.string.habit_in_list
+                EditorPage.Who -> R.string.routine_who
+                EditorPage.Category -> R.string.habit_category
+            }
+            val main = page == EditorPage.Main
+            GrowingSheet(
+                grow,
+                // Under what scrolls, so the keyboard never covers it.
+                foot = {
+                    if (main) PrimaryButton(
+                        stringResource(if (model.creating) R.string.habit_create else R.string.action_save),
+                        "routine-editor-save",
+                        enabled = name.isNotBlank(),
+                    ) { onSave(name, description) }
+                },
+            ) {
+                SheetHead(stringResource(title), onBack = { up(page) }.takeIf { !main })
+                SheetGroups(Modifier.testTag(if (main) "routine-editor" else "routine-editor-page"), bottom = if (main) 4.dp else 16.dp) {
+                    // A pick goes back to the page before; one on its way out already takes no other.
+                    val pick = { ch: EditorChange ->
+                        if (stack.last() == page) {
+                            change(ch)
+                            up(page)
+                        }
                     }
-                    EditorPage.List -> Lists(model) {
-                        change(it)
-                        page = EditorPage.Main
-                    }
-                    EditorPage.Who -> Who(model.who, change)
-                    EditorPage.Category -> Categories(model) {
-                        change(it)
-                        page = EditorPage.Main
+                    when (page) {
+                        EditorPage.Main -> Main(model, name, { name = it }, description, { description = it }, change) { open(page, it) }
+                        EditorPage.Often -> Often(model, change)
+                        EditorPage.Amount -> SheetGroup { Amount(model, change) }
+                        EditorPage.Icon -> IconAndColor(model, change)
+                        EditorPage.Reminders -> Reminders(model, change) { open(page, EditorPage.Time) }
+                        EditorPage.Time -> SheetGroup { TimePicker(kind = "reminder", onPick = { pick(EditorChanges.addReminder(it)) }) }
+                        EditorPage.List -> Lists(model, pick)
+                        EditorPage.Who -> Who(model.who, change)
+                        EditorPage.Category -> Categories(model, pick)
                     }
                 }
             }
         }
-        // Under what scrolls, so the keyboard never covers it.
-        if (page == EditorPage.Main) {
-            PrimaryButton(
-                stringResource(if (model.creating) R.string.habit_create else R.string.action_save),
-                "routine-editor-save",
-                enabled = name.isNotBlank(),
-            ) { onSave(name, description) }
-        }
     }
+}
+
+/** The pages from the editor's first one to this one. */
+private fun EditorPage.way(): List<EditorPage> = when (this) {
+    EditorPage.Main -> listOf(this)
+    EditorPage.Time -> listOf(EditorPage.Main, EditorPage.Reminders, this)
+    else -> listOf(EditorPage.Main, this)
 }
 
 @Composable
@@ -244,15 +260,6 @@ private fun Main(
             placeholder = stringResource(R.string.habit_description_field),
             description = stringResource(R.string.view_description),
         )
-    }
-    Rest(model, change, open)
-}
-
-@Composable
-private fun Rest(model: RoutineEditorModel, change: (EditorChange) -> Unit, open: (EditorPage) -> Unit) {
-    val c = LocalColors.current
-    val d = model.draft
-    SheetGroup {
         Choice(
             listOf("build", "avoid", "chore"),
             d.kind,
@@ -261,6 +268,13 @@ private fun Rest(model: RoutineEditorModel, change: (EditorChange) -> Unit, open
             icon = { kindIcon(it) to c.kindColor(it) },
         ) { change(EditorChanges.kind(it)) }
     }
+    Rest(model, change, open)
+}
+
+@Composable
+private fun Rest(model: RoutineEditorModel, change: (EditorChange) -> Unit, open: (EditorPage) -> Unit) {
+    val c = LocalColors.current
+    val d = model.draft
     val untitled = stringResource(R.string.untitled)
     PickGroup(
         listOfNotNull(
@@ -616,7 +630,10 @@ private fun TextField(
     var focused by remember { mutableStateOf(false) }
     val applyNow by rememberUpdatedState(apply)
     val wasFocused by rememberUpdatedState(focused)
-    // Back to the editor's page while typing: no focus change comes, so it applies here.
+    // Back to the editor's page while typing: no focus change comes before that has slid off, so it applies here.
+    val stays = LocalPageStays.current()
+    LaunchedEffect(stays) { if (!stays && wasFocused) applyNow() }
+    // (At once without animations, or with the whole sheet.)
     DisposableEffect(Unit) { onDispose { if (wasFocused) applyNow() } }
     // The app's field (its label above, the quiet fill), the page's margin already around it.
     SheetField(

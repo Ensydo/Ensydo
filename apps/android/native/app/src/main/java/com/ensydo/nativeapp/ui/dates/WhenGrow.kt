@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -37,8 +36,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.HandlePulls
 import com.ensydo.nativeapp.ui.LocalMotion
-import com.ensydo.nativeapp.ui.LocalSheetPull
 import com.ensydo.nativeapp.ui.Motion
 import com.ensydo.nativeapp.ui.settleMs
 import kotlin.math.abs
@@ -162,12 +161,7 @@ internal fun GrowingPage(
     small: @Composable ColumnScope.() -> Unit,
     full: @Composable ColumnScope.() -> Unit,
 ) {
-    // The sheet's handle pulls it too.
-    val pull = LocalSheetPull.current
-    DisposableEffect(pull, grow) {
-        pull?.value = grow
-        onDispose { if (pull?.value === grow) pull.value = null }
-    }
+    HandlePulls(grow)
     Column(Modifier.fillMaxWidth().pulls(grow)) {
         head()
         val room = remember { mutableIntStateOf(Constraints.Infinity) }
