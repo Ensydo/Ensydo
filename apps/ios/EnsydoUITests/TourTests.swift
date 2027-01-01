@@ -1685,6 +1685,41 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  /// TRIAL, never to land: a row dragged after holds of different lengths, touches on time and late.
+  @MainActor private func holds(_ late: Bool) {
+    var lost: [Double: Int] = [:]
+    var menus: [Double: Int] = [:]
+    let turns = 5
+    for turn in 0..<turns {
+      for hold in [0.5, 0.65, 0.75, 0.85] {
+        let app = launch(
+          "-demo", "YES", "-list", "Groceries", "-latetouch", late ? "YES" : "NO")
+        let row = app.descendants(matching: .any)["open Oat milk"].firstMatch
+        see(row, "the list")
+        look(late ? 5 : 1)
+        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        let before = Touch.all.count
+        start.press(
+          forDuration: hold, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 169)),
+          withVelocity: .slow, thenHoldForDuration: 3)
+        look(0.6)
+        let touch = Touch.all.dropFirst(before).last
+        let menu = app.buttons["Priority"].exists
+        if touch?.carried == nil { lost[hold, default: 0] += 1 }
+        if menu { menus[hold, default: 0] += 1 }
+        Touch.tell("HOLD \(hold) late \(late) turn \(turn) menu \(menu)", touch)
+      }
+    }
+    for hold in [0.5, 0.65, 0.75, 0.85] {
+      print(
+        " | TOTAL hold \(hold) late \(late): \(lost[hold] ?? 0) of \(turns) not carried,"
+          + " \(menus[hold] ?? 0) menus")
+    }
+  }
+
+  @MainActor func testHoldsOnTime() { holds(false) }
+  @MainActor func testHoldsLate() { holds(true) }
+
   // @feature:tasks.add-hold-menu
   // @feature:views.kind-filter
   @MainActor func testHoldingAdd() {

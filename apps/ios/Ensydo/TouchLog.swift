@@ -145,6 +145,20 @@ enum FocusLog {
         FocusLog.hear()
         RedrawLog.hear()
         write()
+        late()
+      }
+
+      /// TRIAL, never to land: the app stands still again and again until the first touch is there, so
+      /// that it arrives late by anything up to 0.3 s.
+      private func late() {
+        guard UserDefaults.standard.bool(forKey: "latetouch") else { return }
+        Task { [weak self] in
+          try? await Task.sleep(for: .seconds(4))
+          while let self, self.log.isEmpty {
+            usleep(300_000)
+            try? await Task.sleep(for: .milliseconds(20))
+          }
+        }
       }
 
       func began(_ touch: UITouch) {
