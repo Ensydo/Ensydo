@@ -45,6 +45,7 @@ import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -697,6 +698,8 @@ class AccountInboxTest {
         vm.signIn(server.url, "a@example.org", "a long enough password")
         until("logged in") { vm.states.value.phase == Phase.Ready }
         assertFalse(vm.states.value.changeNotSaved)
+        // A reminder only swiped away changes nothing.
+        offMain { PendingActions.add(app, JSONObject().put("feature", "reminder").put("event", "seen").put("ids", JSONArray(listOf("t"))).put("at", 1).put("now", 1)) }
         vm.forgetHere(gone = OldCopy.What.Data)
         settle()
         assertFalse(vm.states.value.changeNotSaved)
