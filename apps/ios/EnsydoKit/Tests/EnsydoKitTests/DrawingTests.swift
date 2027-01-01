@@ -211,6 +211,59 @@ import Testing
     #expect(await drawing.close())
   }
 
+  /// Closed while it loads, or after it couldn't be shown: the file stays as it is, and nothing is left
+  /// that the next start takes for a change.
+  @Test(arguments: [false, true], [false, true])
+  func oneThatNeverOpenedStaysAsItIs(given: Bool, failed: Bool) async throws {
+    let drawing = try await open()
+    try await until { drawing.opened != nil }
+    let plain = try #require(drawing.opened?.url)
+    if failed { drawing.patience.load = .milliseconds(50) }
+    if given {
+      let page = Page(drawing)
+      try await until { !page.told.isEmpty }
+    } else if failed {
+      // Its first wait began with the usual patience.
+      drawing.fail(0)
+    }
+    if failed { try await until { drawing.stage == .failed } }
+    #expect(!drawing.changed)
+    #expect(await drawing.close())
+    drawing.left()
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(s.sent.last?["event"] == "open")
+    #expect(left().isEmpty)
+    #expect(s.files.uploads.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: plain.path))
+    let again = FilesTests.Stand(folder)
+    await again.files.offerLeft()
+    #expect(again.files.uploads.isEmpty)
+  }
+
+  /// What was drawn before and didn't get to its place isn't put there unseen: it stays offered.
+  @Test(arguments: [false, true])
+  func aChangeThatNeverOpenedIsStillOffered(failed: Bool) async throws {
+    let files = s.files!
+    let made = try #require(
+      await files.keep(
+        drawing: Data(Self.scene("new").utf8), in: nil, name: "Plan.excalidraw",
+        for: .init(task: "t1", comment: false), replaces: "a1"))
+    files.offer(made, for: .init(task: "t1", comment: false), replaces: "a1")
+    let drawing = Drawing(Self.there, of: "t1", files) { files.replace($1!.id, on: "t1", with: $0) }
+    drawing.start(dark: false, german: false)
+    try await until { files.uploads.isEmpty }
+    if failed {
+      drawing.fail(0)
+      try await until { drawing.stage == .failed }
+    }
+    #expect(!drawing.changed)
+    #expect(await drawing.close())
+    #expect(files.uploads.map(\.problem) == ["interrupted"])
+    #expect(files.uploads[0].file.id == made.id)
+    #expect(s.sent.last?["event"] != "replace")
+    #expect(try keptText() == Self.scene("new"))
+  }
+
   @Test func aPageIosEndedGetsASuccessorWithWhatWasDrawn() async throws {
     var placed: [Picked] = []
     let drawing = Drawing(new: "Drawing", for: .init(task: "t1", comment: false), s.files) { file, _ in
