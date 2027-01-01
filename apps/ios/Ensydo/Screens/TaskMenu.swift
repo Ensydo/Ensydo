@@ -87,7 +87,12 @@ private struct Sections: View {
     ForEach(sections) { section in
       Button { pick(section.id) } label: {
         let name = section.name.isEmpty ? String(localized: "Untitled") : section.name
-        if section.name == on { Label(name, systemImage: "checkmark") } else { Text(name) }
+        if section.name == on {
+          // Not iOS's own tick (Priorities).
+          Label { Text(name) } icon: { Icon.check.image() }
+        } else {
+          Text(name)
+        }
       }
     }
   }
