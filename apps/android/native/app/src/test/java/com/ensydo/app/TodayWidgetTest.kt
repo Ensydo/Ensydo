@@ -144,7 +144,14 @@ class TodayWidgetTest {
     }
 
     /** A placed widget, as it's drawn now. */
-    private val placed by lazy { shadowOf(AppWidgetManager.getInstance(c)).createWidget(TodayWidget::class.java, R.layout.widget_today) }
+    private val placed by lazy {
+        shadowOf(AppWidgetManager.getInstance(c)).createWidget(TodayWidget::class.java, R.layout.widget_today).also {
+            // Placing it has the system ask for a first draw, which the widgets' thread does: done before a test keeps more.
+            val drawn = CountDownLatch(1)
+            with(TodayWidget) { TodayWidget().later { drawn.countDown() } }
+            assertTrue(drawn.await(5, TimeUnit.SECONDS))
+        }
+    }
 
     private fun drawn(id: Int): View {
         val widget = placed
