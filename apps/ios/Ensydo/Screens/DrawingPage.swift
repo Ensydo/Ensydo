@@ -41,6 +41,9 @@ struct DrawingPage: UIViewRepresentable {
     // Nothing white before the page is there.
     view.isOpaque = false
     view.backgroundColor = .clear
+    DrawLog.say("memory free \(DrawLog.free) MB")
+    DrawLog.say("made")
+    DrawLog.view = view
     its.open(view)
     return view
   }
@@ -81,6 +84,7 @@ struct DrawingPage: UIViewRepresentable {
     /// The page, once iOS has the rule that it asks for nothing outside.
     func open(_ view: WKWebView) {
       drawing.connect(page) { [weak view] text in
+        DrawLog.say("told \(text.prefix(14))")
         view?.callAsyncJavaScript(
           "tell(text)", arguments: ["text": text], in: nil, in: Self.world, completionHandler: nil)
       }
@@ -92,11 +96,14 @@ struct DrawingPage: UIViewRepresentable {
         guard let rules else { return drawing.fail(page) }
         view.configuration.userContentController.add(rules)
         view.load(URLRequest(url: DrawingAssets.index))
+        DrawLog.say("loads")
+        DrawLog.watch(view) { [weak self] in self?.closed == false && self?.drawing.stage == .loading }
       }
     }
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
       guard !closed, message.frameInfo.isMainFrame, let text = message.body as? String else { return }
+      DrawLog.say("heard \(text.prefix(13))")
       drawing.heard(text, from: page)
     }
 
@@ -125,6 +132,7 @@ struct DrawingPage: UIViewRepresentable {
 
     // Its process died (memory, a crash): the app goes on, with a new page.
     func webViewWebContentProcessDidTerminate(_: WKWebView) {
+      DrawLog.say("its process ended")
       if !closed { drawing.lost(page) }
     }
   }
@@ -181,4 +189,66 @@ private final class DrawingAssets: NSObject, WKURLSchemeHandler {
     task.didReceive(data)
     task.didFinish()
   }
+}
+
+/// TRIAL, never to land: what the page says and when, and what it waits for when it doesn't open.
+enum DrawLog {
+  private static var lines: [String] = []
+  static weak var view: WKWebView?
+  /// The Mac's, which the simulator's processes share.
+  static var free: Int {
+    var about = vm_statistics64()
+    var size = mach_msg_type_number_t(
+      MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
+    let done = withUnsafeMutablePointer(to: &about) {
+      $0.withMemoryRebound(to: integer_t.self, capacity: Int(size)) {
+        host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &size)
+      }
+    }
+    return done == KERN_SUCCESS ? Int(about.free_count + about.inactive_count) * 16384 / 1_048_576 : -1
+  }
+  /// Whether anything from the web view up is hidden from being read out.
+  static func cover(_ up: Bool) {
+    var hidden: [String] = []
+    var one: UIView? = view
+    while let now = one {
+      if now.accessibilityElementsHidden { hidden.append(String(describing: Swift.type(of: now)).prefix(30).description) }
+      one = now.superview
+    }
+    say("cover \(up ? "up" : "gone"), hidden by \(hidden)")
+  }
+  static func say(_ what: String) {
+    lines.append(String(format: "%.2f ", CACurrentMediaTime()) + what)
+    try? lines.joined(separator: "\n").write(
+      toFile: "/tmp/ensydo-drawing.txt", atomically: true, encoding: .utf8)
+  }
+
+  static func watch(_ view: WKWebView, _ loading: @escaping @MainActor () -> Bool) {
+    Task { [weak view] in
+      try? await Task.sleep(for: .seconds(12))
+      var turn = 0
+      while loading(), let view, turn < 3 {
+        turn += 1
+        say("STUCK \(turn): memory free \(free) MB, window \(view.window != nil), active \(UIApplication.shared.applicationState == .active), frame \(view.frame.width)x\(view.frame.height)")
+        view.evaluateJavaScript(state) { answer, error in
+          say("STUCK state: \(answer ?? "none") \(error == nil ? "" : "error")")
+        }
+        view.callAsyncJavaScript(frame, arguments: [:], in: nil, in: .page) { answer in
+          if case .success(let what) = answer { say("STUCK frames: \(what)") } else { say("STUCK frames: error") }
+        }
+        try? await Task.sleep(for: .seconds(5))
+      }
+    }
+  }
+
+  private static let state = """
+    JSON.stringify({ doc: document.readyState, seen: document.visibilityState, focus: document.hasFocus(),
+      api: !!globalThis.drawingApi, loading: globalThis.drawingApi?.getAppState().isLoading,
+      fonts: document.fonts.status, canvases: document.querySelectorAll('canvas').length,
+      text: document.body.innerText.slice(0, 60) })
+    """
+  private static let frame = """
+    return await Promise.race([new Promise((r) => requestAnimationFrame(() => r('come'))),
+      new Promise((r) => setTimeout(() => r('none in 2 s'), 2000))]);
+    """
 }

@@ -8,6 +8,9 @@ struct DrawingEditor: View {
   let done: () -> Void
   @Environment(\.colorScheme) private var scheme
   @State private var unsaved = false
+  /// TRIAL: the cover stays 10 s longer than it's needed.
+  @State private var held = UserDefaults.standard.bool(forKey: "slowcover")
+  private var covered: Bool { drawing.stage == .loading || held }
 
   var body: some View {
     NavigationStack {
@@ -22,8 +25,8 @@ struct DrawingEditor: View {
             .ignoresSafeArea(.container, edges: .horizontal)
             .accessibilityIdentifier("drawing page")
             // Under the cover it can't be used yet, so it isn't read out either.
-            .accessibilityHidden(drawing.stage == .loading && !UserDefaults.standard.bool(forKey: "plaincover"))
-          if drawing.stage == .loading {
+            .accessibilityHidden(covered && !UserDefaults.standard.bool(forKey: "plaincover"))
+          if covered {
             Tone.background.ignoresSafeArea()
             ProgressView().accessibilityLabel("Loading the drawing")
           }
@@ -51,6 +54,24 @@ struct DrawingEditor: View {
     .onAppear {
       drawing.start(
         dark: scheme == .dark, german: Formats.shared.locale.language.languageCode == .german)
+    }
+    .onChange(of: covered) { _, up in
+      DrawLog.cover(up)
+      Task {
+        try? await Task.sleep(for: .milliseconds(300))
+        DrawLog.cover(up)
+      }
+    }
+    .task {
+      try? await Task.sleep(for: .seconds(1))
+      DrawLog.cover(covered)
+    }
+    .onChange(of: drawing.stage) {
+      DrawLog.say("stage \(drawing.stage)")
+      Task {
+        try? await Task.sleep(for: .seconds(10))
+        held = false
+      }
     }
     .onChange(of: scheme) { drawing.look(dark: scheme == .dark) }
     .onChange(of: drawing.leaving) { leave() }

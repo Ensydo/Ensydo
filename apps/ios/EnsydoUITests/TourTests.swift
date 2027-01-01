@@ -1130,8 +1130,15 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
-  /// Trial: how often the pen can be found while the cover is still up.
-  @MainActor private func cover(_ way: String, _ args: String...) {
+  private nonisolated static var drawn: [String] {
+    ((try? String(contentsOfFile: "/tmp/ensydo-drawing.txt", encoding: .utf8)) ?? "")
+      .split(separator: "\n").map(String.init)
+  }
+
+  /// TRIAL, never to land: a new task with a drawing, opened again and again.
+  @MainActor private func openings(
+    _ way: String, _ times: Int, _ args: String..., look opened: @MainActor (XCUIApplication, Int) -> Bool
+  ) {
     let app = XCUIApplication()
     app.launchArguments = ["-demo", "YES"] + args
     app.start()
@@ -1145,39 +1152,21 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["Attach a file"].tap()
     see(app.buttons["Drawing"], "Drawing")
     app.buttons["Drawing"].tap()
-    see(app.buttons["drawing close"], "the drawing")
+    let close = app.buttons["drawing close"]
+    see(close, "the drawing")
     let page = app.webViews.firstMatch
     let pen = page.descendants(matching: .any)["Draw"].firstMatch
-    let close = app.buttons["drawing close"]
-    let wait = app.any("Loading the drawing")
-    func opened(_ what: String) {
-      var covered = 0, looks = 0, open = false
-      let end = Date.now.addingTimeInterval(90)
-      while Date.now < end {
-        looks += 1
-        let there = pen.exists
-        if there, wait.exists { covered += 1; continue }
-        if there { open = true; break }
-      }
-      print(" | COVER \(way), \(what): looked \(looks) times, pen under the cover \(covered) times, then free: \(open)")
-    }
-    func line(_ y: Double) {
-      pen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-      page.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: y)).press(
-        forDuration: 0.05,
-        thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: y + 0.1)))
-      let drawn = expectation(
-        for: NSPredicate(format: "label == %@", "Save and close"), evaluatedWith: close)
-      let arrived = XCTWaiter().wait(for: [drawn], timeout: 15) == .completed
-      print(" | LINE \(way): arrived \(arrived)")
-    }
-    func shut() {
-      close.tap()
-      XCTAssert(close.waitForNonExistence(timeout: 20), "the drawing is still open")
-    }
-    opened("new")
-    line(0.4)
-    shut()
+    print(" | \(way): new opened: \(opened(app, 0))")
+    see(pen, "the pen")
+    pen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    page.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.4)).press(
+      forDuration: 0.05,
+      thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+    let drawn = expectation(
+      for: NSPredicate(format: "label == %@", "Save and close"), evaluatedWith: close)
+    print(" | \(way): the line arrived: \(XCTWaiter().wait(for: [drawn], timeout: 15) == .completed)")
+    close.tap()
+    XCTAssert(close.waitForNonExistence(timeout: 20), "the drawing is still open")
     let file = app.descendants(matching: .any).matching(
       NSPredicate(format: "identifier BEGINSWITH 'file '")
     ).firstMatch
@@ -1189,20 +1178,75 @@ nonisolated final class TourTests: XCTestCase {
     task.tap()
     see(app.buttons["comment attach"], "its card")
     see(file, "the drawing on its task")
-    file.tap()
-    opened("existing")
-    shut()
-    file.tap()
-    opened("existing, again")
-    line(0.6)
-    shut()
+    var stuck = 0
+    for turn in 1...times {
+      let before = Self.drawn.count
+      file.tap()
+      let fine = opened(app, turn)
+      if !fine || Self.drawn.dropFirst(before).contains(where: { $0.contains("STUCK") }) {
+        stuck += 1
+        print(" | \(way), opening \(turn): STUCK, opened at last \(fine)")
+        for line in Self.drawn.dropFirst(before) { print(" |   \(line)") }
+      } else if turn < 3 {
+        for line in Self.drawn.dropFirst(before) { print(" |   \(line)") }
+      }
+      close.tap()
+      XCTAssert(close.waitForNonExistence(timeout: 20), "the drawing is still open")
+    }
+    print(" | TOTAL \(way): \(stuck) of \(times) stuck")
   }
-  @MainActor func testCoverA() { cover("old", "-plaincover", "YES") }
-  @MainActor func testCoverB() { cover("new") }
-  @MainActor func testCoverC() { cover("old", "-plaincover", "YES") }
-  @MainActor func testCoverD() { cover("new") }
-  @MainActor func testCoverE() { cover("old", "-plaincover", "YES") }
-  @MainActor func testCoverF() { cover("new") }
+
+  /// Looks for the pen all the while, as the first trial did.
+  @MainActor func testStuckLooking() {
+    openings("looking", 40) { app, _ in
+      app.webViews.firstMatch.descendants(matching: .any)["Draw"].firstMatch
+        .waitForExistence(timeout: 50)
+    }
+  }
+
+  /// Leaves the app alone until it says that it's open.
+  @MainActor func testStuckAlone() {
+    openings("left alone", 40) { _, turn in
+      let end = Date.now.addingTimeInterval(50)
+      while Date.now < end {
+        Thread.sleep(forTimeInterval: 0.5)
+        // Only what belongs to this opening: each makes a page.
+        let all = Self.drawn
+        let made = all.indices.filter { all[$0].hasSuffix(" made") }
+        guard made.count > turn, let from = made.last else { continue }
+        if all[from...].contains(where: { $0.hasSuffix("stage open") }) { return true }
+        if all[from...].contains(where: { $0.hasSuffix("stage failed") }) { return false }
+      }
+      return false
+    }
+  }
+
+  /// The cover stays up 10 s longer: whoever looks through it finds the pen each time.
+  @MainActor private func covered(_ way: String, _ args: String) {
+    openings(way, 4, "-slowcover", "YES", "-plaincover", args) { app, turn in
+      let pen = app.webViews.firstMatch.descendants(matching: .any)["Draw"].firstMatch
+      let wait = app.any("Loading the drawing")
+      var found = 0
+      var looks = 0
+      let end = Date.now.addingTimeInterval(50)
+      while Date.now < end {
+        let there = pen.exists
+        // Still up afterwards, so it was up when the pen was looked for.
+        let up = wait.exists
+        if up { looks += 1 }
+        if there, up {
+          found += 1
+          if found < 3 { print(" |   seen under the cover, last: \(Self.drawn.suffix(2))") }
+        }
+        if there, !up { break }
+      }
+      for line in Self.drawn.suffix(14) where turn < 2 { print(" |   \(line)") }
+      print(" | COVER \(way), opening \(turn): under the cover \(found) of \(looks) looks, free \(pen.exists)")
+      return pen.exists
+    }
+  }
+  @MainActor func testCoverOld() { covered("old", "YES") }
+  @MainActor func testCoverNew() { covered("new", "NO") }
 
   /// A sketch on a new task, drawn on once more on the task it became, with Undo; closed as it was,
   /// it's the same file.
