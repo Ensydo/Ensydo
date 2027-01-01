@@ -127,11 +127,12 @@ class StartActions(
  * Restore from backup, the quietest link at the foot, makes a local profile from a backup file
  * (with Get started; not over a profile kept here, whose Settings restore into it, nor while
  * Start syncing keeps a profile's tasks aside: [restore]). [lost]: there are tasks here this
- * phone can't open, whose page a link of the same kind opens.
+ * phone can't open, whose page a link of the same kind opens. [left]: how the account that was
+ * here left; [unsaved]: a change made during it came too late to be saved.
  */
 // @feature:onboarding.start-choice
 @Composable
-fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn, kept: Boolean = false, playTick: Boolean = false, keptMove: KeptMove? = null, restore: Boolean = true, lost: Boolean = false, left: LeftAccount? = null, keptAside: Boolean = false) {
+fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn, kept: Boolean = false, playTick: Boolean = false, keptMove: KeptMove? = null, restore: Boolean = true, lost: Boolean = false, left: LeftAccount? = null, unsaved: Boolean = false, keptAside: Boolean = false) {
     val c = LocalColors.current
     var deleting by rememberSaveable { mutableStateOf(false) }
     if (deleting) {
@@ -205,7 +206,7 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
             } else if (left != null) {
                 // @feature:account.logout @feature:account.delete
                 Txt(
-                    stringResource(if (left == LeftAccount.Deleted) R.string.delete_account_done else R.string.login_logged_out),
+                    stringResource(if (left == LeftAccount.Deleted) R.string.delete_account_done else R.string.login_logged_out) + if (unsaved) " " + stringResource(R.string.change_not_saved) else "",
                     Type.xs,
                     c.mutedForeground,
                     Modifier.fillMaxWidth().padding(bottom = 10.dp).announced().testTag("start-left"),
