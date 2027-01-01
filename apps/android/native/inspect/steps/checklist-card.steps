@@ -7,7 +7,7 @@ wait 1500
 hidden comment-field
 tap checklist-toggle
 wait 1500
-type "Skadis (hinter Schreibtisch oder links von Fenster)"
+type "Skadis hinter Schreibtisch oder links vom Fenster"
 key ENTER
 wait 800
 type "Screws"
