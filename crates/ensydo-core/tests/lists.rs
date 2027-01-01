@@ -2408,6 +2408,71 @@ fn an_area_archived_with_its_lists_takes_them_along_and_brings_them_back() {
 
 // @feature:areas.archive-delete
 #[test]
+fn undo_for_an_area_brings_back_what_is_left_of_it() {
+    // The area itself, its first list and its last: deleted for good on another device since.
+    for gone in ["a1", "l1", "l2"] {
+        for trash in [true, false] {
+            let mut w = area_with_lists();
+            let (field, event) = if trash {
+                let id = "a1".into();
+                let event = ListsEvent::Trash {
+                    now: NOON,
+                    id,
+                    with_lists: true,
+                };
+                ("deletedAt", event)
+            } else {
+                let id = "a1".into();
+                let event = ListsEvent::Archive {
+                    now: NOON,
+                    id,
+                    archived: true,
+                    with_lists: true,
+                };
+                ("archivedAt", event)
+            };
+            let u = undoable(&w.lists(event)).unwrap();
+            w.records.remove(gone);
+            let (_, ids, error) = done(&undo(&mut w, &u));
+            assert_eq!(error, None, "{gone}");
+            let left: Vec<&str> = ["a1", "l1", "l2"]
+                .into_iter()
+                .filter(|id| *id != gone)
+                .collect();
+            assert_eq!(ids, left);
+            for id in left {
+                assert!(w.fields(id)[field].is_null(), "{id} without {gone}");
+            }
+            assert!(!w.records.contains_key(gone));
+            // Once only.
+            let (_, ids, error) = done(&undo(&mut w, &u));
+            assert_eq!((ids, error), (Vec::new(), None));
+        }
+    }
+}
+
+// @feature:areas.archive-delete
+#[test]
+fn undo_for_an_area_says_so_when_nothing_is_left_of_it() {
+    let mut w = area_with_lists();
+    let u = undoable(&w.lists(ListsEvent::Trash {
+        now: NOON,
+        id: "a1".into(),
+        with_lists: true,
+    }))
+    .unwrap();
+    for id in ["a1", "l1", "l2"] {
+        w.records.remove(id);
+    }
+    // And again at a second tap.
+    for _ in 0..2 {
+        let (_, ids, error) = done(&undo(&mut w, &u));
+        assert_eq!((ids, error), (Vec::new(), Some("No list a1".to_owned())));
+    }
+}
+
+// @feature:areas.archive-delete
+#[test]
 fn an_area_archived_without_its_lists_lets_them_out_first() {
     let mut w = area_with_lists();
     let u = undoable(&w.lists(ListsEvent::Archive {
@@ -2629,12 +2694,13 @@ fn an_undo_that_fails_partway_stays_to_try_again() {
         with_lists: true,
     }))
     .unwrap();
-    // l1 is gone from the store: the Undo writes a1 back, then fails.
-    let kept = w.records.remove("l1").unwrap();
+    // l1 is there but can't be read: the Undo writes a1 back, then fails.
+    let kept = w.records["l1"].clone();
+    w.records.get_mut("l1").unwrap().payload = None;
     let (_, _, error) = done(&undo(&mut w, &u));
     assert!(error.is_some());
     assert!(w.fields("a1")["deletedAt"].is_null());
-    // Back on the stack under its number: once l1 is there again, a second tap finishes it.
+    // Back on the stack under its number: once l1 can be read again, a second tap finishes it.
     w.records.insert("l1".into(), kept);
     let (_, ids, error) = done(&undo(&mut w, &u));
     assert_eq!(error, None);
