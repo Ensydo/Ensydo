@@ -173,44 +173,56 @@ nonisolated extension TourTests {
     XCTAssert(title.waitForNonExistence(timeout: 10), "Done didn't close the settings")
   }
 
-  /// A task's row level with the plus opens its card, and the plus still takes its own taps.
-  @MainActor func testRowBesideThePlus() {
+  /// A task's row opens its card where the page's name was and beside the plus, and the plus still
+  /// takes its own taps.
+  @MainActor func testRowsAtTheEdges() {
     let app = XCUIApplication()
-    app.launchArguments = ["-demo", "YES", "-tab", "today"]
+    app.launchArguments = [
+      "-demo", "YES", "-long", "YES", "-list", "Moving to the new flat", "-density", "normal",
+    ]
     app.start()
     let plus = app.buttons["add"].firstMatch
     XCTAssert(plus.waitForExistence(timeout: 20), "the plus")
+    let title = app.staticTexts["page title"].firstMatch
+    XCTAssert(title.waitForExistence(timeout: 10), "the page's name")
     Thread.sleep(forTimeInterval: 2)
+    let name = title.frame.midY
+    let close = app.buttons["close card"]
+    for (place, level) in [("beside the plus", plus.frame.midY), ("where the name was", name)] {
+      guard let row = bringRow(to: level, in: app) else { return XCTFail("no row \(place)") }
+      print(" | \(place): \(level), the row \(row)")
+      app.coordinate(withNormalizedOffset: .zero)
+        .withOffset(CGVector(dx: 150, dy: level)).tap()
+      XCTAssert(close.waitForExistence(timeout: 15), "the card of the row \(place) didn't open")
+      close.tap()
+      XCTAssert(close.waitForNonExistence(timeout: 15), "the card stays")
+      Thread.sleep(forTimeInterval: 1)
+    }
+    plus.tap()
+    XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 15), "the plus did nothing")
+  }
+
+  /// Scrolls until a task's row lies at a height of the screen, well inside it.
+  @MainActor private func bringRow(to level: CGFloat, in app: XCUIApplication) -> CGRect? {
     let rows = app.descendants(matching: .any).matching(
       NSPredicate(format: "identifier BEGINSWITH 'open '"))
-    let level = plus.frame.midY
-    /// The row the plus's middle is level with, well inside it.
-    func beside() -> CGRect? {
+    func there() -> CGRect? {
       rows.allElementsBoundByIndex.map(\.frame)
         .first { $0.minY + 6 < level && level < $0.maxY - 6 }
     }
-    for _ in 0..<6 where beside() == nil {
+    for _ in 0..<8 where there() == nil {
       // The next one from below: pulled down, a page at its top only springs back.
       guard let next = rows.allElementsBoundByIndex.map(\.frame).filter({ $0.midY > level })
         .min(by: { $0.midY < $1.midY })
-      else { break }
-      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+      else { return nil }
+      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
       from.press(
         forDuration: 0.05,
-        thenDragTo: from.withOffset(CGVector(dx: 0, dy: level - next.midY - 10)),
-        withVelocity: 60, thenHoldForDuration: 0.4)
+        thenDragTo: from.withOffset(CGVector(dx: 0, dy: max(level - next.midY, -300) - 10)),
+        withVelocity: 200, thenHoldForDuration: 0.4)
       Thread.sleep(forTimeInterval: 1.5)
     }
-    guard let row = beside() else { return XCTFail("no row beside the plus") }
-    print(" | beside the plus: \(plus.frame), the row \(row)")
-    app.coordinate(withNormalizedOffset: .zero)
-      .withOffset(CGVector(dx: 150, dy: level)).tap()
-    let close = app.buttons["close card"]
-    XCTAssert(close.waitForExistence(timeout: 15), "its card didn't open")
-    close.tap()
-    XCTAssert(close.waitForNonExistence(timeout: 15), "the card stays")
-    plus.tap()
-    XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 15), "the plus did nothing")
+    return there()
   }
 
   /// Upcoming's views and its week stay below the bar while its list goes on.
@@ -230,6 +242,13 @@ nonisolated extension TourTests {
     XCTAssertLessThan(title.frame.maxY, views.frame.minY, "the name is on them")
     app.swipeUp(velocity: .slow)
     Thread.sleep(forTimeInterval: 1)
+    // Between the views and the week, with a row behind that can't be seen.
+    let gap = views.frame.maxY + 3
+    guard let hidden = bringRow(to: gap, in: app) else { return XCTFail("no row behind the head") }
+    print(" | behind the head: \(gap), the row \(hidden)")
+    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: gap)).tap()
+    XCTAssertFalse(
+      app.buttons["close card"].waitForExistence(timeout: 3), "a hidden row took the tap")
     app.buttons["Go to today"].tap()
     Thread.sleep(forTimeInterval: 1.5)
     XCTAssertEqual(views.frame.minY, begin.minY, accuracy: 1, "it isn't back at the top")
