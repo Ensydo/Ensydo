@@ -1,0 +1,111 @@
+import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { account, anotherDevice, loginScreen, setUp, tasks, test } from './helpers';
+
+/** The page's requests to `url` wait from when they come in (`asked`) until `go` */
+async function held(page: Page, url: string) {
+  let go!: () => void;
+  let ask!: () => void;
+  const going = new Promise<void>((r) => (go = r));
+  const asked = new Promise<void>((r) => (ask = r));
+  await page.route(url, async (route) => {
+    ask();
+    await going;
+    await route.continue().catch(() => {});
+  });
+  return { asked, go };
+}
+
+/** Signed in with one task, in two tabs */
+async function twoTabs(ctx: BrowserContext, user: string) {
+  const a = await ctx.newPage();
+  await setUp(a, user, (s) => s.tasks(s.inbox, ['Call the bank']));
+  const b = await ctx.newPage();
+  await b.goto('/');
+  await expect(tasks(b)).toHaveCount(1);
+  return [a, b] as const;
+}
+const tick = (page: Page) => tasks(page).getByRole('checkbox').click();
+
+// @feature:account.logout
+test('a task checked off in another tab while one logs out isn’t lost without a word (9oIYPZqK)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext();
+  const [a, b] = await twoTabs(ctx, `e2e-out-tab-${Date.now()}`);
+  const logout = await held(a, '**/api/auth/logout');
+  await account(a, 'Log out');
+  await logout.asked;
+  await tick(b);
+  // (A tick is stored only after its pause.)
+  await b.waitForTimeout(1000);
+  logout.go();
+  await expect(loginScreen(a)).toBeVisible();
+  await expect(loginScreen(b)).toBeVisible();
+  await expect(b.getByText("Your last change wasn't saved.")).toBeVisible();
+  const dbs = await b.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
+  expect(dbs.filter((n) => n?.startsWith('ensydo-'))).toEqual([]);
+  await ctx.close();
+});
+
+// @feature:account.logout
+test('a task checked off in another tab during a logout’s last sync goes along (9oIYPZqK)', async ({
+  browser,
+}) => {
+  const user = `e2e-out-sync-${Date.now()}`;
+  const ctx = await browser.newContext();
+  const [a, b] = await twoTabs(ctx, user);
+  await b.route('**/api/sync/**', (route) => route.abort());
+  const pull = await held(a, '**/api/sync/pull');
+  await account(a, 'Log out');
+  await pull.asked;
+  await tick(b);
+  await b.waitForTimeout(1000);
+  pull.go();
+  await expect(loginScreen(a)).toBeVisible();
+  await ctx.close();
+  const other = await browser.newContext();
+  const c = await other.newPage();
+  await anotherDevice(c, user);
+  await expect(tasks(c)).toHaveCount(0);
+  await other.close();
+});
+
+// @feature:account.logout
+test('after a logout called off both tabs still save changes (9oIYPZqK)', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const [a, b] = await twoTabs(ctx, `e2e-out-off-${Date.now()}`);
+  await ctx.route('**/api/sync/**', (route) => route.abort());
+  await tick(b);
+  await expect(tasks(a)).toHaveCount(0);
+  await account(a, 'Log out');
+  const ask = a.getByRole('alertdialog');
+  await expect(ask).toContainText('1');
+  // Another tab isn't held up by the question.
+  await b.getByRole('button', { name: 'Undo' }).click();
+  await expect(tasks(b)).toHaveCount(1);
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(tasks(a)).toHaveCount(1);
+  await tick(a);
+  await expect(tasks(b)).toHaveCount(0);
+  await b.reload();
+  await expect(b.getByRole('main').first()).toBeVisible();
+  await expect(tasks(b)).toHaveCount(0);
+  await ctx.close();
+});
+
+// @feature:account.logout
+test('closing the tab that logs out lets the others go on (9oIYPZqK)', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const [a, b] = await twoTabs(ctx, `e2e-out-closed-${Date.now()}`);
+  const logout = await held(a, '**/api/auth/logout');
+  await account(a, 'Log out');
+  await logout.asked;
+  await tick(b);
+  await b.waitForTimeout(1000);
+  await a.close();
+  await expect(tasks(b)).toHaveCount(0);
+  await b.reload();
+  await expect(b.getByRole('main').first()).toBeVisible();
+  await expect(tasks(b)).toHaveCount(0);
+  await ctx.close();
+});

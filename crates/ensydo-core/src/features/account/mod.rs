@@ -2940,16 +2940,23 @@ async fn sign_out(ctx: &mut Ctx, force: bool) -> Result<Outcome, Failure> {
                 }
             }
         }
+        // From here on nothing is written any more: a change that comes in while it's counted, or
+        // while the server is told, is refused instead of going with the store.
+        if let Some(engine) = &engine {
+            engine.storage.close();
+        }
         if force {
             break;
         }
         // What the user would miss: not the history, which may not have gone out.
-        let unsynced = unsynced_changes(&ctx.meta.0)
-            .await
-            .map_err(|e| Failure::from_engine(&e))?;
-        if unsynced == 0 {
+        let unsynced = unsynced_changes(&ctx.meta.0).await;
+        if matches!(unsynced, Ok(0)) {
             break;
         }
+        if let Some(engine) = &engine {
+            engine.storage.reopen();
+        }
+        let unsynced = unsynced.map_err(|e| Failure::from_engine(&e))?;
         if !reached || again == 0 {
             return Err(Failure {
                 message: Some(format!("{unsynced} records haven't reached the server")),

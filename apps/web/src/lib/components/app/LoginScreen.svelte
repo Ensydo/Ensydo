@@ -789,6 +789,9 @@
   {#if app.loggedOut && mode === 'login'}
     <Note testid="logged-out">{m.login_logged_out()}</Note>
   {/if}
+  {#if app.changeLost && mode === 'login'}
+    <Note testid="change-lost">{m.change_not_saved()}</Note>
+  {/if}
   {#if app.accountDeleted}
     <Note testid="account-deleted">{m.delete_account_done()}</Note>
   {/if}

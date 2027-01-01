@@ -48,8 +48,8 @@ object QuickAdds {
     /** The write's time while the process still runs for the card that just closed. */
     private const val WRITE_MS = 9_000L
 
-    /** How long Start syncing waits for what's kept to be written. */
-    private const val HAND_OVER_MS = 10_000L
+    /** How long Start syncing and a log-out wait for what's kept to be written. */
+    const val HAND_OVER_MS = 10_000L
 
     /** What became of a task: [Kept] it will be written, [Later] once the old app's data is here ([hold]); else nothing was kept ([Moving]: that data isn't here yet, [MoveGate]). */
     enum class Kept { Kept, Later, Moving, SignedOut, Failed }
@@ -62,7 +62,7 @@ object QuickAdds {
 
     private fun prefs(c: Context): SharedPreferences = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** The profile leaves its store (Start syncing, [handOver]): what's typed now would be left behind. */
+    /** The profile leaves its store (Start syncing, [handOver]) or logs out: what's typed now would be left behind. */
     @Volatile
     private var held = false
 
@@ -70,7 +70,7 @@ object QuickAdds {
     fun leaving(): Boolean = held
 
     /**
-     * Before the profile leaves its store: from now on (until [release]) nothing is kept, and what
+     * Before the profile leaves its store or the account logs out: from now on (until [release]) nothing is kept, and what
      * is goes to the app's core, which is open, as do the reminders' buttons tapped before
      * ([PendingActions]: they'd go with the store's leave, unwritten); whether it wrote it all
      * within [ms]. The rest stays kept.
