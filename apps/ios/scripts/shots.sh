@@ -358,6 +358,23 @@ record_each() {
   done
   stop_recording
 }
+# TRIAL, never to land.
+xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/trial.mp4" </dev/null 2>/dev/null &
+video=$!
+go() {
+  echo " | TURN load $1 times $2"
+  burn=()
+  for ((i = 0; i < $1; i++)); do (while :; do :; done) & burn+=($!); done
+  TEST_RUNNER_TIMES=$2 xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+    -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
+    -only-testing:EnsydoUITests/TourTests/testTrialOptions 2>&1 | tee -a "$out/tests.log" |
+    grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
+  cp /tmp/ensydo-touches.json "$out/trial-$1-touches.json" || true
+  for one in "${burn[@]:-}"; do [ -z "$one" ] || kill "$one" || true; done
+}
+go 0 60; go 3 60
+kill -INT "$video" || true; sleep 5
+exit 0
 if [ "$part" != pictures ]; then
   only=()
   while read -r _ test _; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"

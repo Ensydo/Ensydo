@@ -156,6 +156,9 @@ enum FocusLog {
       var carried: Double?
       /// The longest the main thread stood still until it was let go.
       var stall = 0.0
+      /// TRIAL: who had it as it was let go, and a moment later; what's presented.
+      var by: [String]?
+      var shown: [String]?
     }
 
     final class Listener: UIView {
@@ -200,7 +203,45 @@ enum FocusLog {
         guard let at = log.indices.last else { return }
         if lifted { RedrawLog.taken(off: on) }
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
+        tell(at, touch.gestureRecognizers ?? [], "let go")
+        let all = touch.gestureRecognizers ?? []
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { self.tell(at, all, "+0.01") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.tell(at, all, "+0.15") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.tell(at, all, "+1") }
         Stir.after()
+        write()
+      }
+
+      private func named(_ one: Any?) -> String {
+        one.map { String(_typeName(Swift.type(of: $0), qualified: false).prefix(70)) } ?? "none"
+      }
+
+      private func tell(_ at: Int, _ all: [UIGestureRecognizer], _ when: String) {
+        guard log.indices.contains(at) else { return }
+        log[at].by = (log[at].by ?? []) + all.map {
+          "\(when): state \($0.state.rawValue) on \($0.isEnabled) \(named($0)) \($0.name ?? "-") at \(named($0.view))"
+        }
+        var shown: [String] = []
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+          for window in scene.windows {
+            var on = window.rootViewController
+            while let next = on?.presentedViewController {
+              let pop = next.popoverPresentationController
+              let flags: [Bool] = [
+                next.isBeingPresented, next.isBeingDismissed, next.isModalInPresentation,
+                next.transitionCoordinator != nil, pop?.sourceView?.window != nil,
+              ]
+              let parts: [String] = [
+                when, named(window), named(next), named(next.presentationController),
+                "coming/going/modal/moving/source", "\(flags)", "delegate", named(pop?.delegate),
+                "through", "\(pop?.passthroughViews?.count ?? -1)",
+              ]
+              shown.append(parts.joined(separator: " "))
+              on = next
+            }
+          }
+        }
+        log[at].shown = (log[at].shown ?? []) + (shown.isEmpty ? ["\(when): nothing presented"] : shown)
         write()
       }
 

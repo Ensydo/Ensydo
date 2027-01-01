@@ -28,6 +28,66 @@ nonisolated final class TourTests: XCTestCase {
       app.buttons["view more"].waitForNonExistence(timeout: 15), "the options are still open")
   }
 
+  /// TRIAL, never to land: the view options closed by a tap beside them, again and again.
+  @MainActor func testTrialOptions() {
+    let times = Int(ProcessInfo.processInfo.environment["TIMES"] ?? "") ?? 2
+    let app = launch("-demo", "YES", "-tab", "lists")
+    func find(_ row: XCUIElement) {
+      for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+      for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeDown() }
+    }
+    let groceries = app.buttons["list Groceries"]
+    see(groceries, "the demo's lists")
+    find(app.buttons["new area"])
+    app.buttons["new area"].tap()
+    let name = app.textFields["list name"]
+    see(name, "the new area")
+    name.tap()
+    name.enter("Household")
+    app.buttons["save list"].tap()
+    see(app.staticTexts["No lists yet"], "its page")
+    app.goBack()
+    find(groceries)
+    groceries.tap()
+    see(app.buttons["list menu"], "the list")
+    app.buttons["list menu"].tap()
+    app.buttons["Move to area"].tap()
+    app.buttons["Household"].tap()
+    look(1)
+    app.goBack()
+    let area = app.buttons["area Household"]
+    find(area)
+    area.tap()
+    see(app.buttons["check Oat milk"], "the area's page")
+    let more = app.buttons["view more"]
+    var lost = 0
+    for turn in 1...times {
+      app.buttons["page menu"].tap()
+      app.buttons["view options"].tap()
+      let board = !turn.isMultiple(of: 2)
+      let layout = app.buttons[board ? "Board" : "List"].firstMatch
+      see(layout, "the layouts")
+      layout.tap()
+      if board { see(app.switches["Cards"].firstMatch, "the cards") } else { look(1) }
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+      let closed = more.waitForNonExistence(timeout: 6)
+      let touch = Touch.all.last
+      if closed && turn > 2 { continue }
+      Touch.tell("turn \(turn) to \(board ? "board" : "list"), closed \(closed)", touch)
+      for line in (touch?.shown ?? []) + (touch?.by ?? []) { print(" |   \(line)") }
+      if closed { continue }
+      lost += 1
+      for again in 2...6 where more.exists {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+        let closed = more.waitForNonExistence(timeout: 4)
+        Touch.tell("turn \(turn), tap \(again), closed \(closed)", Touch.all.last)
+        for line in Touch.all.last?.shown ?? [] { print(" |   \(line)") }
+      }
+      guard !more.exists else { break }
+    }
+    print(" | LOST \(lost) of \(times)")
+  }
+
   // @feature:tasks.complete
   // @feature:tasks.undo
   // @feature:tasks.add

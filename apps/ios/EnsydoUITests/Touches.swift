@@ -9,6 +9,8 @@ nonisolated struct Touch: Decodable {
   let lifted: Double?
   let carried: Double?
   let stall: Double
+  let by: [String]?
+  let shown: [String]?
 
   /// The Mac was late with it: it reached the app or was lifted late, or the app stood still and it
   /// was never lifted. On time it's there within 0.1 s and lifted after 0.7 s at most (24 of 24).
