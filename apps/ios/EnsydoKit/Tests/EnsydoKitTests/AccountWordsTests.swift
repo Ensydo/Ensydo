@@ -27,4 +27,18 @@ import Testing
       ServerNote.read(try JSON(text: "{}"))
         == ServerNote(operatorName: nil, operatorEmail: nil, diagnostics: .off, sendsEmail: true))
   }
+
+  // @feature:account.profile
+  @Test func theAccountIsCalledByItsProfilesName() throws {
+    func browse(_ meName: String) throws -> Browse {
+      let text = #"{"smart":[],"filters":[],"areas":[],"headings":false,"freshColor":"red"\#(meName)}"#
+      return try JSONDecoder().decode(Browse.self, from: Data(text.utf8))
+    }
+    let named = try browse(#","meName":"Ada Lovelace""#)
+    #expect(Browse.accountName(named, email: "ada@example.com") == "Ada Lovelace")
+    // Before Browse is here, and without a name in it: the address's own part.
+    #expect(Browse.accountName(nil, email: "ada@example.com") == "ada")
+    #expect(Browse.accountName(try browse(""), email: "ada@example.com") == "ada")
+    #expect(Browse.accountName(nil, email: nil) == nil)
+  }
 }
