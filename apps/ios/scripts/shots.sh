@@ -334,7 +334,8 @@ heard() {
   kill "$listener" 2>/dev/null || true
   wait "$listener" 2>/dev/null || true
   if [ "$status" != 0 ]; then
-    grep "canceling paths contacts" "$out/ios-says.txt" | cut -c1-23 |
+    # Not the log's own first line, which repeats what it was asked for.
+    grep "backboardd\[.*canceling paths contacts.*touching" "$out/ios-says.txt" | cut -c1-23 |
       sed 's/^/ | touch: backboardd cancelled a finger that was down, UTC /' || true
     gzip -f "$out/ios-says.txt"
   else
