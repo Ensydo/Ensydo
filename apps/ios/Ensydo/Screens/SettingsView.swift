@@ -136,6 +136,8 @@ struct AccountView: View {
   @Environment(Ways.self) private var ways
   @Environment(\.dismiss) private var dismiss
   @AppStorage(Theme.key) private var theme = Theme.system
+  /// The question before any log-out shows.
+  @State private var asking = false
   @State private var unsynced: Int?
   @State private var files: Int?
   @State private var leaving = false
@@ -258,7 +260,7 @@ struct AccountView: View {
       }
       if session.server != nil {
         SettingsGroup {
-          Button { signOut(force: false) } label: { SettingsLabel("Log out", .logOut) }
+          Button { asking = true } label: { SettingsLabel("Log out", .logOut) }
             .disabled(leaving)
         }
       }
@@ -268,6 +270,22 @@ struct AccountView: View {
     .navigationTitle("Account")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { Button("Done") { dismiss() } }
+    // Always asked: half-written things are on this phone only, and no count has them (tCnzQpJp).
+    // @feature:account.logout
+    .alert("Log out?", isPresented: $asking) {
+      Button("Log out", role: .destructive) { signOut(force: false) }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text(
+        verbatim: [
+          String(
+            localized:
+              "Unsent comments, unfinished new tasks and attachments that aren’t uploaded yet will be lost."),
+          String(
+            localized:
+              "Your tasks are removed from this phone and stay in your account. Unsynced changes are synced first; if that fails, you’re asked again."),
+        ].joined(separator: "\n\n"))
+    }
     .confirmationDialog(
       "\(unsynced ?? 0) changes haven’t been synced yet",
       isPresented: .init(get: { unsynced != nil }, set: { if !$0 { unsynced = nil } }),

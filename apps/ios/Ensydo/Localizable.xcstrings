@@ -10809,6 +10809,16 @@
         }
       }
     },
+    "Log out?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abmelden?"
+          }
+        }
+      }
+    },
     "Logged in on": {
       "localizations": {
         "de": {
@@ -18933,6 +18943,16 @@
         }
       }
     },
+    "Unsent comments, unfinished new tasks and attachments that aren’t uploaded yet will be lost.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht gesendete Kommentare, angefangene neue Aufgaben und noch nicht hochgeladene Anhänge gehen verloren."
+          }
+        }
+      }
+    },
     "Untitled": {
       "localizations": {
         "de": {
@@ -20431,6 +20451,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Aufgaben sind nur auf diesem iPhone. Mit Sync kommen sie auf deinen Computer."
+          }
+        }
+      }
+    },
+    "Your tasks are removed from this phone and stay in your account. Unsynced changes are synced first; if that fails, you’re asked again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgaben werden von diesem iPhone entfernt und bleiben in deinem Konto. Offene Änderungen werden vorher synchronisiert; klappt das nicht, wirst du noch einmal gefragt."
           }
         }
       }
