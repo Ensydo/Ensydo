@@ -467,6 +467,7 @@ nonisolated final class TourTests: XCTestCase {
     app.segment("Day").tap()
     XCTAssert(days.element(boundBy: 1).waitForNonExistence(timeout: 10), "one day")
     XCTAssertEqual(days.count, 1)
+    titledWithDays(app, days)
     look(1)
     // A swipe that begins and ends on a task turns the page and doesn't open the task.
     app.buttons["Pay the electricity bill"].firstMatch.swipeLeft()
@@ -499,7 +500,27 @@ nonisolated final class TourTests: XCTestCase {
     let title = app.staticTexts["page title"].firstMatch.label
     let numbers = title.split { !$0.isNumber }.compactMap { Int($0) }
     let shown = days.allElementsBoundByIndex.compactMap { Int($0.identifier.suffix(2)) }
-    XCTAssertEqual(numbers, [shown.first, shown.last].compactMap { $0 }, "the title is \(title)")
+    let ends = shown.count > 1 ? [shown.first, shown.last] : [shown.first]
+    XCTAssertEqual(numbers, ends.compactMap { $0 }, "the title is \(title)")
+  }
+
+  /// The longest name the days have, in German, at the largest text the bar goes along with.
+  // @feature:calendar.views
+  @MainActor func testLongDaysTitle() {
+    for size in ["L", "XXXL"] {
+      let app = launch(
+        "-demo", "YES", "-tab", "upcoming", "-upcoming", "week", "-calendarfrom", "2027-08-28",
+        "-AppleLanguages", "(de)", "-AppleLocale", "de_DE",
+        "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)")
+      let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'all day '"))
+      see(days.element(boundBy: 6), "a week")
+      titledWithDays(app, days)
+      look(1)
+      let picture = XCTAttachment(screenshot: app.screenshot())
+      picture.name = "days title \(size)"
+      picture.lifetime = .keepAlways
+      add(picture)
+    }
   }
 
   // @feature:calendar.plan-mode
