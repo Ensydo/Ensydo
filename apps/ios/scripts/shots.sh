@@ -164,10 +164,8 @@ fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`, and the seconds of one that takes
 # longer than most.
-tests="cover-old testCoverOld 200
-cover-new testCoverNew 200
-stuck-looking testStuckLooking 600
-stuck-alone testStuckAlone 600"
+tests="cold-a testColdA 800
+cold-b testColdB 800"
 # The longest first, each to the part that has least to do so far: a new test joins one by itself.
 fifth() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v fifth="$1" '
@@ -209,21 +207,16 @@ stop_recording() {
 # that doesn't answer. Listened to from the start: asking afterwards takes minutes, under the next test.
 listener=
 listen() {
-  xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate 'process == "druid" OR
-    (process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard") OR
-    ((process == "Ensydo" OR process == "SpringBoard") AND
-      (category CONTAINS[c] "drag" OR subsystem CONTAINS[c] "drag"))' \
-    </dev/null >"$out/ios-says.txt" 2>&1 &
+  # TRIAL: what iOS says of the page, kept whatever happens.
+  xcrun simctl spawn "$sim" log stream --level info --style compact --predicate 'subsystem CONTAINS "WebKit" OR
+    process CONTAINS "WebKit"' </dev/null >"$out/ios-says.txt" 2>&1 &
   listener=$!
 }
 heard() {
   kill "$listener" 2>/dev/null || true
   wait "$listener" 2>/dev/null || true
-  if [ "$status" != 0 ]; then
-    gzip -f "$out/ios-says.txt"
-  else
-    rm -f "$out/ios-says.txt"
-  fi
+  cp /tmp/ensydo-open-*.png "$out/" 2>/dev/null || true
+  gzip -f "$out/ios-says.txt"
 }
 # What the simulator did as a test failed. Its render server can lock itself up: the thread that draws
 # waits for Metal, whose answer waits to free a glass backdrop. Every app then stands still, for good.

@@ -104,6 +104,7 @@ struct DrawingPage: UIViewRepresentable {
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
       guard !closed, message.frameInfo.isMainFrame, let text = message.body as? String else { return }
       DrawLog.say("heard \(text.prefix(13))")
+      if text.contains("\"opened\""), let view = message.webView { DrawLog.frames(view) }
       drawing.heard(text, from: page)
     }
 
@@ -221,6 +222,15 @@ enum DrawLog {
     lines.append(String(format: "%.2f ", CACurrentMediaTime()) + what)
     try? lines.joined(separator: "\n").write(
       toFile: "/tmp/ensydo-drawing.txt", atomically: true, encoding: .utf8)
+  }
+
+  /// How long after it said that it's open the page gets a frame, which it waited for until now.
+  static func frames(_ view: WKWebView) {
+    let from = CACurrentMediaTime()
+    view.callAsyncJavaScript(
+      "return await new Promise((r) => requestAnimationFrame(() => r('come')))", arguments: [:],
+      in: nil, in: .page
+    ) { _ in say(String(format: "FRAME after %.2f s", CACurrentMediaTime() - from)) }
   }
 
   static func watch(_ view: WKWebView, _ loading: @escaping @MainActor () -> Bool) {

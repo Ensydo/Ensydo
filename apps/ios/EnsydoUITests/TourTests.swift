@@ -1196,6 +1196,53 @@ nonisolated final class TourTests: XCTestCase {
     print(" | TOTAL \(way): \(stuck) of \(times) stuck")
   }
 
+  /// TRIAL: the app started anew each time, the page's processes with it, and its first drawing.
+  @MainActor private func cold(_ way: String) {
+    var late = 0
+    var waits: [Double] = []
+    for turn in 1...16 {
+      try? FileManager.default.removeItem(atPath: "/tmp/ensydo-drawing.txt")
+      let app = XCUIApplication()
+      app.launchArguments = ["-demo", "YES", "-plaincover", "YES"]
+      app.start()
+      see(app.buttons["add"], "the plus")
+      app.buttons["add"].tap()
+      see(app.field("new task"), "a new task")
+      app.buttons["more"].tap()
+      see(app.buttons["Attach a file"], "Attach a file")
+      app.buttons["Attach a file"].tap()
+      see(app.buttons["Drawing"], "Drawing")
+      app.buttons["Drawing"].tap()
+      let end = Date.now.addingTimeInterval(60)
+      var pictured = false
+      while Date.now < end {
+        Thread.sleep(forTimeInterval: 0.25)
+        let said = Self.drawn
+        let open = said.contains { $0.hasSuffix("stage open") }
+        if said.contains(where: { $0.contains("FRAME after") }) { break }
+        if open, !pictured {
+          // Open, and no frame yet: what a person sees then.
+          pictured = true
+          Thread.sleep(forTimeInterval: 1)
+          try? XCUIScreen.main.screenshot().pngRepresentation.write(
+            to: URL(filePath: "/tmp/ensydo-open-\(way)-\(turn).png"))
+        }
+      }
+      let said = Self.drawn
+      let wait = said.first { $0.contains("FRAME after") }
+        .flatMap { Double($0.split(separator: " ")[3]) } ?? 99
+      waits.append(wait)
+      if wait > 2 {
+        late += 1
+        for line in said { print(" |   \(line)") }
+      }
+      print(" | COLD \(way) \(turn): open \(said.contains { $0.hasSuffix("stage open") }), frame after \(wait) s, at \(Date.now.ISO8601Format())")
+    }
+    print(" | TOTAL cold \(way): \(late) of \(waits.count) without a frame for 2 s: \(waits)")
+  }
+  @MainActor func testColdA() { cold("a") }
+  @MainActor func testColdB() { cold("b") }
+
   /// Looks for the pen all the while, as the first trial did.
   @MainActor func testStuckLooking() {
     openings("looking", 40) { app, _ in
