@@ -12,12 +12,23 @@ test('logging out in one tab logs out the others, and the local data stays delet
   await b.goto('/');
   await expect(tasks(b).filter({ hasText: 'Before logout' })).toBeVisible();
 
+  /** What plain storage keeps under the account's ID */
+  const notes = () =>
+    b.evaluate(
+      (id) => Object.keys(localStorage).filter((k) => k.startsWith('ensydo:') && k.endsWith(id)),
+      me,
+    );
+  const me = await b.evaluate(
+    () => `:${(JSON.parse(localStorage.getItem('ensydo:me')!) as { id: string }).id}`,
+  );
+  expect(await notes()).toContain(`ensydo:last-sync${me}`);
   await account(a, 'Log out');
   await expect(loginScreen(a)).toBeVisible();
   // B started over (it didn't re-create the database to keep writing into it).
   await expect(loginScreen(b)).toBeVisible();
   const dbs = await b.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
   expect(dbs.filter((n) => n?.startsWith('ensydo-'))).toEqual([]);
+  expect(await notes()).toEqual([]);
   await ctx.close();
 });
 

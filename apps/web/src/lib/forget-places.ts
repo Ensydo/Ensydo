@@ -60,6 +60,26 @@ export async function forgetPlaces() {
 }
 
 /**
+ * At a logout or the account's deletion too: what was kept in plain storage under the account's ID
+ * (`ensydo:last-sync:<id>`, `ensydo:activity-seen:<id>`, ...). It's about the data that was here,
+ * and after the next login it would say that data is synced and told already. Not the mark of a
+ * recovery key nobody saved: Settings has to ask for that again. Never throws.
+ */
+export function forgetAccountNotes(userId: string) {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (
+        key.startsWith('ensydo:') &&
+        key.endsWith(`:${userId}`) &&
+        key !== `ensydo:recovery-unsaved:${userId}`
+      )
+        localStorage.removeItem(key);
+  } catch {
+    // Storage refused: nothing kept there either.
+  }
+}
+
+/**
  * After forgetPlaces when the page doesn't reload (local mode's Delete everything, a logout that
  * doesn't start over), once the app is off the screen: SvelteKit's `page.url` goes to `/` too.
  * The raw replaceState above moves only the browser's address, and the next Get started in this

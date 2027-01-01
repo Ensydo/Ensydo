@@ -18,7 +18,7 @@ vi.mock('$app/paths', () => ({
   resolve: (_route: string, p: { path: string }) => `/${p.path}`,
 }));
 
-import { forgetAddress, forgetPlaces } from './forget-places';
+import { forgetAccountNotes, forgetAddress, forgetPlaces } from './forget-places';
 import { VIEW_KEY } from './workspace/views';
 
 /** A Cache Storage with a few caches of paths, enough for forgetPlaces. */
@@ -154,5 +154,29 @@ describe('forgetAddress', () => {
       await forgetAddress();
     }
     expect(h.gone).toEqual([]);
+  });
+});
+
+describe('forgetAccountNotes', () => {
+  it('drops what is kept under the account’s ID, and nothing else', () => {
+    const kept = {
+      'ensydo:last-sync:other': '1',
+      'ensydo:recovery-unsaved:me': '1',
+      'ensydo:theme': 'dark',
+    };
+    // (Its keys are its own properties, as in a browser.)
+    const storage = Object.create({
+      removeItem(this: Record<string, string>, key: string) {
+        delete this[key];
+      },
+    }) as Record<string, string>;
+    Object.assign(storage, kept, {
+      'ensydo:last-sync:me': '1',
+      'ensydo:activity-seen:me': '["a"]',
+      'ensydo:profile-space:me': 'p',
+    });
+    vi.stubGlobal('localStorage', storage);
+    forgetAccountNotes('me');
+    expect({ ...storage }).toEqual(kept);
   });
 });
