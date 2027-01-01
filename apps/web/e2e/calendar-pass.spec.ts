@@ -29,6 +29,17 @@ const hour = async (a: Page) =>
       .getAttribute('data-hour'),
   );
 
+const addDay = (day: string, by: number) =>
+  new Date(Date.parse(day) + by * 86_400_000).toISOString().slice(0, 10);
+/** `count` days from `from` as the title says them in en-US: "Jan 4 – 10", "Dec 28 – Jan 3" */
+function daysTitle(from: string, count: number): RegExp {
+  const at = (day: string) =>
+    new Date(`${day}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const to = addDay(from, count - 1);
+  const end = from.slice(0, 7) === to.slice(0, 7) ? String(Number(to.slice(8))) : at(to);
+  return new RegExp(`^\\s*${at(from)}\\s–\\s${end}\\s*$`);
+}
+
 // 3unLT5wV: going into a day (a day tapped in Month) shows Day for that visit only: the calendar
 // opens on the range picked last again, Month here, never on Day because a day was looked at.
 // @feature:calendar.views
@@ -207,6 +218,9 @@ test('phone: a swipe over the hours pages Day, 3 days and Week too, not only Mon
   const firstDay = () =>
     hours.evaluate((el) => el.querySelector<HTMLElement>('[data-day]')?.dataset.day ?? '');
   const before = await firstDay();
+  // Its title is its days, never a year (D6HAZ4RF)
+  const title = calendar(a).getByTestId('calendar-title');
+  await expect(title).toHaveText(daysTitle(before, 7));
   const box = (await hours.boundingBox())!;
   const y = box.y + box.height / 2;
   const from = box.x + box.width * 0.85;
@@ -218,6 +232,36 @@ test('phone: a swipe over the hours pages Day, 3 days and Week too, not only Mon
   expect(await firstDay()).toBe(
     new Date(new Date(`${before}T12:00`).getTime() + 7 * 86_400_000).toLocaleDateString('sv'),
   );
+  await expect(title).toHaveText(daysTitle(await firstDay(), 7));
+});
+
+// @feature:calendar.views
+test('Week and 4 days are titled with their days, over the new year too', async ({ browser }) => {
+  const a = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+  await setUp(a, `e2e-calpass-title-${Date.now()}`);
+  await a.getByTestId('tool-calendar').click();
+  const title = a.getByTestId('calendar-title');
+  const firstDay = () =>
+    calendar(a)
+      .getByTestId('calendar-hours')
+      .evaluate((el) => el.querySelector<HTMLElement>('[data-day]')?.dataset.day ?? '');
+  await a.keyboard.press('4');
+  await shows(a, '4 days');
+  await expect(title).toHaveText(daysTitle(await firstDay(), 4));
+  await a.keyboard.press('2');
+  await shows(a, 'Week');
+  await expect(title).toHaveText(daysTitle(await firstDay(), 7));
+  // On to the week the year ends in
+  const shown = await firstDay();
+  const lastDay = `${shown.slice(0, 4)}-12-31`;
+  const weeks = Math.floor((Date.parse(lastDay) - Date.parse(shown)) / (7 * 86_400_000));
+  for (let i = 0; i < weeks; i++) await a.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await firstDay()) > addDay(lastDay, -7)).toBe(true);
+  await expect(title).toHaveText(daysTitle(await firstDay(), 7));
+  await expect(title).not.toHaveText(/\d{4}/);
+  // Month keeps its name and year
+  await a.keyboard.press('3');
+  await expect(title).toHaveText(/^[A-Z][a-z]+ \d{4}$/);
 });
 
 test(

@@ -4,12 +4,14 @@
   import { cn } from '#lib/utils.js';
 
   /**
-   * The calendar's own buttons. `title`: a phone's month, which opens its menu; `plan`: the
+   * The calendar's own buttons. `title`: a phone's month, which opens its menu; `title-days`: the
+   * same with several days in it, one size whatever they are, so that the longest ("28. Dez. – 3.
+   * Jan.") has room beside the header's buttons (on the narrowest phones on two lines); `plan`: the
    * toolbar's main button, tinted while `on`; `habit`: a row in a day's habits; `task`: a row in a
    * phone's Plan sheet; `deadline` in a day's all-day row and `deadline-touch` in a phone's list,
    * red while `due`
    */
-  type Look = 'title' | 'plan' | 'habit' | 'task' | 'deadline' | 'deadline-touch';
+  type Look = 'title' | 'title-days' | 'plan' | 'habit' | 'task' | 'deadline' | 'deadline-touch';
   let {
     look,
     on = false,
@@ -28,6 +30,8 @@
   const LOOKS: Record<Look, string> = {
     title:
       'flex min-w-0 items-center gap-1 text-2xl font-title title-xl max-[380px]:text-xl max-[380px]:title-lg',
+    'title-days':
+      'flex min-w-0 items-center gap-0.5 text-left text-lg font-title title-lg max-[380px]:text-base max-[350px]:text-sm max-[350px]:leading-4 max-xs:text-base',
     plan: 'flex h-8 items-center gap-1.5 rounded-control px-3 text-sm font-medium transition-colors',
     habit:
       'hover:bg-accent flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm',
