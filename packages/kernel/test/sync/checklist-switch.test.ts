@@ -74,6 +74,8 @@ async function setUp(n: number) {
       changeChecklist(at(d), await task(d), { op: 'add', text }, time.now),
     remove: async (d: number, line: string) =>
       changeChecklist(at(d), await task(d), { op: 'delete', line }, time.now),
+    reword: async (d: number, line: string, text: string) =>
+      changeChecklist(at(d), await task(d), { op: 'edit', line, text }, time.now),
     write: async (d: number, body: string) => updateItem(at(d), await task(d), { body }),
     /** Into the other list, or back */
     move: async (d: number) => {
@@ -102,7 +104,8 @@ function random(seed: number) {
 
 /**
  * Plays `steps` on `n` devices, and says what isn't as it should be. A step is a device's number and
- * what it does: `on` and `off` switch the checklist, `+a` writes a line, `-a` deletes it by hand,
+ * what it does: `on` and `off` switch the checklist, `+a` writes a line, `-a` deletes it by hand, `~a`
+ * makes it "a too",
  * `move` moves the task to the other list, `sync` syncs that device; `|` syncs all of them until nothing moves, and looks.
  */
 async function play(n: number, steps: Iterable<string>) {
@@ -131,6 +134,9 @@ async function play(n: number, steps: Iterable<string>) {
     else if (op[0] === '+') {
       written.push(word);
       await all.add(d, word);
+    } else if (op[0] === '~') {
+      const line = (await all.lines(d)).find((l) => l.text === word)!;
+      await all.reword(d, line.id, `${word} too`);
     } else {
       deleted.add(word);
       const line = (await all.lines(d)).find((l) => l.text === word);
@@ -212,6 +218,14 @@ describe('a checklist turned into text and back on several devices', () => {
     [`0+a |${' 0on 0off 1off 1on |'.repeat(4)}`, ['Notes', '* a']],
   ])('has a line once: %s (TnEimPdQ)', async (steps, seen) => {
     expect(await play(2, steps.split(' '))).toEqual({ wrong: [], seen });
+  });
+
+  // Put into the notes on the device that wrote them, before it heard that the checklist is on again.
+  it.each([
+    ['0on 0+a | 1~a 0off 0sync 1sync 0on 0sync |', ['Notes', '* a too']],
+    ['0on 0+a | 1~a 0off 0move 0sync 1sync 0on 0sync |', ['Notes', '* a too']],
+  ])('has a line whose words changed meanwhile once: %s (TnEimPdQ)', async (steps, seen) => {
+    expect((await play(2, steps.split(' '))).seen).toEqual(seen);
   });
 
   it.each([
