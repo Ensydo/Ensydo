@@ -140,6 +140,23 @@ export function longDate(date: string, today = localDate()): string {
 }
 
 /**
+ * The days from one to another, as the locale writes a span of them ("4 – 10 Jan", "28 Dec – 3
+ * Jan"). Never with a year, also over the new year (D6HAZ4RF): there `formatRange` adds both years
+ * by itself, so each end is written on its own, joined as a span over two months is.
+ */
+export function daysSpan(from: string, to: string): string {
+  const format = dateFormat({ day: 'numeric', month: 'short' });
+  const [first, last] = [parse(from), parse(to)];
+  if (first.getFullYear() === last.getFullYear()) return format.formatRange(first, last);
+  const dash = format
+    .formatRangeToParts(new Date(2027, 0, 29), new Date(2027, 1, 4))
+    .filter((p) => p.source === 'shared')
+    .map((p) => p.value)
+    .join('');
+  return `${format.format(first)}${dash}${format.format(last)}`;
+}
+
+/**
  * When a reminder `offset` from `due` fires, as a moment: "Today 9:00", "Fri 9:00", "30 Oct 9:00".
  */
 export function reminderMoment(due: Due, offset: number, today = localDate()) {
