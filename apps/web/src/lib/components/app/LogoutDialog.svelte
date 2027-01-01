@@ -16,7 +16,12 @@
     <AlertDialog.Header>
       <AlertDialog.Title>{app.local ? m.local_delete_title() : m.logout_title()}</AlertDialog.Title>
       <AlertDialog.Description>
-        {app.local ? m.local_delete_text() : m.logout_unsynced({ count: n })}
+        {#if app.local}
+          {m.local_delete_text()}
+        {:else}
+          {#if n}{m.logout_unsynced({ count: n })}{/if}
+          {#if app.logoutUnfinished}{m.logout_unfinished()}{/if}
+        {/if}
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
