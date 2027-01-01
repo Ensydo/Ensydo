@@ -1130,6 +1130,42 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  /// TRIAL, never to land: the app started anew, its first drawing, and what's there once the cover goes.
+  @MainActor func testCold() {
+    var waits: [Double] = []
+    for turn in 1...24 {
+      try? FileManager.default.removeItem(atPath: "/tmp/ensydo-drawing.txt")
+      let app = XCUIApplication()
+      app.launchArguments = ["-demo", "YES"]
+      app.start()
+      see(app.buttons["add"], "the plus")
+      app.buttons["add"].tap()
+      see(app.field("new task"), "a new task")
+      app.buttons["more"].tap()
+      see(app.buttons["Attach a file"], "Attach a file")
+      app.buttons["Attach a file"].tap()
+      see(app.buttons["Drawing"], "Drawing")
+      app.buttons["Drawing"].tap()
+      let end = Date.now.addingTimeInterval(60)
+      var said: [Substring] = []
+      func at(_ what: String) -> Double? {
+        said.first { $0.hasSuffix(what) }.flatMap { Double($0.split(separator: " ")[0]) }
+      }
+      while Date.now < end {
+        said = ((try? String(contentsOfFile: "/tmp/ensydo-drawing.txt", encoding: .utf8)) ?? "")
+          .split(separator: "\n")
+        if at("seen true") != nil { break }
+        Thread.sleep(forTimeInterval: 0.02)
+      }
+      try? XCUIScreen.main.screenshot().pngRepresentation.write(
+        to: URL(filePath: "/tmp/ensydo-open-\(turn).png"))
+      let wait = (at("seen true") ?? 999) - (at("stage open") ?? 0)
+      waits.append(wait)
+      print(String(format: " | SEEN %d: %.2f s after it was open", turn, wait))
+    }
+    print(" | TOTAL seen after: \(waits.sorted().map { String(format: "%.2f", $0) })")
+  }
+
   /// A sketch on a new task, drawn on once more on the task it became, with Undo; closed as it was,
   /// it's the same file.
   // @feature:attachments.drawing

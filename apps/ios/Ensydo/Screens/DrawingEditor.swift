@@ -1,4 +1,5 @@
 import EnsydoKit
+import QuartzCore
 import SwiftUI
 
 /// A drawing, full screen: its page under a bar. Closing saves it.
@@ -50,6 +51,8 @@ struct DrawingEditor: View {
       drawing.start(
         dark: scheme == .dark, german: Formats.shared.locale.language.languageCode == .german)
     }
+    .onChange(of: drawing.stage) { DrawLog.say("stage \(drawing.stage)") }
+    .onChange(of: drawing.seen) { DrawLog.say("seen \(drawing.seen)") }
     .onChange(of: scheme) { drawing.look(dark: scheme == .dark) }
     .onChange(of: drawing.leaving) { leave() }
     // Locked, or its card went: what's drawn stays.
@@ -76,5 +79,15 @@ struct DrawingEditor: View {
 
   private func leave() {
     Task { if await drawing.close() { done() } else { unsaved = true } }
+  }
+}
+
+/// TRIAL, never to land.
+enum DrawLog {
+  private static var lines: [String] = []
+  static func say(_ what: String) {
+    lines.append(String(format: "%.2f ", CACurrentMediaTime()) + what)
+    try? lines.joined(separator: "\n").write(
+      toFile: "/tmp/ensydo-drawing.txt", atomically: true, encoding: .utf8)
   }
 }
