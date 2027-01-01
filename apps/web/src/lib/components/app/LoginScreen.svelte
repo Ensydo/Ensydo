@@ -210,9 +210,9 @@
    */
   let holdMove = $state(app.moving && askedAt !== null && !known);
   /**
-   * No answer in that moment: the sign-up form, and it stays whatever the answer turns out to be
-   * (someone may be typing in it, or have their code). Log in is its other tab, and a server that
-   * takes no new accounts says so when it's sent.
+   * No answer in that moment, or the question failed: the sign-up form, and it stays whatever the
+   * answer turns out to be (someone may be typing in it, or have their code). Log in is its other
+   * tab, and a server that takes no new accounts says so when it's sent.
    */
   let keepSignup = $state(false);
   $effect(() => {
@@ -259,7 +259,10 @@
         })
         .catch(() => {
           // (Asked again a while after the screen before did: what that one heard still holds.)
-          if (!stale) methods = at === askedAt ? (known?.methods ?? null) : null;
+          if (stale) return;
+          // (A move whose question failed is as one without an answer: sign-up stays possible.)
+          if (holdMove && at === askedAt) keepSignup = true;
+          methods = at === askedAt ? (known?.methods ?? null) : null;
         })
         .finally(() => {
           if (!stale) methodsLoading = holdMove = false;
