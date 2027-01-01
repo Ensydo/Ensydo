@@ -44,4 +44,43 @@ describe('Account.keepsUnlocked', () => {
     local.starting(true);
     expect(local.keepsUnlocked).toBe(true);
   });
+
+  it('binds once when a sync comes in meanwhile: a second key would undo the first', async () => {
+    const a = account();
+    a.starting(true);
+    let done = () => {};
+    bindDevice.mockReturnValueOnce(new Promise<void>((r) => (done = r)));
+    const unlocked = a.unlocked(key, true);
+    const sync = a.bindIfNeeded();
+    expect(bindDevice).toHaveBeenCalledTimes(1);
+    expect(a.keepsUnlocked).toBe(false);
+    done();
+    await Promise.all([unlocked, sync]);
+    expect(a.keepsUnlocked).toBe(true);
+  });
+
+  it('offline is no error for whoever waited for the same bind either', async () => {
+    const a = account();
+    a.starting(true);
+    bindDevice.mockRejectedValueOnce(new NetworkError('offline'));
+    await Promise.all([a.unlocked(key, true), a.bindIfNeeded()]);
+    expect(bindDevice).toHaveBeenCalledTimes(1);
+    expect(a.keepsUnlocked).toBe(false);
+  });
+
+  it('a bind still running at a logout says nothing about the next login', async () => {
+    const a = account();
+    a.starting(true);
+    let done = () => {};
+    bindDevice.mockReturnValueOnce(new Promise<void>((r) => (done = r)));
+    const before = a.unlocked(key, true);
+    a.reset();
+    a.starting(true);
+    done();
+    await before;
+    expect(a.keepsUnlocked).toBe(false);
+    await a.unlocked(key, true);
+    expect(bindDevice).toHaveBeenCalledTimes(2);
+    expect(a.keepsUnlocked).toBe(true);
+  });
 });
