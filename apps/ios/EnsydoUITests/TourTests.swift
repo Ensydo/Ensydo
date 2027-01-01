@@ -2753,9 +2753,13 @@ nonisolated final class TourTests: XCTestCase {
   @MainActor func testRoutineCategory() {
     let app = launch("-demo", "YES", "-routines", "YES", "-tab", "routines", "-toast", "30")
     app.segment("Compact").tap()
-    see(app.buttons["add category"], "Add category after the routines")
+    see(app.any("open Read"), "the routines")
+    see(app.buttons["add menu"], "the + in the header")
     look(1)
-    app.buttons["add category"].tap()
+    app.buttons["add menu"].tap()
+    see(app.buttons["new category"], "New category in its menu")
+    look(1)
+    app.buttons["new category"].tap()
     let field = app.alerts.textFields.firstMatch
     see(field, "its name")
     field.typeText("Evening")

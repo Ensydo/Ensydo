@@ -132,6 +132,9 @@ public struct RoutineSwitches: Hashable, Sendable, Codable {
     }
   }
 
+  /// Every category again, were only some shown.
+  public mutating func showCategories() { solo.removeAll { $0.hasPrefix("cat:") } }
+
   private static func changed(_ keys: [String], _ remove: [String]?, _ add: [String]?) -> [String] {
     let left = keys.filter { remove?.contains($0) != true }
     return left + (add ?? []).filter { !left.contains($0) }

@@ -13,6 +13,8 @@ struct RoutinesView: View {
   @State private var archive = false
   @State private var naming = false
   @State private var category = ""
+  /// The name of a category just made: its heading comes into sight once it's on the page.
+  @State private var added: String?
   @State private var pan = DaysPan()
   @State private var adding = Launch.newRoutine
   @Environment(Session.self) private var session
@@ -29,6 +31,49 @@ struct RoutinesView: View {
   }
 
   var body: some View {
+    ScrollViewReader { reader in
+      list.onChange(of: categories) { old, now in
+        guard let added, let new = now.last(where: { $0.name == added && !old.contains($0) })
+        else { return }
+        self.added = nil
+        Task {
+          // Once it's laid out.
+          try? await Task.sleep(for: .milliseconds(300))
+          withAnimation(.snappy) { reader.scrollTo(Self.place(new.id)) }
+        }
+      }
+    }
+    .unsaved(naming)
+    .alert("New category", isPresented: $naming) {
+      TextField("Category name", text: $category)
+      Button("Add") {
+        let name = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        added = name
+        // Were only some categories shown, it wouldn't be there.
+        switches.wrappedValue.showCategories()
+        session.change(.add(name))
+      }
+      Button("Cancel", role: .cancel) {}
+    }
+  }
+
+  /// Where a category's heading is, whatever it's called.
+  private static func place(_ category: String) -> String { "category \(category)" }
+
+  /// The categories on the page.
+  private struct Named: Hashable {
+    let id: String
+    let name: String
+    init(_ group: RoutinesPage.Group) {
+      (id, name) = (group.id, group.kind.name ?? "")
+    }
+  }
+  private var categories: [Named] {
+    model.page?.groups.filter { $0.kind.type == "category" }.map(Named.init) ?? []
+  }
+
+  private var list: some View {
     List {
       if let page = model.page {
         if page.allHidden {
@@ -49,7 +94,6 @@ struct RoutinesView: View {
             if page.headed { heading(group) }
             routines(group, page)
           }
-          addCategory
         }
         if !page.archived.isEmpty { archived(page.archived) }
       } else {
@@ -69,8 +113,14 @@ struct RoutinesView: View {
           chosen: $look))
     ) { Glyph(.routines, 30).foregroundStyle(Tone.mutedForeground) }
     .safeAreaInset(edge: .bottom, alignment: .trailing) {
-      PlusButton("New routine", drags: true) { adding = true } menu: { EmptyView() }
-        .accessibilityIdentifier("add routine")
+      PlusButton("New routine", drags: true) { adding = true } menu: {
+        // The one used most is nearest the thumb.
+        if files {
+          newCategory
+          newRoutine
+        }
+      }
+      .accessibilityIdentifier("add routine")
     }
     .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, now in now }
     .sheet(isPresented: $adding) {
@@ -106,11 +156,35 @@ struct RoutinesView: View {
     return String(localized: "\(page.shownCount) of \(all)")
   }
 
+  /// A new category would be seen: there are routines on the page.
+  private var files: Bool {
+    model.page?.groups.contains { !$0.routines.isEmpty } ?? false
+  }
+
   private var tools: some View {
-    Button { choosing = true } label: { Tool(.view) }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Show on the page")
-      .accessibilityIdentifier("routine layers")
+    HStack(spacing: 0) {
+      if files {
+        HeldMenu {
+          newRoutine
+          newCategory
+        } label: {
+          Tool(.add)
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add")
+        .accessibilityIdentifier("add menu")
+      } else {
+        Button { adding = true } label: { Tool(.add) }
+          .buttonStyle(.plain)
+          .accessibilityLabel("New routine")
+          .accessibilityIdentifier("add menu")
+      }
+      Button { choosing = true } label: { Tool(.view) }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Show on the page")
+        .accessibilityIdentifier("routine layers")
+    }
   }
 
   private func header(_ days: [RoutinesPage.Day]) -> some View {
@@ -133,33 +207,19 @@ struct RoutinesView: View {
   }
 
   // @feature:habits.categories
-  private var addCategory: some View {
+  private var newCategory: some View {
     Button {
       category = ""
       naming = true
     } label: {
-      HStack(spacing: 8) {
-        Glyph(.add, 18)
-        Text("Add category").type(Typography.row)
-        Spacer(minLength: 0)
-      }
-      .foregroundStyle(Tone.mutedForeground)
-      .frame(minHeight: 44)
-      .contentShape(.rect)
+      Label { Text("New category") } icon: { Icon.section.image() }
     }
-    .buttonStyle(.plain)
-    .padding(.horizontal, 16)
-    .padding(.top, 12)
-    .pageRow()
-    .accessibilityIdentifier("add category")
-    .unsaved(naming)
-    .alert("New category", isPresented: $naming) {
-      TextField("Category name", text: $category)
-      Button("Add") {
-        let name = category.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !name.isEmpty { session.change(.add(name)) }
-      }
-      Button("Cancel", role: .cancel) {}
+    .accessibilityIdentifier("new category")
+  }
+
+  private var newRoutine: some View {
+    Button { adding = true } label: {
+      Label { Text("New routine") } icon: { Icon.routines.image() }
     }
   }
 
@@ -176,10 +236,12 @@ struct RoutinesView: View {
       let heading = Heading(title: name, hint: "\(group.routines.count)", mark: { EmptyView() }) {
         CategoryMenu(id: id, kind: group.kind)
       }
+      // A rename keeps its heading, and what's typed in its menu's alert.
+      let place = Self.place(group.id)
       if group.routines.isEmpty {
-        heading.takesPlus { open.add(at: .into(category: id)) }
+        heading.takesPlus { open.add(at: .into(category: id)) }.id(place)
       } else {
-        heading
+        heading.id(place)
       }
     } else {
       Heading(name, hint: "\(group.routines.count)")
