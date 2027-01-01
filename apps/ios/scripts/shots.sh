@@ -291,6 +291,7 @@ listen() {
 heard() {
   kill "$listener" 2>/dev/null || true
   wait "$listener" 2>/dev/null || true
+  python3 scripts/tally.py tell "$part" "$out/tally.txt" "$out/ios-says.txt" || true
   if [ "$status" != 0 ]; then
     # Not the log's own first line, which repeats what it was asked for.
     grep "backboardd\[.*canceling paths contacts.*touching" "$out/ios-says.txt" | cut -c1-23 |
@@ -345,6 +346,7 @@ record_each() {
       ;;
     *"Test Case "*" passed ("* | *"Test Case "*" failed ("*)
       echo "$line"
+      python3 scripts/tally.py note "$name" "$out/tally.txt" || true
       case $line in
       *" failed ("*)
         python3 scripts/touches.py "$name" || true
