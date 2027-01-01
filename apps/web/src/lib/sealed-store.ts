@@ -1,4 +1,5 @@
 import type { Table } from 'dexie';
+import { writing } from './write-gate';
 import { keyring, type Sealer } from './local-key';
 import type { CachedCalendar, CachedPreview, StoredDraft, EnsydoDb } from './storage';
 
@@ -82,10 +83,11 @@ export class SealedStore<T extends object> {
   }
   async put(value: T): Promise<void> {
     const [row] = await this.seal([value]);
-    await this.table.put(row!);
+    await writing(this.db, () => this.table.put(row!));
   }
   async bulkPut(values: T[]): Promise<void> {
-    await this.table.bulkPut(await this.seal(values));
+    const rows = await this.seal(values);
+    await writing(this.db, () => this.table.bulkPut(rows));
   }
   async delete(id: string): Promise<void> {
     await this.table.delete(id);

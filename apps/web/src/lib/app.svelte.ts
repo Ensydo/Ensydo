@@ -59,6 +59,7 @@ import { withReauth } from './reauth.svelte';
 import { saveToken } from './native/vault';
 import { keepMovedIds, moveRecordsLeft, moveWaiting } from './move';
 import { countWaiting } from './waiting';
+import { closeWrites } from './write-gate';
 import type { LocalTasks } from './local-tasks';
 import Dexie from 'dexie';
 import { DexieStorage, dropDb, EnsydoDb } from './storage';
@@ -401,7 +402,7 @@ class App {
   /** Back to the start screen from the login. */
   toStart() {
     this.message = null;
-    this.loggedOut = false;
+    this.loggedOut = this.changeLost = false;
     this.screen = 'start';
   }
 
@@ -773,37 +774,57 @@ class App {
     // A 401 meanwhile (the session ended already) leaves starting over to this, once the
     // data here is gone: the reload would cut the deleting short.
     this.leaving = true;
+    /** Lets every tab's changes be stored again, while they wait */
+    let open: (() => void) | null | undefined;
+    /** Nothing can be changed in this tab while they do */
+    const held = (on: boolean) => (document.body.inert = on);
     try {
-      // Edits still in the queue are stored first, so the last sync takes them and the count of
-      // changes not synced yet has them (9iibZyYQ).
-      await storePending();
-      // The extension's background page too: it doesn't open the database again once that's
-      // deleted. What it hadn't applied yet of what the popup queued is applied here instead, so
-      // the sync and the count below have it.
-      await this.stopBackground();
-      await this.applyLeftQueue();
-      // After both, so the last sync takes their history along.
-      await this.engine?.flushHistory();
-      // A sync still going (the start's) may write after this one's push, in its housekeeping:
-      // this one starts once it's over.
-      await this.loop.running?.catch(() => {});
-      // Before the sync: one the server refuses (the session ended) stops the engine.
-      if (this.engine && !this.local)
-        await keepMovedIds(this.engine, this.me!.id).catch((err: unknown) =>
-          reportError('keep moved ids', err),
+      let changes = 0;
+      // Twice more while something came in behind the last sync: a change made meanwhile, or what
+      // the app writes by itself after one.
+      for (let again = 2; ; again--) {
+        // Edits still in the queue are stored first, so the last sync takes them and the count of
+        // changes not synced yet has them (9iibZyYQ).
+        await storePending();
+        // The extension's background page too: it doesn't open the database again once that's
+        // deleted. What it hadn't applied yet of what the popup queued is applied here instead, so
+        // the sync and the count below have it. (Before the changes wait: it's one of them.)
+        await this.stopBackground();
+        await this.applyLeftQueue();
+        // After both, so the last sync takes their history along.
+        await this.engine?.flushHistory();
+        // A sync still going (the start's) may write after this one's push, in its housekeeping:
+        // this one starts once it's over.
+        await this.loop.running?.catch(() => {});
+        // Before the sync: one the server refuses (the session ended) stops the engine.
+        if (this.engine && !this.local)
+          await keepMovedIds(this.engine, this.me!.id).catch((err: unknown) =>
+            reportError('keep moved ids', err),
+          );
+        if (this.engine) await this.syncNow();
+        // From here on every tab's changes wait (write-gate.ts): none may be stored after the
+        // count and then be deleted with the rest. What was typed during the sync goes in first.
+        held(true);
+        await storePending();
+        await this.engine?.flushHistory().catch(() => false);
+        open = this.db && (await closeWrites(this.db));
+        // Local mode: everything is only here, so it always asks (LogoutDialog says so).
+        // Files that aren't up yet are lost with it as well (waiting.ts). A write that hangs
+        // isn't counted, so it asks too.
+        changes = this.local ? 1 : await this.unsynced();
+        const files = this.local ? 0 : await countWaiting(this.db);
+        // So does what the popup queued and couldn't be applied yet.
+        // (Unreadable: something may be in it, so it asks; `force` still gets through.)
+        const queued = await native.queue().then(
+          (entries) => entries.length,
+          () => 1,
         );
-      if (this.engine) await this.syncNow();
-      // Local mode: everything is only here, so it always asks (LogoutDialog says so).
-      // Files that aren't up yet are lost with it as well (waiting.ts).
-      const changes = this.local ? 1 : await this.unsynced();
-      // So does what the popup queued and couldn't be applied yet.
-      // (Unreadable: something may be in it, so it asks; `force` still gets through.)
-      const queued = await native.queue().then(
-        (entries) => entries.length,
-        () => 1,
-      );
-      const unsynced = changes + queued + (this.local ? 0 : await countWaiting(this.db));
-      if (unsynced > 0 && !force) {
+        const unsynced = changes + queued + files || (this.db && !open ? 1 : 0);
+        if (unsynced === 0 || force) break;
+        open?.();
+        open = null;
+        held(false);
+        if (again && (changes || queued) && !this.local && this.sync === 'synced') continue;
         this.logoutPending = unsynced;
         return false;
       }
@@ -826,6 +847,8 @@ class App {
       await this.forget(local, !local && startOver ? 'logged-out' : null);
       return true;
     } finally {
+      open?.();
+      held(false);
       this.letBackground();
       this.leaving = false;
     }
@@ -866,6 +889,8 @@ class App {
   accountDeleted = $state(false);
   /** Just logged out: the login screen says so (and what happened to the data here). */
   loggedOut = $state(false);
+  /** A change was refused as this page or another tab logged out: the login screen says so */
+  changeLost = $state(false);
 
   /** The last account's email, for the login form (not after deleting the account). */
   get lastEmail(): string | null {
