@@ -176,6 +176,8 @@ enum Launch {
   /// `-pinch YES`: marks the calendar's hours above the tabs, "hours in view", for a test's fingers:
   /// they go on below the tabs, where a pinch would open one.
   static let pinch = UserDefaults.standard.bool(forKey: "pinch")
+  /// `-demo YES -calendarfrom 2027-08-28`: the day the calendar's days begin at.
+  static let calendarFrom = demo ? UserDefaults.standard.string(forKey: "calendarfrom") : nil
   /// `-server http://…`: what the sign-in's server field begins with.
   static let server = UserDefaults.standard.string(forKey: "server")
   /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).
