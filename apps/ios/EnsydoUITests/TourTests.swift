@@ -70,6 +70,7 @@ nonisolated final class TourTests: XCTestCase {
           + " \(stood()) focus [\(focused())]")
       if round == 1 { print(" | ENV \(way) \(says)") }
       // testAsk's tap, after everything measured: a choice in the held plus.
+      print(" | TAP \(way) beside \(stamp())")
       app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.12)).tap()
       look(2)
       let plus = app.buttons["add"].firstMatch

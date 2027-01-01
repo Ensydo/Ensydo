@@ -408,20 +408,27 @@ for block in 0 1 2 3 4 5; do
         "canceling paths contacts:.* touching;" "digitizer did" druid; do
         echo " | HEARD $way $block: $what $(grep -c "$what" "$out/says-$way-$block.txt" || true)"
       done
-      # What everything said around a finger taken away: read afterwards, so it slows nothing down.
-      grep "backboardd\[.*canceling paths contacts.*touching" "$out/says-$way-$block.txt" | cut -c1-23 |
-        while read -r lost; do
-          echo " | LOST $way $block $lost"
-          python3 - "$lost" <<'PY' >"$out/around.txt"
+      # What everything said around each doubled screen and each lost finger, in the simulator and on
+      # the Mac: read afterwards, so it slows nothing down.
+      python3 scripts/trial.py "$out/says-$way-$block.txt" "$out/trial.log" "$way" "$block" >"$out/screens.txt" || true
+      grep "^ | " "$out/screens.txt" || true
+      { grep "^at " "$out/screens.txt" || true; } | head -12 | while read -r _ day at sender; do
+        echo " | DOUBLED OR LOST $way $block $at $sender"
+        python3 - "$day $at" <<'PY' >"$out/around.txt"
 import datetime, sys
 at = datetime.datetime.strptime(sys.argv[1], "%Y-%m-%d %H:%M:%S.%f")
-for s in (-3, 1):
+for s in (-3, 2):
     print((at + datetime.timedelta(seconds=s)).strftime("%Y-%m-%d %H:%M:%S"))
 PY
-          xcrun simctl spawn "$sim" log show --style compact --info --start "$(sed -n 1p "$out/around.txt")" \
-            --end "$(sed -n 2p "$out/around.txt")" </dev/null 2>/dev/null |
-            gzip >"$out/around-$way-$block-${lost:11:2}${lost:14:2}${lost:17:2}.txt.gz" || true
-        done || true
+        from=$(sed -n 1p "$out/around.txt")
+        to=$(sed -n 2p "$out/around.txt")
+        name="$way-$block-${at:0:2}${at:3:2}${at:6:2}${at:9:3}"
+        xcrun simctl spawn "$sim" log show --style compact --info --debug --start "$from" --end "$to" \
+          </dev/null 2>/dev/null | gzip >"$out/around-$name.txt.gz" || true
+        log show --style compact --info --debug --start "$from" --end "$to" --predicate \
+          'process CONTAINS "Simulator" OR process CONTAINS "testmanagerd" OR process == "xcodebuild"' \
+          </dev/null 2>/dev/null | gzip >"$out/around-$name-mac.txt.gz" || true
+      done || true
       gzip -f "$out/says-$way-$block.txt"
     fi
   done
