@@ -128,6 +128,8 @@ export class Account {
   private wrapNew: ((masterKey: Uint8Array) => Promise<LoginSlot>) | null = null;
   /** From a password unlock's start until the device is bound to the session (needs network). */
   private needsBind = $state(false);
+  /** The bind on its way: each makes a key of its own, so two at once would undo each other. */
+  private binding: Promise<boolean> | null = null;
 
   constructor(private readonly host: AccountHost) {}
 
@@ -1039,12 +1041,26 @@ export class Account {
 
   async bindIfNeeded() {
     if (!this.needsBind || !this.masterKey || this.host.me?.local) return;
+    if (this.binding) return void (await this.binding);
+    const binding = this.bind(this.masterKey);
+    this.binding = binding;
     try {
-      await bindDevice(this.host.storage, this.host.me!.id, this.masterKey);
-      this.needsBind = false;
+      const bound = await binding;
+      // (Not after a logout meanwhile: the next login binds anew.)
+      if (bound && this.binding === binding) this.needsBind = false;
+    } finally {
+      if (this.binding === binding) this.binding = null;
+    }
+  }
+
+  /** Binds the device to the session; false offline: the next sync tries again. */
+  private async bind(masterKey: Uint8Array): Promise<boolean> {
+    try {
+      await bindDevice(this.host.storage, this.host.me!.id, masterKey);
+      return true;
     } catch (err) {
-      // Offline: try again on the next sync.
       if (!(err instanceof api.NetworkError)) throw err;
+      return false;
     }
   }
 
@@ -1082,6 +1098,8 @@ export class Account {
     this.loginKey = null;
     this.move = null;
     this.passkeyKey = null;
+    this.needsBind = false;
+    this.binding = null;
     this.unsavedKey = null;
     this.recoveryUnsaved = false;
   }
