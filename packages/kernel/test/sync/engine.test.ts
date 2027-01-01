@@ -3861,6 +3861,25 @@ describe('SyncEngine', () => {
         },
       );
 
+      it.each(['moved to another list', 'deleted for good'] as const)(
+        'keeps both where the task was %s since',
+        async (how) => {
+          for (const first of ['a', 'b'] as const) {
+            const { a, b, id, copy } = await notesOnBoth('', '', 'pots');
+            await updateItem(a, copy, { body: 'soil' });
+            if (how === 'deleted for good') await purgeItems(a, [id]);
+            else await moveItem(a, id, await createList(a, { name: 'Other', order: 'a1' }));
+            await tick();
+            await updateItem(b, id, { body: 'pots\nmore' });
+            expect(await completeItem(b, id, day)).toBe(copy);
+            const [x, y] = first === 'a' ? [a, b] : [b, a];
+            for (const e of [x, y, x]) await e.sync();
+            for (const e of [a, b])
+              expect((await bodyOf(e, copy)).split('\n').sort()).toEqual(['more', 'pots', 'soil']);
+          }
+        },
+      );
+
       it('leaves out what was written after the other device had moved on', async () => {
         const { a, b, id, copy } = await notesOnBoth('big ones', 'big ones\nsoil', 'big ones');
         expect(await completeItem(b, id, day)).toBe(copy);
