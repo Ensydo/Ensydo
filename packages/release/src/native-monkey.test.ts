@@ -439,3 +439,55 @@ print(json.dumps([asked, [line.strip().split(" | ") for line in open(out.name + 
     ]);
   });
 });
+
+describe("the app's process", () => {
+  /** The app opened, then looked at once: what `pidof` says one time after the other (the last one from then on). */
+  const process = (opening: string[], later: string[]) =>
+    python(
+      `
+import json, sys, types
+sys.path.insert(0, sys.argv[1])
+import phone
+opening, later = json.loads(sys.argv[2])
+phone.time = types.SimpleNamespace(sleep=lambda _: None)
+said = opening
+
+def shell(command, **more):
+    return (said.pop(0) if len(said) > 1 else said[0]) if command.startswith("pidof") else ""
+phone.shell = shell
+
+class Fake(phone.Phone):
+    def __init__(self):
+        self.trouble, self.pid = [], None
+
+on = Fake()
+try:
+    on.open()
+    said = later
+    on.sound()
+    print("sound:", on.pid)
+except (phone.Broken, RuntimeError) as why:
+    print("red:", why)
+`,
+      opening,
+      later,
+    );
+
+  it('may have a child beside it for a moment', () => {
+    expect(process(['5842'], ['5842 5971'])).toBe('sound: 5842');
+    expect(process(['5842'], ['5971 5842'])).toBe('sound: 5842');
+  });
+
+  it('is the one that stays when it opens with a child beside it', () => {
+    expect(process(['', '5842 5971', '5842'], ['5842'])).toBe('sound: 5842');
+    expect(process(['5842 5971'], ['5842'])).toBe("red: the app isn't one process: 5842 5971");
+  });
+
+  it('is gone when it is no longer among them', () => {
+    const was = "red: the app's process went by itself (it was 5842, now";
+    expect(process(['5842'], [''])).toBe(`${was} none)`);
+    expect(process(['5842'], ['5971'])).toBe(`${was} 5971)`);
+    // (Its number in another one's isn't it.)
+    expect(process(['5842'], ['15842 5971'])).toBe(`${was} 15842 5971)`);
+  });
+});
