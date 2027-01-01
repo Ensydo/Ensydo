@@ -118,7 +118,10 @@ private struct Header: ViewModifier {
       } action: {
         if !fixed { slide.y = $1 }
       }
-      .safeAreaInset(edge: .top, spacing: 0) { parts }
+      .safeAreaInset(edge: .top, spacing: 0) {
+        // Where the head is empty, what has scrolled there takes the taps.
+        parts.background { Through() }
+      }
       .modifier(Edge(hidden: solid))
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
@@ -159,7 +162,7 @@ private struct Header: ViewModifier {
       VStack(alignment: .leading, spacing: 0) {
         if root, finds, !fixed { TopNotices() }
         if let below { below }
-        Color.clear.frame(height: below == nil ? 6 : 0)
+        Color.clear.frame(height: below == nil ? 6 : 0).allowsHitTesting(false)
       }
       .modifier(Going(slide: slide))
     }
@@ -220,7 +223,7 @@ private struct Header: ViewModifier {
 /// Room for the name, which is drawn over everything.
 private struct Row: View {
   let slide: Slide
-  var body: some View { Color.clear.frame(height: slide.row) }
+  var body: some View { Color.clear.frame(height: slide.row).allowsHitTesting(false) }
 }
 
 /// The page's name on its way. Once for VoiceOver, wherever it is.
