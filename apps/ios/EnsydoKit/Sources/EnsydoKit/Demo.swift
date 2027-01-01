@@ -4,7 +4,7 @@ extension Session {
   /// Fills a new profile with one believable person's week, the website's demo in small
   /// (apps/web/e2e-marketing), as the user would type it: every line goes through quick add. For
   /// screenshots, the video and trying the app out. `long`: the move has more to it than a screen
-  /// shows at once.
+  /// shows at once, and so has Upcoming.
   public func fillDemo(long: Bool = false) async {
     // Two finished ones, for the page's end.
     var done: [String] = []
@@ -31,8 +31,9 @@ extension Session {
           + (long
             ? [
               "Measure the kitchen", "Cancel the old electricity contract", "Pack the books",
-              "Borrow a hand truck", "Clean the old flat", "Hand over the keys",
-              "Buy a shower curtain", "Hang the pictures", "Find a new doctor",
+              "Borrow a hand truck in 3 days", "Clean the old flat in 4 days",
+              "Hand over the keys in 5 days", "Buy a shower curtain in 6 days",
+              "Hang the pictures", "Find a new doctor",
             ] : [])
       ),
       (
