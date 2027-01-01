@@ -228,7 +228,10 @@ nonisolated extension TourTests {
   /// Upcoming's views and its week stay below the bar while its list goes on.
   @MainActor func testUpcomingStays() {
     let app = XCUIApplication()
-    app.launchArguments = ["-demo", "YES", "-tab", "upcoming", "-density", "normal"]
+    // The long one: otherwise the list ends before a row gets behind the head.
+    app.launchArguments = [
+      "-demo", "YES", "-long", "YES", "-tab", "upcoming", "-density", "normal",
+    ]
     app.start()
     let views = app.segment("3 days")
     XCTAssert(views.waitForExistence(timeout: 20), "the views")
@@ -259,8 +262,8 @@ nonisolated extension TourTests {
         withVelocity: 200, thenHoldForDuration: 0.4)
       Thread.sleep(forTimeInterval: 1.5)
     }
-    // The list may be at its end, where it goes no further up.
-    drag(200, from: 0.4)
+    // The list may be at its end, where it goes no further up: back by more than the way below.
+    drag(300, from: 0.4)
     let rows = app.descendants(matching: .any).matching(
       NSPredicate(format: "identifier BEGINSWITH 'open '")
     ).allElementsBoundByIndex.map { (id: $0.identifier, frame: $0.frame) }
