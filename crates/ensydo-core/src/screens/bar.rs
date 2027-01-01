@@ -614,6 +614,7 @@ mod tests {
             fresh_color: "red".into(),
             templates: Vec::new(),
             me: None,
+            me_name: None,
         }
     }
 

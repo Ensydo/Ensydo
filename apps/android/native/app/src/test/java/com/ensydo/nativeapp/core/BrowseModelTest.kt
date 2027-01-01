@@ -46,6 +46,14 @@ class BrowseModelTest {
         assertNull(me.picture)
     }
 
+    // What the account button calls the user: as the core says it, nothing without an account.
+    // @feature:account.profile
+    @Test
+    fun readsTheUsersOwnName() {
+        assertNull(BrowseModel.parse(json)!!.meName)
+        assertEquals("Ada Lovelace", BrowseModel.parse(JSONObject(json.toString()).put("meName", "Ada Lovelace"))!!.meName)
+    }
+
     @Test
     fun readsTheInboxAndTheAreasLists() {
         val b = BrowseModel.parse(json)!!

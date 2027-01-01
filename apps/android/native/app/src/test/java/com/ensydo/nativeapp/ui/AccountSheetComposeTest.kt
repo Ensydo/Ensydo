@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -23,6 +24,7 @@ import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.movein.withOldRest
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The account sheet and "Log out anyway?": what their taps hand on. */
@@ -93,6 +95,21 @@ class AccountSheetComposeTest : NotesComposeTest() {
         // Without an account: this device's glyph, as before.
         view = previewAccount.copy(local = true, avatar = CardAssignee("me", "", true, "teal", "AL"))
         rule.onNodeWithTag("account-avatar").assertDoesNotExist()
+    }
+
+    // The profile's name above the email (the web's account card); the address's own part before the name is here.
+    // @feature:account.profile
+    @Test
+    fun theAccountShowsTheProfilesNameAboveTheEmail() {
+        var view by mutableStateOf(previewAccount.copy(name = null))
+        rule.setContent { EnsydoTheme { AccountSheetBody(view, actions) } }
+        rule.onNodeWithTag("account-sheet-name", useUnmergedTree = true).assertTextEquals("ada")
+        view = previewAccount.copy(name = "Ada Lovelace")
+        rule.onNodeWithTag("account-sheet-name", useUnmergedTree = true).assertTextEquals("Ada Lovelace")
+        rule.onNodeWithTag("account-email", useUnmergedTree = true).assertTextEquals("ada@example.com")
+        val name = rule.onNodeWithTag("account-sheet-name", useUnmergedTree = true).getBoundsInRoot()
+        val email = rule.onNodeWithTag("account-email", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("$name over $email", name.bottom <= email.top)
     }
 
     // @feature:account.logout

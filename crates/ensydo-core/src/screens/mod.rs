@@ -1659,7 +1659,9 @@ impl Screens {
             ScreenKey::Browse => {
                 let mut b = self.browse(v, cx).as_ref().clone();
                 // (Kept apart from the model kept: a profile's change isn't one of Browse's.)
-                b.me = self.own_profile(v, cx).map(|p| p.avatar);
+                let own = self.own_profile(v, cx);
+                b.me_name = invitations::own_name(own.as_ref(), cx.email.as_deref());
+                b.me = own.map(|p| p.avatar);
                 Screen::Browse(Box::new(b))
             }
             ScreenKey::ListProgress => Screen::ListProgress(Box::new(list_progress::build(v))),
