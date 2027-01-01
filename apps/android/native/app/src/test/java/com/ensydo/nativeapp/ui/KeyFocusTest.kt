@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -54,6 +55,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 /** Where a hardware keyboard's focus is as the card opens over a list, and in a pager (eTJgNVCf). */
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
@@ -208,5 +210,27 @@ class KeyFocusTest : NotesComposeTest() {
             Color.luminance(map[(at.center.x + r * cos(rad)).toInt(), (at.center.y + r * sin(rad)).toInt()]) < 0.3f
         }
         assertEquals(24, inked)
+    }
+
+    /** Material's mark filled the whole strip, for a finger as for a keyboard; Robolectric draws only the keyboard's. */
+    @Test
+    fun aSheetsHandleHasARingForAKeyboardNotAFilledStrip() {
+        lateinit var input: InputModeManager
+        show { EnsydoSheet(visible = true, onDismiss = {}) { input = LocalInputModeManager.current; SheetHead("Tags") } }
+        val handle = rule.onNodeWithContentDescription("Close")
+        // The handle as drawn.
+        fun look(): List<Int> {
+            val window = checkNotNull(ShadowDialog.getLatestDialog().window).decorView
+            val map = createBitmap(window.width, window.height)
+            rule.runOnUiThread { window.draw(Canvas(map)) }
+            val at = handle.fetchSemanticsNode().boundsInRoot
+            return (at.left.toInt() until at.right.toInt()).flatMap { x -> (at.top.toInt() until at.bottom.toInt()).map { y -> map[x, y] } }
+        }
+        val before = look()
+        rule.runOnUiThread { input.requestInputMode(InputMode.Keyboard) }
+        handle.performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
+        val ring = before.zip(look()).count { (a, b) -> a != b }
+        assertTrue("$ring of ${before.size}", ring in 1..before.size / 10)
     }
 }
