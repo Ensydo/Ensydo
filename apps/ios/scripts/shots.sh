@@ -267,6 +267,10 @@ record_each() {
       ;;
     *"Test Case "*" passed ("* | *"Test Case "*" failed ("*)
       echo "$line"
+      # The trial only: a swipe that came in time, and what the watch saw meanwhile.
+      sleep 1
+      echo " | trial: touches $(cat /tmp/ensydo-touches.json)"
+      echo " | trial: free $(cat /tmp/ensydo-free.json)"
       case $line in
       *" failed ("*)
         python3 scripts/touches.py "$name" || true
