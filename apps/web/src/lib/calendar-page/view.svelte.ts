@@ -322,7 +322,8 @@ export function calendarPage(
         day: 'numeric',
         month: 'long',
       });
-    // Several days are named by themselves, on every app (D6HAZ4RF)
+    // Days are named by themselves, on every app (D6HAZ4RF)
+    if (range === 'day') return daysSpan(at, at);
     if (range === '3day' || range === '4day' || range === 'week')
       return daysSpan(headDays[0]!, headDays.at(-1)!);
     // (Schedule is a list from its day on: the month it begins in)
