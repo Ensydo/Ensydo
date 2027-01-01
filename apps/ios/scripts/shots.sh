@@ -375,14 +375,17 @@ go() {
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
     -only-testing:"EnsydoUITests/TourTests/$1" 2>&1 | tee -a "$out/tests.log" |
     grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
-  cp /tmp/ensydo-touches.json "$out/$1-$2-$5-$6-touches.json" || true
+  cp /tmp/ensydo-touches.json "$out/$1-${block:-0}-${TEST_RUNNER_DEAF:-NO}-touches.json" || true
   for one in "${burn[@]:-}"; do [ -z "$one" ] || kill "$one" || true; done
 }
-for deaf in NO YES; do
-  export TEST_RUNNER_DEAF=$deaf
-  echo " | DEAF $deaf"
-  go testTrialSheet 3 80 0 NO NO
-  go testTrialOptions 3 50 0 NO NO
+# Fixed beforehand: 100 of each kind with the finger's listener and 100 without, taking turns.
+for block in 1 2 3 4; do
+  for deaf in NO YES; do
+    export TEST_RUNNER_DEAF=$deaf
+    echo " | BLOCK $block DEAF $deaf"
+    go testTrialSheet 3 25 0 NO NO
+    go testTrialOptions 3 25 0 NO NO
+  done
 done
 kill "$says" || true
 gzip -f "$out/cancels.txt"

@@ -117,11 +117,17 @@ nonisolated final class TourTests: XCTestCase {
     let app = launch("-demo", "YES", "-deaf", env["DEAF"] ?? "NO")
     let task = app.field("new task")
     var lost = 0
+    // As the red one: one added first, and the sheet opened again at once.
+    see(app.buttons["add"].firstMatch, "the plus")
+    app.buttons["add"].firstMatch.tap()
+    see(task, "a new task")
+    task.enter("End this login")
+    task.typeText("\n")
     for turn in 1...times {
       see(app.buttons["add"].firstMatch, "the plus")
       app.buttons["add"].firstMatch.tap()
       see(task, "a new task")
-      if turn == 1 { task.enter("Half a thou") }
+      if task.stringValue != "Half a thou" { task.enter("Half a thou") }
       // Longer now and then: the red one had stood for half a minute.
       look(turn.isMultiple(of: 10) ? 25 : 1)
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
