@@ -409,6 +409,9 @@ export class KeptEdits {
     );
   }
 
+  /** Whether anything is kept for this database. */
+  has = (db: string) => [DRAFTS, ACTS, PREFIX].some((p) => keysOf(db, p).length > 0);
+
   /** The database is deleted (a logout): what's kept for it goes too. */
   forget(db: string) {
     this.#writing.delete(db);
