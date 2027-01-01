@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.today.TodayContent
 import com.ensydo.nativeapp.screens.today.sampleToday
+import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,12 +25,12 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BarScreenshotTest {
-    private fun capture(name: String, hold: Boolean = false, shape: BarShape = BarShape(), current: Int = 1) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, hold: Boolean = false, shape: BarShape = BarShape(), current: Int = 1, add: List<AddPick>? = null) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             CompositionLocalProvider(LocalBarShape provides shape, LocalPageSearch provides {}) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     val scope = rememberCoroutineScope()
-                    val ui = remember { Chrome().apply { holdMenu = hold } }
+                    val ui = remember { Chrome().apply { holdMenu = hold; addHere = add } }
                     TodayContent(ScreenState.Ready(sampleToday), ui, rememberLazyListState(), {}, { _, _ -> }, now = 0)
                     BarLayer(
                         ui = ui,
@@ -65,6 +67,15 @@ class BarScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun hold() = capture("bar-hold", hold = true)
+
+    /** Held on Routines: that page's own two. */
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi")
+    fun holdOnRoutines() = capture(
+        "bar-hold-routines-de-dark",
+        hold = true,
+        add = listOf(AddPick("add:routine", "Neue Routine", LucidePaths.Repeat) {}, AddPick("add:category", "Neue Kategorie", LucidePaths.Rows3) {}),
+    )
 
     /** Developer's lowest and tallest bar, with and without its labels (hSfZJSYr). */
     @Test
