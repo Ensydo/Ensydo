@@ -426,6 +426,7 @@ class Together(Cases):
         self.begin("")
         self.phone.hide_keyboard()
         line = self.word()
+        self.phone.comment_field()
         self.typed("comment-field", line)
         self.opened_again(*self.moves("Quiet corner", line), "comment-send")
 
