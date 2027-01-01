@@ -39,14 +39,36 @@ const OWN = new Set(['log']);
 const text = (v: unknown) => canonical(v ?? null);
 
 /**
- * A record without the times of fields it doesn't have: the kernel gives them no meaning
- * (merge.rs, `time_of`) and drops them at the next write, so a device that still has one shows
- * and merges the same.
+ * A record as the merge reads it: each field it has with its own time, those of a checklist line, a
+ * day or a file too, the newest time it names (merge.rs, `max_t`: when a task was last touched), and
+ * everything else as it is. How `t` and `ts` put those times down says nothing beyond that
+ * (`time_of`): the kernel writes them anew with every write and as it opens a record. A time in `ts`
+ * of a field that isn't there goes then, so it doesn't count for the record itself.
  */
-function counted(p: Payload | null | undefined) {
-  const ts = Object.entries(p?.ts ?? {}).filter(([name]) => Object.hasOwn(p?.fields ?? {}, name));
-  return p && { ...p, ts: ts.length ? Object.fromEntries(ts) : undefined };
+function read(p: Payload | null | undefined, piece = false) {
+  if (!p?.fields) return p;
+  const strategies: Record<string, Record<string, string>> = MERGE_STRATEGIES;
+  const { t, ts, fields, ...rest } = p;
+  const ofEntries = (name: string) => strategies[p.type]?.[name] === 'entries';
+  const own = Object.keys(fields).filter((name) => !ofEntries(name));
+  const times = Object.entries(ts ?? {}).filter(([name]) => piece || name in fields);
+  return {
+    ...rest,
+    newest: [t, ...times.map(([, time]) => time)].reduce((a, b) => (b > a ? b : a)),
+    fields: Object.fromEntries(own.map((name) => [name, [timeOf(p, name), fields[name]]])),
+    entries: Object.fromEntries(
+      Object.entries(fields)
+        .filter(([name]) => ofEntries(name))
+        .map(([name, value]) => [name, [ts?.[name], eachEntry(value)]]),
+    ),
+  };
 }
+const eachEntry = (value: unknown): unknown =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(
+        Object.entries(value).map(([id, e]) => [id, isPiece(e) ? read(e as Payload, true) : e]),
+      )
+    : value;
 
 /** Values as text, whatever the order of their keys */
 export function canonical(v: unknown): string {
@@ -329,10 +351,9 @@ export class Oracle {
           const [x, y] = [a.records.get(id), b.records.get(id)];
           const space = (x ?? y)!.spaceId;
           if (!same && (!ofA.has(space) || !ofB.has(space))) continue;
-          const [xs, ys] = [text(counted(x?.payload)), text(counted(y?.payload))];
-          if (xs !== ys)
+          if (text(read(x?.payload)) !== text(read(y?.payload)))
             problems.push(
-              `${b.device.name} and ${a.device.name} differ on ${describe((x ?? y)!)}:\n  ${ys}\n  ${xs}`,
+              `${b.device.name} and ${a.device.name} differ on ${describe((x ?? y)!)}:\n  ${text(y?.payload)}\n  ${text(x?.payload)}`,
             );
         }
       }
