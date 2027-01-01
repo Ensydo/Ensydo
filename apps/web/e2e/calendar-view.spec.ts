@@ -443,6 +443,33 @@ test('calendar header on a phone: Plan, what shows and Today as a calendar with 
       if (SHOTS) await a.screenshot({ path: `${SHOTS}/phone-header-${width}.${scheme}.png` });
     }
   }
+
+  // Week's title is its days: the longest span has room, whatever week it is (D6HAZ4RF)
+  await bar.getByTestId('view-options').click();
+  await a.getByTestId('view-sheet-range:week').click();
+  const title = bar.getByTestId('calendar-title');
+  await expect(title).toHaveText(/–/);
+  for (const width of [390, 360, 320]) {
+    await a.setViewportSize({ width, height: 800 });
+    await settled(a);
+    const height = (await bar.boundingBox())!.height;
+    for (const days of [
+      '28. Aug. – 3. Sept.',
+      '28. Dez. – 3. Jan.',
+      'Aug 29 – Sep 4',
+      '4.–10. Jan.',
+    ]) {
+      const fits = await title.evaluate((el, text) => {
+        const was = el.textContent;
+        el.textContent = text;
+        const whole = el.scrollWidth <= el.clientWidth;
+        const tall = el.closest('[data-testid=calendar-toolbar]')!.getBoundingClientRect().height;
+        el.textContent = was;
+        return { whole, tall };
+      }, days);
+      expect(fits, `${days} at ${width} px`).toEqual({ whole: true, tall: height });
+    }
+  }
 });
 
 // @feature:calendar.add-task
