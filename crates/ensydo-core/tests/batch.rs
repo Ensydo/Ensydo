@@ -778,6 +778,32 @@ fn a_task_done_often_becomes_a_routine_and_one_undo_takes_both_back() {
     assert!(routines(&w)[0].1["deletedAt"].is_string());
 }
 
+// @feature:onboarding.guide
+#[test]
+fn a_routine_stays_when_its_task_is_gone_for_good() {
+    for (gone, stays) in [("a", true), ("a1", false)] {
+        let daily = json!({ "freq": "daily", "interval": 1 });
+        let mut w = world(
+            &[
+                list("l1"),
+                item("a", "l1", &json!({ "repeat": daily })),
+                item("a1", "l1", &json!({ "parent": "a" })),
+            ],
+            &json!("unset"),
+        );
+        let u = undoable(&w.batch(BatchEvent::ToRoutine {
+            now: NOON,
+            id: "a".into(),
+        }));
+        w.records.remove(gone);
+        let notes = undo(&mut w, &u);
+        let trashed = |f: &Value| f.get("deletedAt").is_some_and(Value::is_string);
+        assert_eq!(!trashed(&routines(&w)[0].1), stays, "{gone}: {notes:?}");
+        let other = if stays { "a1" } else { "a" };
+        assert_eq!(trashed(&w.fields(other)), stays, "{other}");
+    }
+}
+
 #[test]
 fn a_task_that_cannot_be_trashed_leaves_no_routine() {
     let daily = json!({ "freq": "daily", "interval": 1 });
@@ -2309,6 +2335,80 @@ fn undo_of_a_delete_puts_back_each_with_its_subtasks() {
     assert_eq!(u.toast, Toast::Trashed { count: 2 });
     done_well(&undo(&mut w, &u));
     for id in ["a", "a1", "b"] {
+        assert!(field(&w, id, "deletedAt").is_null(), "{id}");
+    }
+}
+
+/// Three tasks, the first with a subtask, put in the trash, and the Undo of it.
+fn three_trashed() -> (World, Undoable) {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({})),
+            item("a1", "l1", &json!({ "parent": "a" })),
+            item("b", "l1", &json!({})),
+            item("c", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let u = undoable(&w.batch(BatchEvent::Trash {
+        now: NOON,
+        ids: vec!["a".into(), "b".into(), "c".into()],
+    }));
+    (w, u)
+}
+
+// @feature:tasks.delete
+#[test]
+fn undo_of_a_delete_puts_back_those_that_are_left() {
+    let all = ["a", "a1", "b", "c"];
+    // Deleted for good on another device since.
+    for gone in all {
+        let (mut w, u) = three_trashed();
+        w.records.remove(gone);
+        let notes = undo(&mut w, &u);
+        done_well(&notes);
+        let left: Vec<&str> = all.into_iter().filter(|id| *id != gone).collect();
+        assert_eq!(wrote(&notes), left);
+        for id in left {
+            assert!(field(&w, id, "deletedAt").is_null(), "{id} without {gone}");
+        }
+        assert!(!w.records.contains_key(gone));
+        // Once only.
+        nothing_to_do(&undo(&mut w, &u));
+    }
+}
+
+// @feature:tasks.delete
+#[test]
+fn undo_of_a_delete_says_so_when_none_is_left() {
+    let (mut w, u) = three_trashed();
+    for id in ["a", "a1", "b", "c"] {
+        w.records.remove(id);
+    }
+    // And again at a second tap.
+    for _ in 0..2 {
+        let (_, error) = ended(&undo(&mut w, &u));
+        assert_eq!(error.as_deref(), Some("No item a"));
+    }
+}
+
+// @feature:tasks.delete
+#[test]
+fn undo_of_a_delete_puts_back_none_when_one_cant_be_written() {
+    let (mut w, u) = three_trashed();
+    w.records.remove("a");
+    // b is there but can't be read, which isn't gone for good.
+    let kept = w.records["b"].clone();
+    w.records.get_mut("b").unwrap().payload = None;
+    assert!(ended(&undo(&mut w, &u)).1.is_some());
+    for id in ["a1", "c"] {
+        assert!(field(&w, id, "deletedAt").is_string(), "{id}");
+    }
+    // Once it can be read again, a second tap does all of it.
+    w.records.insert("b".into(), kept);
+    done_well(&undo(&mut w, &u));
+    for id in ["a1", "b", "c"] {
         assert!(field(&w, id, "deletedAt").is_null(), "{id}");
     }
 }

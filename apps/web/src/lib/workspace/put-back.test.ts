@@ -14,7 +14,15 @@ import {
   type Transport,
 } from '@ensydo/kernel';
 import { describe, expect, it, vi } from 'vitest';
-import { coloursBack, putBack, tagsBack, undoEach, undoItems, undoLists } from './put-back.js';
+import {
+  coloursBack,
+  putBack,
+  tagsBack,
+  undoEach,
+  undoItems,
+  undoLists,
+  writeLeft,
+} from './put-back.js';
 
 const offline: Transport = {
   pull: async () => {
@@ -181,6 +189,19 @@ it('puts back only the colours the action changed', () => {
     job: 'green',
     work: 'red',
   });
+});
+
+// @feature:tasks.delete
+it('takes a task moved to another list since for one still there', async () => {
+  const { engine, add } = await setUp();
+  const other = await createList(engine, { name: 'Other', order: 'a1' });
+  const [moved, kept, gone] = [await add('moved'), await add('kept'), await add('gone')];
+  await moveItem(engine, moved, other);
+  await engine.storage.remove([gone]);
+  expect(await engine.storage.get(moved)).toBeUndefined();
+  const updates = [moved, kept, gone].map((id) => ({ id, changes: { priority: 1 } }));
+  const wrote = await writeLeft(engine, updates, (u) => updateItems(engine, u));
+  expect(wrote.map((u) => u.id)).toEqual([moved, kept]);
 });
 
 describe('undoLists', () => {

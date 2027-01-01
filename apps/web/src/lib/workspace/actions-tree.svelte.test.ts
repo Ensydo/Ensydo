@@ -115,7 +115,10 @@ describe("a task's tree, without reading its list", () => {
       updateItems: (u: { id: string }[]) =>
         ws.data.edit(() => Promise.resolve(void asked.writes.push(u.map((x) => x.id)))),
     } as unknown as Parameters<typeof restore>[0];
-    await restore(data, [byId('t1'), byId('kid'), byId('kid2')]);
+    const done = restore(data, [byId('t1'), byId('kid'), byId('kid2')]);
+    // Asked for in the turn of the tap, so that it shows in its frame.
+    expect(asked.writes).toHaveLength(1);
+    await done;
     expect(asked.writes).toEqual([['t1', 'kid', 'kid2']]);
   });
 });
