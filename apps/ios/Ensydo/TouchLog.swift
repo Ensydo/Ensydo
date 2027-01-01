@@ -62,11 +62,30 @@ enum Stir {
 
 /// With `-touches YES`, for the tests and in the simulator only: when a field was to have the focus, had
 /// it and lost it, and when the keyboard came and went, in `/tmp/ensydo-focus.json`. A missing keyboard
-/// says so whether the app never asked or iOS took it away. Times only, no field's words.
+/// says so whether the app never asked or iOS took it away. And how far pasting into a note came. Times
+/// only, no field's words and nothing of what's pasted.
 enum FocusLog {
   static func asked() {
     #if targetEnvironment(simulator)
       say("asked for")
+    #endif
+  }
+
+  enum Paste: String {
+    case offered = "pasting: iOS would paste"
+    case refused = "pasting: iOS found nothing to paste"
+    case empty = "pasting: the clipboard gave no words"
+    case words = "pasting: the clipboard gave words"
+    case nowhere = "pasting: the note wasn't there for them"
+    case nothing = "pasting: the note took nothing"
+    case done = "pasting: in the note"
+  }
+
+  static func paste(_ step: Paste) {
+    #if targetEnvironment(simulator)
+      // iOS asks again and again whether there's something to paste, for a menu too.
+      if let last = log.last, last.what == step.rawValue, CACurrentMediaTime() - last.at < 0.5 { return }
+      say(step.rawValue)
     #endif
   }
 
