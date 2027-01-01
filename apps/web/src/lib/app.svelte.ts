@@ -59,7 +59,8 @@ import { withReauth } from './reauth.svelte';
 import { saveToken } from './native/vault';
 import { keepMovedIds, moveRecordsLeft, moveWaiting } from './move';
 import { countWaiting } from './waiting';
-import { closeWrites } from './write-gate';
+import { closeWrites, noteRefused } from './write-gate';
+import { keptDrafts } from './kept-draft.svelte';
 import type { LocalTasks } from './local-tasks';
 import Dexie from 'dexie';
 import { DexieStorage, dropDb, EnsydoDb } from './storage';
@@ -770,6 +771,9 @@ class App {
     }
   }
 
+  /** What closed tabs had kept when a logout counted: more by the time it deletes came too late */
+  private keptCounted = Infinity;
+
   private async end(force: boolean, startOver = true): Promise<boolean> {
     // A 401 meanwhile (the session ended already) leaves starting over to this, once the
     // data here is gone: the reload would cut the deleting short.
@@ -793,6 +797,11 @@ class App {
         await this.applyLeftQueue();
         // After both, so the last sync takes their history along.
         await this.engine?.flushHistory();
+        // So is what a tab closed since hadn't stored yet: the next start would have (kept-edits).
+        if (this.engine && this.db)
+          await keptEdits
+            .restore(this.db.name, this.engine, keptDrafts.savedIn(this.db))
+            .catch((err: unknown) => reportError('kept edits', err));
         // A sync still going (the start's) may write after this one's push, in its housekeeping:
         // this one starts once it's over.
         await this.loop.running?.catch(() => {});
@@ -819,6 +828,8 @@ class App {
           (entries) => entries.length,
           () => 1,
         );
+        this.keptCounted = this.db ? keptEdits.left(this.db.name) : 0;
+        if (!this.local) changes += this.keptCounted;
         const unsynced = changes + queued + files || (this.db && !open ? 1 : 0);
         if (unsynced === 0 || force) break;
         open?.();
@@ -849,6 +860,7 @@ class App {
     } finally {
       open?.();
       held(false);
+      this.keptCounted = Infinity;
       this.letBackground();
       this.leaving = false;
     }
@@ -917,6 +929,8 @@ class App {
       if (keep) this.db.close({ disableAutoOpen: true });
       else {
         await dropDb(this.db);
+        // A tab closed after the count, with a change that waited for this: it says so.
+        if (!local && keptEdits.left(this.db.name) > this.keptCounted) noteRefused();
         keptEdits.forget(this.db.name);
         forgetKept();
         // Search by meaning's index of it (lib/meaning/db.ts)

@@ -2979,7 +2979,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // (A profile leaving its store still holds them.)
             if (gone != null && !local) {
                 QuickAdds.release()
-                if (typed || runCatching { PendingActions.all(app).isNotEmpty() || WatchLink.waits(app) }.getOrDefault(false)) viewModelScope.launch(Dispatchers.Main) { lostMeanwhile() }
+                if (typed || runCatching { PendingActions.changes(app) > 0 || WatchLink.waits(app) }.getOrDefault(false)) viewModelScope.launch(Dispatchers.Main) { lostMeanwhile() }
             }
             signedOutHere(app, prefs, who)
             lost.look()
@@ -3177,7 +3177,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     /** How many taps in notifications and tasks typed outside the app no core has written yet. */
-    private fun notWritten(app: Application): Int = PendingActions.all(app).size + QuickAdds.waiting(app).size.let { if (it == 0 && QuickAdds.any(app)) 1 else it }
+    private fun notWritten(app: Application): Int = PendingActions.changes(app) + QuickAdds.waiting(app).size.let { if (it == 0 && QuickAdds.any(app)) 1 else it }
 
     /** The log-out ended without one: what's tapped and typed outside the app is taken again, and what wasn't written yet is. */
     private fun stayedLoggedIn() {
