@@ -16,3 +16,5 @@
   through it.
 - **What an app keeps outside the core goes into it first** (Android: tasks typed over other apps,
   notification and widget taps). **Why:** the core counts only its own store.
+- **What a tab kept as it closed goes into the database before the web's last sync** and is counted
+  too. **Why:** it was typed before the log-out and would otherwise wait for a start that never comes.

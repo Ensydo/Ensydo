@@ -51,6 +51,9 @@ object PendingActions {
         return decode(prefs(c).getString(LIST, null))
     }
 
+    /** How many change something of the user's: a reminder only swiped away (`seen`) doesn't. */
+    fun changes(c: Context): Int = all(c).count { it.event.optString("event") != "seen" }
+
     /** Written: it goes. */
     @Synchronized
     fun remove(c: Context, qid: String) {
