@@ -13,6 +13,7 @@
  */
 import {
   changeChecklist,
+  completeItem,
   createItem,
   inviteToList,
   MemoryStorage,
@@ -35,6 +36,7 @@ import {
   all,
   allTakenOut,
   backup,
+  copyOfDay,
   doubles,
   each,
   expectEqual,
@@ -44,6 +46,7 @@ import {
   fileCache,
   keyOf,
   expectSame,
+  linesOfDay,
   missing,
   restore,
   swap,
@@ -56,6 +59,7 @@ import {
   type Backup,
   type Fields,
   type Keeper,
+  type WrittenOn,
 } from './test-fixtures/backup-checks';
 
 vi.setConfig({ testTimeout: 20 * 60_000 });
@@ -85,6 +89,7 @@ const CUT: number[] = [
   214794297, // A copy of a list the device hadn't heard of yet: the list is there twice
   1009728291, // The app ended before a comment's own unsent edit was back: the next restore brings it
   1246069116, // Deleted for good from the trash, and back only on the device whose restore was cut off
+  635081497, // A line added to a repeating task ticked offline elsewhere: also in that day's done copy
 ];
 
 interface Device {
@@ -219,8 +224,21 @@ async function household(seed: number) {
   const everyone = [...devices, device('g', friend)];
   for (const d of everyone) await d.person.housekeeping();
 
+  /** Every text anyone had, and of the lines since the start what they were written on */
+  const known = new Set<string>();
+  const written: WrittenOn = new Map();
+  let started = false;
   const see = async (d: Device) => {
     const now = await all(d.person.engine);
+    // (A device sees its own writing first: nothing has gone out yet.)
+    for (const r of started ? now : []) {
+      const lines = [...texts([r])].filter((t) => !known.has(t));
+      const day = lines.length ? await copyOfDay(r) : null;
+      // (With that day's copy there, it has heard of the tick.)
+      if (!day || now.some((o) => o.id === day)) continue;
+      for (const t of lines) written.set(t, { task: r.id, day });
+    }
+    for (const t of texts(now)) known.add(t);
     for (const t of texts(now)) d.had.add(t);
     for (const r of now) {
       d.ids.add(r.id);
@@ -240,6 +258,7 @@ async function household(seed: number) {
     await see(d);
   };
   for (const d of everyone) await watch(d);
+  started = true;
   /** Everything on any device, and the IDs that moves left behind */
   const everything = async () => {
     const records: LocalRecord[] = [];
@@ -543,6 +562,7 @@ async function household(seed: number) {
     binned,
     twoLists,
     twice,
+    written,
     mayLack,
     lacks,
     cuts,
@@ -692,6 +712,7 @@ async function expectRestored(
   const others = {
     gone: since ? taken : taken.union(words),
     twice,
+    written: h.written,
     mayLack: h.mayLack,
     called: (id: string, r: LocalRecord) => h.everyone.some((d) => d.titles.has(titled(id, r))),
     // (Another device's copy: not taken for one's own once it's shared, or before it's heard of.)
@@ -734,7 +755,8 @@ async function expectRestored(
       `back on ${name}`,
     ).toEqual([]);
   }
-  if (!apart) expect([...doubles(end)].filter((t) => !known.twice.has(t))).toEqual([]);
+  const may = known.twice.union(linesOfDay(end, h.written));
+  if (!apart) expect([...doubles(end)].filter((t) => !may.has(t))).toEqual([]);
 }
 
 describe('a backup in the middle of things', () => {
@@ -831,6 +853,72 @@ describe('a backup in the middle of things', () => {
         updateItem(one, id, { body: 'text-z1\n\n- [ ] line-z1' }),
       );
       expect(has).toEqual(['title-z1', 'text-z1', 'line-z1']);
+    });
+  });
+
+  describe("a line written on a device that hadn't heard of the tick", () => {
+    /** `line-z2` written on one device, the task ticked on another: what it comes to */
+    const ticked = async ({ heard = false } = {}) => {
+      const h = await household(1);
+      const [p, q] = h.devices.map((d) => d.person.engine) as [SyncEngine, SyncEngine];
+      const inbox = (await h.devices[0]!.person.lists()).find((l) => l.inbox)!;
+      const later = () => void (h.host.clock.now += 60_000);
+      const id = await createItem(p, inbox.id, {
+        title: 'title-z1',
+        body: 'text-z1',
+        order: 'a0',
+        start: { date: '2026-11-05', time: null },
+        repeat: { freq: 'weekly', interval: 1 },
+      });
+      await h.see(h.devices[0]!);
+      await settle(h);
+      later();
+      const copy = (await completeItem(q, id, new Date(h.host.clock.now)))!;
+      await h.see(h.devices[1]!);
+      if (heard) await settle(h);
+      later();
+      await updateItem(p, id, { body: 'text-z1\nline-z2' });
+      await h.see(h.devices[0]!);
+      await settle(h);
+      const end = (await all(p)).filter((r) => [id, copy].includes(r.id));
+      const task = end.find((r) => r.id === id)!;
+      const done = end.find((r) => r.id === copy)!;
+      return { h, task, done };
+    };
+    const withFields = (r: LocalRecord, id: string, set: Fields) =>
+      ({ ...r, id, payload: { ...r.payload, fields: { ...fieldsOf(r), ...set } } }) as LocalRecord;
+    const lines = (h: Household, ...records: LocalRecord[]) => [...linesOfDay(records, h.written)];
+
+    it('is in the task and in the copy of that day, as meant; only the line may be', async () => {
+      const { h, task, done } = await ticked();
+      expect([...doubles([task, done])].sort()).toEqual(['line-z2', 'text-z1', 'title-z1']);
+      expect(lines(h, task, done)).toContain('line-z2');
+      expect(lines(h, task, done)).not.toContain('title-z1');
+      // (Moved to another list, a copy has a new ID.)
+      expect(lines(h, task, withFields(done, 'other', { formerIds: [done.id] }))).toContain(
+        'line-z2',
+      );
+    });
+
+    it('may be nowhere else: no third copy, no second open task, no other day or task', async () => {
+      const { h, task, done } = await ticked();
+      for (const records of [
+        [task, done, withFields(done, 'third', {})],
+        [task, withFields(done, done.id, { completedAt: undefined })],
+        [task, withFields(task, done.id, {})],
+        [task, withFields(done, 'another day', {})],
+        [withFields(task, 'another task', {}), done],
+        [task, withFields(done, done.id, { title: 'line-z2' })],
+      ])
+        expect(lines(h, ...records)).not.toContain('line-z2');
+    });
+
+    it('may not be in both where it was written once the tick was heard of', async () => {
+      const { h, task, done } = await ticked({ heard: true });
+      expect([...texts([done])]).not.toContain('line-z2');
+      const both = withFields(done, done.id, { body: fieldsOf(task).body });
+      expect([...doubles([task, both])]).toContain('line-z2');
+      expect(lines(h, task, both)).not.toContain('line-z2');
     });
   });
 });
