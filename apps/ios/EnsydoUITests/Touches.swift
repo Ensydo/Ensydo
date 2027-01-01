@@ -9,6 +9,7 @@ nonisolated struct Touch: Decodable {
   let lifted: Double?
   let carried: Double?
   let stall: Double
+  let around: [String]?
 
   /// The Mac was late with it: it reached the app or was lifted late, or the app stood still and it
   /// was never lifted. On time it's there within 0.1 s and lifted after 0.7 s at most (24 of 24).
@@ -34,6 +35,7 @@ nonisolated struct Touch: Decodable {
       " | touch: \(what): reached the app after \(after(touch.reached)), let go \(after(touch.up)),"
         + " lifted \(after(touch.lifted)), carried \(after(touch.carried)),"
         + String(format: " longest standstill %.2f s", touch.stall))
+    for line in touch.around ?? [] { print(" | touch:   \(line)") }
   }
 }
 
