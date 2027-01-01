@@ -126,8 +126,8 @@ export class Account {
    * does, so a backup's key can take the new one's place (restoreNew). Until setup is done.
    */
   private wrapNew: ((masterKey: Uint8Array) => Promise<LoginSlot>) | null = null;
-  /** Set after a password unlock until the device is bound to the session (needs network). */
-  private needsBind = false;
+  /** From a password unlock's start until the device is bound to the session (needs network). */
+  private needsBind = $state(false);
 
   constructor(private readonly host: AccountHost) {}
 
@@ -1048,8 +1048,17 @@ export class Account {
     }
   }
 
-  /** The app starts: the login key has done its job. */
-  starting() {
+  /** Whether this device opens unlocked next time: nothing left to bind it for. */
+  get keepsUnlocked(): boolean {
+    return !this.needsBind || !!this.host.me?.local;
+  }
+
+  /**
+   * The app starts: the login key has done its job. `bind`: the device is bound once it's on
+   * screen (`unlocked`), known from here on, before the screen is `ready`.
+   */
+  starting(bind: boolean) {
+    this.needsBind ||= bind;
     this.loginKey = null;
     this.passkeyKey = null;
   }
