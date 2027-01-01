@@ -24,14 +24,18 @@ export const setupTab = $state({
   finished: false,
 });
 
-/** Called with the app's screen: logged in and unlocked after a login screen = setup is done. */
-export function setupScreen(screen: string): void {
+/**
+ * Called with the app's screen: logged in and unlocked after a login screen = setup is done, once
+ * the device also stays unlocked (`keeps`, App.keepsUnlocked). Closed before that, the next page
+ * asked for the password again.
+ */
+export function setupScreen(screen: string, keeps: boolean): void {
   if (!setupTab.active) return;
   if (['start', 'login', 'setup', 'recovery-key', 'unlock', 'recover'].includes(screen)) {
     setupTab.sawLogin = true;
     sessionStorage.setItem(SAW, '1');
   }
-  if (screen === 'ready' && setupTab.sawLogin) void finishSetup();
+  if (screen === 'ready' && keeps && setupTab.sawLogin) void finishSetup();
 }
 
 async function finishSetup(): Promise<void> {
