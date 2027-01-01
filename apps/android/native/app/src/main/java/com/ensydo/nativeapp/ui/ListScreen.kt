@@ -172,6 +172,8 @@ fun Page(
     onView: (() -> Unit)? = null,
     /** A menu the View button opens, anchored to it (a `DropdownMenu` its caller keeps open). */
     viewMenu: (@Composable () -> Unit)? = null,
+    /** The page's own + ([addButton]), after View; null: none (the bar's + does it). */
+    add: HeadButton? = null,
     /** Drawn over the rows, under the header (Upcoming's drop line). */
     overlay: @Composable BoxScope.() -> Unit = {},
     /**
@@ -218,7 +220,7 @@ fun Page(
     val first = LocalFirstSync.current
     val bar = filters.takeIf { first == null }
     val onMore = { ui.headerMenu = HeaderMenu.More }.takeIf { more }
-    val buttons = pageButtons(onView, viewMenu, onMore)
+    val buttons = pageButtons(onView, viewMenu, onMore, add)
     // What the page is, under a title that stays: that header's ground makes room for it.
     val aboutPlace = remember(listState) { AboutPlace(listState) }
     val line = status + ABOVE + headSize().band(density)

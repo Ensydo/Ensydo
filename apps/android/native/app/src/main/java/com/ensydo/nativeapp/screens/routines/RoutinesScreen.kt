@@ -1,6 +1,12 @@
 package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.withFrameNanos
+import com.ensydo.nativeapp.ui.AddPick
+import com.ensydo.nativeapp.ui.LocalMotion
+import com.ensydo.nativeapp.ui.addButton
+import com.ensydo.nativeapp.ui.stayingHeight
 import com.ensydo.nativeapp.ui.PlusSpot
 import com.ensydo.nativeapp.ui.plusCell
 import com.ensydo.nativeapp.ui.plusRoutine
@@ -105,6 +111,8 @@ import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.tap
 import java.time.DayOfWeek
 import java.time.format.TextStyle as JTextStyle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 
 /**
  * The Routines page (`HabitsPage.svelte` at phone width): the groups in the core's order, in the
@@ -153,6 +161,7 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
     // @feature:habits.categories
     // The routine whose Move to category… (TalkBack's, which can't drag) is open.
     var filing by rememberSaveable { mutableStateOf<String?>(null) }
+    val categoryName by rememberUpdatedState(stringResource(R.string.habit_category))
     val layersModel by vm.layers.collectAsState()
     val folded by vm.folded.collectAsState()
     val foldedGroups by vm.groupFolds.folded.collectAsState()
@@ -171,6 +180,12 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
                 ui,
                 rememberLazyListState(),
                 categories = categories,
+                onNewCategory = remember(layer) {
+                    {
+                        vm.showNewCategory()
+                        categories.add(categoryName)
+                    }
+                },
                 onFile = remember(layer) { { id: String, cat: String? -> layer.file(id, cat) } },
                 onFileSheet = remember { { id: String -> filing = id } },
                 onOpen = remember { { id: String -> open = id } },
@@ -325,8 +340,10 @@ fun RoutinesContent(
     views: (@Composable () -> Unit)? = null,
     /** The line under the title opens which routines the page shows; null: it only says what the page is. */
     onLayers: (() -> Unit)? = null,
-    /** The category headings' ⋯, their names typed and Add category; null: none (a preview). */
+    /** The category headings' ⋯ and their names typed; null: none (a preview). */
     categories: CategoryMenus? = null,
+    /** New category, in the header's + and + held; null: + makes only a routine. */
+    onNewCategory: (() -> Unit)? = null,
     /** A routine dragged onto a category files it there (null: out of its own); null: nothing drags. */
     onFile: ((id: String, category: String?) -> Unit)? = null,
     /** A routine's Move to category… (TalkBack): its file sheet. */
@@ -367,11 +384,19 @@ fun RoutinesContent(
         val table = model?.takeIf { it.view == RoutinesView.Table }?.let { tableDays(it.daysChoice, it.days.size, room) }
         val column = with(LocalDensity.current) { COLUMN.toPx() }
         val pan = rememberDaysPan(model?.daysChoice?.core, table?.let { column * (it.days - it.shown) })
+        // (Without a routine on the page a category wouldn't be seen on it.)
+        val picks = addPicks(ui, onNewCategory.takeIf { model != null && model.any && !model.allHidden })
+        DisposableEffect(ui, picks) {
+            ui.addHere = picks.takeIf { it.size > 1 }
+            onDispose { if (ui.addHere === picks) ui.addHere = null }
+        }
+        if (categories != null) NewCategoryInSight(categories, model, folded, if (model?.view == RoutinesView.Table || model?.view == RoutinesView.Compact) 1 else grid.columns, listState)
         // The bar's Routines tapped again ([RoutinesScreen]): back to the top first.
         LocalTapAgain.current?.let { BackToTop(it, listState) }
         Page(
             head.takeIf { !none } ?: head.copy(subtitle = null), ui, listState, Modifier.testTag(Route.Routines.tag),
             onView = onView, viewMenu = viewMenu,
+            add = addButton(picks),
             more = false,
             // The views in the header, as Upcoming's.
             filters = views,
@@ -395,6 +420,21 @@ fun RoutinesContent(
             }
         }
         if (drag != null) RoutineDragLayer(drag, model?.groups.orEmpty(), listState)
+    }
+}
+
+/** What the page adds, a routine and ([onCategory]) a category: its header's + and + held offer them. */
+// @feature:habits.categories
+@Composable
+private fun addPicks(ui: Chrome, onCategory: (() -> Unit)?): List<AddPick> {
+    val routine = stringResource(R.string.habit_new)
+    val category = stringResource(R.string.habit_new_category)
+    val now by rememberUpdatedState(onCategory)
+    return remember(ui, routine, category, onCategory != null) {
+        listOfNotNull(
+            AddPick("add:routine", routine, LucidePaths.Repeat) { ui.openRoutineEditor(RoutineEditing.New()) },
+            if (onCategory == null) null else AddPick("add:category", category, LucidePaths.Rows3) { now?.invoke() },
+        )
     }
 }
 
@@ -512,12 +552,59 @@ private fun LazyListScope.routines(
             }
         }
     }
-    // Grouped by category (the routines without one come first, headless): Add category at the groups' end.
-    if (categories != null && model.groups.firstOrNull()?.head == GroupHead.None) {
-        item(key = "add-category", contentType = "add-category") { AddCategory(c, categories) }
+    // Dragged out of a category, a routine shared with the user goes back among those shared with
+    // them: with none there, that heading isn't on the page, so it comes while it's wanted.
+    val lifted = files.drag?.let { it.held ?: it.dropped }
+    if (lifted != null && SHARED in lifted.drops && model.groups.none { it.key == SHARED }) {
+        item(key = "group:$SHARED", contentType = "group") { GroupHeading(RoutineGroup(SHARED, GroupHead.Shared, emptyList()), c, categories, files.drag) }
     }
     if (model.archived.isNotEmpty()) {
         item(key = "archived", contentType = "group") { Archived(model.archived, c, taps.onOpen, taps.onRestore) }
+    }
+}
+
+/** The key of the routines shared with the user (the core's `SHARED_WITH_ME`). */
+private const val SHARED = "shared"
+
+/**
+ * Where the heading of group [key] is among the page's items ([routines]), [perRow] routines a row;
+ * null: it isn't there.
+ */
+internal fun groupIndex(model: RoutinesModel, folded: Set<String>, perRow: Int, key: String): Int? {
+    // The header, and the table's days.
+    var i = if (model.view == RoutinesView.Table) 2 else 1
+    for (g in model.groups) {
+        val heading = heading(g.head, model.headed)
+        if (g.key == key) return i.takeIf { heading }
+        if (heading) i++
+        if (!heading || g.key !in folded) i += (g.routines.size + perRow - 1) / perRow
+    }
+    return null
+}
+
+/** A category whose name is being typed ([CategoryMenus.renaming]: one just made, below the last) is scrolled to when it's out of sight, once. */
+// @feature:habits.categories
+@Composable
+private fun NewCategoryInSight(categories: CategoryMenus, model: RoutinesModel?, folded: Set<String>, perRow: Int, listState: LazyListState) {
+    val id = categories.renaming
+    val motion = LocalMotion.current
+    val inset = with(LocalDensity.current) { stayingHeight().roundToPx() }
+    var shownFor by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(id, model, folded) {
+        if (id == null) shownFor = null
+        if (id == null || model == null || shownFor == id) return@LaunchedEffect
+        val at = groupIndex(model, folded, perRow, id) ?: return@LaunchedEffect
+        // (Laid out with the model it came with.)
+        withFrameNanos { }
+        val info = listState.layoutInfo
+        val seen = info.visibleItemsInfo.any { it.index == at && it.offset >= info.viewportStartOffset + inset && it.offset + it.size <= info.viewportEndOffset - info.afterContentPadding }
+        if (!seen) try {
+            if (motion.reduced) listState.scrollToItem(at, -inset) else listState.animateScrollToItem(at, -inset)
+        } catch (e: CancellationException) {
+            // A new model on the way there starts it again; a finger that took the page over doesn't.
+            ensureActive()
+        }
+        shownFor = id
     }
 }
 
@@ -641,8 +728,10 @@ private fun GroupHeading(g: RoutineGroup, c: EnsydoColors, categories: CategoryM
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Txt(name, Type.listSection, c.foreground, Modifier.weight(1f, fill = false))
-                    Spacer(Modifier.width(6.dp))
-                    Txt(g.routines.size.toString(), Type.xs, c.mutedForeground)
+                    if (g.routines.isNotEmpty() || g.head is GroupHead.Category) {
+                        Spacer(Modifier.width(6.dp))
+                        Txt(g.routines.size.toString(), Type.xs, c.mutedForeground)
+                    }
                     if (folded) {
                         Spacer(Modifier.width(6.dp))
                         Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)
@@ -660,18 +749,6 @@ private fun GroupHeading(g: RoutineGroup, c: EnsydoColors, categories: CategoryM
                 ) { categories.pick(category.id, category.name, it) }
             }
         }
-    }
-}
-
-/** Add category, after the groups (`HabitsPage.svelte`'s `add-habit-category`): a quiet stock text button; the new one's name opens to type. */
-// @feature:habits.categories
-@Composable
-private fun AddCategory(c: EnsydoColors, categories: CategoryMenus) {
-    val name = stringResource(R.string.habit_category)
-    TextButton({ categories.add(name) }, Modifier.padding(horizontal = 8.dp, vertical = 8.dp).testTag("add-habit-category")) {
-        Ico(LucidePaths.Rows3, c.mutedForeground, 16.dp)
-        Spacer(Modifier.width(6.dp))
-        Txt(stringResource(R.string.habit_add_category), Type.row, c.mutedForeground)
     }
 }
 

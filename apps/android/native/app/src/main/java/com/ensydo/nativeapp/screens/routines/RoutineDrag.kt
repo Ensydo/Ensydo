@@ -195,7 +195,7 @@ internal class RoutineDrag(
 /**
  * The group under [y] (in the list's offset space) among the laid-out [items]: a group's heading
  * (`group:<key>`) or its routines (`<key>/<id>`); over the top [room] px of [noneAbove]'s heading,
- * the routines without a category. Null: no group (the header, Add category, the archived ones).
+ * the routines without a category. Null: no group (the header, the archived ones).
  */
 internal fun groupAt(items: List<LaidOut>, y: Int, noneAbove: String?, room: Int): String? {
     val item = items.firstOrNull { y >= it.top && y < it.bottom } ?: return null

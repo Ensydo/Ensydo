@@ -116,7 +116,7 @@ class CategoryMenus(private val send: (CategoryAct) -> Unit) {
         }
     }
 
-    /** Add category: a new one after the last, named [name], its name to type once it's made. */
+    /** New category: one after the last, named [name], its name to type once it's made. */
     fun add(name: String) {
         adding = name
         send(CategoryAct.Add(name))
