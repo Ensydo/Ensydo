@@ -361,18 +361,29 @@ record_each() {
 # TRIAL, never to land.
 xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/trial.mp4" </dev/null 2>/dev/null &
 video=$!
+xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate '(process == "backboardd" OR
+  process == "SpringBoard" OR process == "Ensydo") AND eventMessage CONTAINS[c] "cancel"' \
+  </dev/null >"$out/cancels.txt" 2>&1 &
+says=$!
+# go <test> <load> <times> <seconds> <waits> <stir>
 go() {
-  echo " | TURN load $1 times $2"
+  echo " | TURN $1 load $2 times $3 waits $5 stir $6 at $(date -u +%T)"
   burn=()
-  for ((i = 0; i < $1; i++)); do (while :; do :; done) & burn+=($!); done
-  TEST_RUNNER_TIMES=$2 xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+  for ((i = 0; i < $2; i++)); do (while :; do :; done) & burn+=($!); done
+  TEST_RUNNER_TIMES=$3 TEST_RUNNER_BUDGET=$4 TEST_RUNNER_WAITS=$5 TEST_RUNNER_STIR=$6 \
+    xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-    -only-testing:EnsydoUITests/TourTests/testTrialOptions 2>&1 | tee -a "$out/tests.log" |
+    -only-testing:"EnsydoUITests/TourTests/$1" 2>&1 | tee -a "$out/tests.log" |
     grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
-  cp /tmp/ensydo-touches.json "$out/trial-$1-touches.json" || true
+  cp /tmp/ensydo-touches.json "$out/$1-$2-$5-$6-touches.json" || true
   for one in "${burn[@]:-}"; do [ -z "$one" ] || kill "$one" || true; done
 }
-go 0 60; go 3 60
+go testTrialRows 3 50 720 NO YES
+go testTrialRows 3 50 600 NO NO
+go testTrialOptions 3 60 0 NO NO
+go testTrialRows 0 5 900 YES YES
+kill "$says" || true
+gzip -f "$out/cancels.txt"
 kill -INT "$video" || true; sleep 5
 exit 0
 if [ "$part" != pictures ]; then

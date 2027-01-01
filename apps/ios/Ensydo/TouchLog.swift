@@ -190,6 +190,10 @@ enum FocusLog {
         self.on = touch.view
         last = now
         Stir.soon()
+        let at = log.count - 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak touch] in
+          self.tell(at, touch?.gestureRecognizers ?? [], "down +0.1")
+        }
         beat?.invalidate()
         let beat = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in
           MainActor.assumeIsolated { self?.look() }
@@ -203,7 +207,7 @@ enum FocusLog {
         guard let at = log.indices.last else { return }
         if lifted { RedrawLog.taken(off: on) }
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
-        tell(at, touch.gestureRecognizers ?? [], "let go")
+        tell(at, touch.gestureRecognizers ?? [], lifted ? "taken away" : "let go")
         let all = touch.gestureRecognizers ?? []
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { self.tell(at, all, "+0.01") }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.tell(at, all, "+0.15") }

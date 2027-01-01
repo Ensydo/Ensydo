@@ -28,6 +28,88 @@ nonisolated final class TourTests: XCTestCase {
       app.buttons["view more"].waitForNonExistence(timeout: 15), "the options are still open")
   }
 
+  /// TRIAL, never to land: testMenuWhileTheRowsMove's choice again and again, each in an app started
+  /// anew. `WAITS`: with XCTest's waits for the app to be still, a minute each. `STIR`: the rows move.
+  @MainActor func testTrialRows() {
+    let env = ProcessInfo.processInfo.environment
+    let times = Int(env["TIMES"] ?? "") ?? 2
+    let end = Date.now.addingTimeInterval(Double(env["BUDGET"] ?? "") ?? 600)
+    if env["WAITS"] != "YES" { Self.waitNoMore() }
+    var lost = 0
+    var done = 0
+    for turn in 1...times where Date.now < end {
+      for file in ["touches", "redraws"] {
+        try? FileManager.default.removeItem(atPath: "/tmp/ensydo-\(file).json")
+      }
+      let app = launch(
+        "-demo", "YES", "-list", "Groceries", "-stirrows", env["STIR"] ?? "YES", "-toast", "1")
+      let milk = app.descendants(matching: .any).matching(identifier: "open Oat milk").firstMatch
+      see(milk, "the list")
+      look(0.5)
+      milk.press(forDuration: 1.2)
+      let item = app.buttons["Duplicate"]
+      guard item.waitForExistence(timeout: 10) else {
+        print(" | turn \(turn): no menu")
+        continue
+      }
+      look(0.6)
+      let spot = item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+      spot.press(forDuration: 0.4)
+      let took = item.waitForNonExistence(timeout: 5)
+      look(1.5)
+      done += 1
+      Touch.tell("turn \(turn), taken \(took)", Touch.all.last)
+      if took && turn > 2 { continue }
+      Self.told(Touch.all.last)
+      if took { continue }
+      lost += 1
+      spot.press(forDuration: 0.1)
+      let second = item.waitForNonExistence(timeout: 5)
+      look(1.5)
+      Touch.tell("turn \(turn), a second tap, taken \(second)", Touch.all.last)
+      Self.told(Touch.all.last)
+    }
+    print(" | LOST \(lost) of \(done)")
+  }
+
+  private struct Redraw: Decodable {
+    let at: Double
+    let what: String
+    let times: Int
+    let stack: [String]
+  }
+
+  /// What was drawn again around a touch, and which gestures had it.
+  private static func told(_ touch: Touch?) {
+    guard let touch else { return }
+    let data = (try? Data(contentsOf: URL(filePath: "/tmp/ensydo-redraws.json"))) ?? Data()
+    let all = (try? JSONDecoder().decode([Redraw].self, from: data)) ?? []
+    for one in all where one.at > touch.down - 0.3 && one.at < touch.down + 2 {
+      let after = String(format: "%+.3f", one.at - touch.down)
+      print(" |   \(after) \(one.what) x\(one.times)")
+      for line in one.stack.prefix(14) { print(" |       \(line)") }
+    }
+    for line in (touch.by ?? []) + (touch.shown ?? []) { print(" |   \(line)") }
+  }
+
+  /// XCTest's own waits before and after each touch, off.
+  private static func waitNoMore() {
+    guard let kind = NSClassFromString("XCUIApplicationProcess") else { return print(" | no such class") }
+    let two = NSSelectorFromString("waitForQuiescenceIncludingAnimationsIdle:isPreEvent:")
+    let one = NSSelectorFromString("waitForQuiescenceIncludingAnimationsIdle:")
+    if let method = class_getInstanceMethod(kind, two) {
+      let none: @convention(block) (AnyObject, Bool, Bool) -> Void = { _, _, _ in }
+      method_setImplementation(method, imp_implementationWithBlock(none))
+      print(" | waits off (two)")
+    } else if let method = class_getInstanceMethod(kind, one) {
+      let none: @convention(block) (AnyObject, Bool) -> Void = { _, _ in }
+      method_setImplementation(method, imp_implementationWithBlock(none))
+      print(" | waits off (one)")
+    } else {
+      print(" | the waits stay")
+    }
+  }
+
   /// TRIAL, never to land: the view options closed by a tap beside them, again and again.
   @MainActor func testTrialOptions() {
     let times = Int(ProcessInfo.processInfo.environment["TIMES"] ?? "") ?? 2

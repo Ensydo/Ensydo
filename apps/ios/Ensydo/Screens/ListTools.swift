@@ -28,6 +28,7 @@ struct ListTools: View {
 
   var body: some View {
     let _ = Stir.look()
+    let _ = RedrawLog.drawn("the list's tools")
     Group {
       if list.area != true {
         HeldMenu { items } label: { Tool(.more) }
