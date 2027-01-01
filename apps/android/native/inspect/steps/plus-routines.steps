@@ -68,7 +68,9 @@ back
 wait 3000
 record stop
 shot page-cancelled
-tap add-habit-category
+tap page-add
+wait 600
+tap page-add-category
 wait 1500
 key ENTER
 wait 1200
