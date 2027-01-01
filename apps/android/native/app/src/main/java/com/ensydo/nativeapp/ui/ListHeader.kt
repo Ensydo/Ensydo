@@ -118,7 +118,7 @@ private val SUBTITLE_BELOW = 28.dp
 internal val TITLE = Type.title.copy(fontSize = TextSizes.text3xl, lineHeight = LineHeights.text3xl)
 
 /** One of a header's buttons; [menu] opens at it (a `DropdownMenu` its caller keeps open). */
-internal class HeadButton(
+class HeadButton(
     val label: String,
     val tag: String,
     val onClick: () -> Unit,
@@ -139,12 +139,13 @@ internal fun searchButton(tag: String = "page-search"): HeadButton? {
     return headButton(LucidePaths.Search, stringResource(R.string.view_search), tag, onClick = onSearch)
 }
 
-/** A page's buttons: search, View (when the page has it) and ⋮ (when it has entries: [onMore]). */
+/** A page's buttons: search, View (when the page has it), its own + ([add]) and ⋮ (when it has entries: [onMore]). */
 @Composable
-internal fun pageButtons(onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: (() -> Unit)?): List<HeadButton> =
+internal fun pageButtons(onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: (() -> Unit)?, add: HeadButton? = null): List<HeadButton> =
     listOfNotNull(
         searchButton(),
         onView?.let { headButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", viewMenu, Guide.VIEW, it) },
+        add,
         onMore?.let { headButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more", onClick = it) },
     )
 

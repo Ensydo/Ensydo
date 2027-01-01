@@ -200,6 +200,9 @@ class RoutinesViewModel(
     /** The View menu's Group by: by category or by list, kept on this device. */
     fun setBy(by: RoutinesGroupBy) = change { it.copy(by = by) }
 
+    /** A new category is on its way: grouped by lists, or with only some categories shown, its heading and the name to type wouldn't be there. */
+    fun showNewCategory() = change { it.copy(by = RoutinesGroupBy.Category, solo = SoloChange("cat", emptyList(), emptyList()).apply(it.solo)) }
+
     /** The View menu's Description: the cards show their descriptions, kept on this device. */
     fun setDescriptions(on: Boolean) = change { it.copy(descriptions = on) }
 
@@ -446,7 +449,7 @@ class RoutineLayerViewModel(internal val screens: ScreenSource, shareAsks: Share
     /** Stop watching or Leave routine. */
     fun leave(id: String) = screens.leaveRoutine(id)
 
-    /** A category heading's write (Add category, its ⋯ menu, its name field) and a delete's Undo: the core works out the order. */
+    /** A category heading's write (New category, its ⋯ menu, its name field) and a delete's Undo: the core works out the order. */
     // @feature:habits.categories
     fun category(act: CategoryAct) = screens.categoryAct(act)
 
