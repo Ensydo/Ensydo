@@ -8,6 +8,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.shared.Vault
@@ -16,6 +17,7 @@ import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
+import kotlin.concurrent.withLock
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,9 +124,13 @@ class PasskeyOfferRealCoreTest {
         quiet(vm)
         vm.dropOffer()
         val one = asked.getAndSet(0)
-        vm.offerPasskey(server)
-        vm.dropOffer()
-        vm.offerPasskey(server)
+        // The first one's core is held while it opens: on a busy machine it was there, and asking, before the offer was left.
+        ReminderActions.gate.withLock {
+            vm.offerPasskey(server)
+            until("its core is opening") { ReminderActions.appWaiting.get() > 0 }
+            vm.dropOffer()
+            vm.offerPasskey(server)
+        }
         until("the server was asked again") { asked.get() > 0 }
         quiet(vm)
         assertEquals(one, asked.get())
