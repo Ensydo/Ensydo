@@ -4,6 +4,7 @@ import { keptEdits, type SavedDrafts } from './kept-edits';
 import { saving } from './saving';
 import type { StoredDraft, EnsydoDb } from './storage';
 import { sealed } from './sealed-store';
+import { writing } from './write-gate';
 
 /** What a new task holds as written (NewTaskDraft), its place left out: that's the next one's. */
 export type DraftContents = {
@@ -225,10 +226,12 @@ class KeptDrafts {
     const sealing = sealed(db).drafts.seal(rows);
     const write = this.#queue.then(() =>
       sealing.then((stored) =>
-        db.transaction('rw', db.drafts, async () => {
-          if (stored.length) await db.drafts.bulkPut(stored as StoredDraft[]);
-          if (gone.length) await db.drafts.bulkDelete(gone);
-        }),
+        writing(db, () =>
+          db.transaction('rw', db.drafts, async () => {
+            if (stored.length) await db.drafts.bulkPut(stored as StoredDraft[]);
+            if (gone.length) await db.drafts.bulkDelete(gone);
+          }),
+        ),
       ),
     );
     this.#queue = write.catch(() => {});

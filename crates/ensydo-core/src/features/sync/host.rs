@@ -305,6 +305,11 @@ impl HostStorage {
         self.closed.set(true);
     }
 
+    /// Undoes [`Self::close`]: a sign-out that stops at unsent changes.
+    pub(crate) fn reopen(&self) {
+        self.closed.set(false);
+    }
+
     /// Whether [`Self::close`] was called: what a flow read before may not go out any more.
     #[cfg(feature = "screens")]
     pub(crate) fn is_closed(&self) -> bool {

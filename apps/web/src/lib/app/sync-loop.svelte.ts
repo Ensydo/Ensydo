@@ -759,7 +759,8 @@ export class SyncLoop {
   async refreshMe(): Promise<AppMe | null> {
     if (this.app.local || this.app.demo || !this.app.me) return this.app.me;
     const me = await api.getMe();
-    if (me && me.id === this.app.me.id) {
+    // (Not while logging out, nor after: `keepMe` would bring back who was here.)
+    if (me && me.id === this.app.me?.id && !this.leaving()) {
       this.app.me = me;
       this.lastMe = Date.now();
       keepMe(me);

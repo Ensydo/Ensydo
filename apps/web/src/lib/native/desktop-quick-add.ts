@@ -30,7 +30,14 @@ export async function saveQuickAdd(title: string, at = Date.now()): Promise<'sav
   const me = knownMe();
   if (!me?.id) return 'no user';
   const userId = me.id;
-  const storage = new DexieStorage(new EnsydoDb(dbName(userId)));
+  const db = new EnsydoDb(dbName(userId));
+  // The main window logs out meanwhile: this fails, and the window keeps the text. Dexie's own
+  // default would open the database again, and so make a new one with the task in it.
+  db.on('versionchange', () => {
+    db.close({ disableAutoOpen: true });
+    return false;
+  });
+  const storage = new DexieStorage(db);
   try {
     const engine = await SyncEngine.create({
       storage,
