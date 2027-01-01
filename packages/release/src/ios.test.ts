@@ -242,13 +242,13 @@ test('the parts of the iOS run take every picture and run every test, each once'
   const all = shots('all');
   expect(all.pictures.length).toBeGreaterThan(100);
   expect(all.tests.length).toBeGreaterThan(30);
-  const names = ['pictures', 'tests-1', 'tests-2', 'tests-3', 'tests-4', 'tests-5'];
+  const names = ['pictures', 'tests-1', 'tests-2', 'tests-3', 'tests-4', 'tests-5', 'tests-6'];
   const parts = names.map((part) => shots(part));
-  expect(parts.map((p) => p.pictures)).toEqual([all.pictures, [], [], [], [], []]);
+  expect(parts.map((p) => p.pictures)).toEqual([all.pictures, [], [], [], [], [], []]);
   expect(parts[0]!.tests).toEqual([]);
   expect(parts.flatMap((p) => p.tests).sort()).toEqual(all.tests.sort());
 
-  // The fifths take about as long as each other, by the seconds in the list (40 where it has none).
+  // The sixths take about as long as each other, by the seconds in the list (40 where it has none).
   const script = readFileSync(join(root, 'apps/ios/scripts/shots.sh'), 'utf8');
   const slow = new Map(
     [...script.matchAll(/ (test\w+) (\d+)\b/g)].map((m) => [m[1], Number(m[2])]),
