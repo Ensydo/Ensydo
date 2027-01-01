@@ -6,6 +6,8 @@
 
 #[path = "sync_robustness/empty_values.rs"]
 mod empty_values;
+#[path = "sync_robustness/only_viewed.rs"]
+mod only_viewed;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
