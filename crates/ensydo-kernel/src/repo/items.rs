@@ -11,8 +11,8 @@ use super::comments::comments_of;
 use super::gone::{changes_here, find_item, id_here, item_here, went};
 use super::habits;
 use super::write::{
-    fresh, key_id_for, list_there, pruned, update_entries, update_entries_with, update_fields,
-    update_fields_many, update_fields_typed, update_many_once,
+    Check, fresh, key_id_for, list_there, pruned, update_entries, update_entries_with,
+    update_fields, update_fields_many, update_fields_typed, update_many_once,
 };
 use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, truthy, type_of};
 use crate::calendar::hash_of;
@@ -173,6 +173,20 @@ pub async fn update_items<St: StorageAdapter, T: Transport, Sh: Shell>(
     updates: Vec<Update>,
     along: bool,
 ) -> Result<()> {
+    update_items_checked(engine, updates, along, None).await
+}
+
+/// [`update_items`], each record as it would be stored shown to `check` first: what it refuses
+/// leaves all of them as they were.
+///
+/// # Errors
+/// As [`update_item`]; what `check` fails with.
+pub async fn update_items_checked<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    updates: Vec<Update>,
+    along: bool,
+    check: Option<Check<'_>>,
+) -> Result<()> {
     let updates = if along {
         with_subtasks_along(engine, updates).await?
     } else {
@@ -182,7 +196,7 @@ pub async fn update_items<St: StorageAdapter, T: Transport, Sh: Shell>(
         .into_iter()
         .map(|(id, changes)| (id, stored_values(&changes)))
         .collect();
-    update_fields_many(engine, "item", updates).await
+    update_fields_many(engine, "item", updates, check).await
 }
 
 /// `AlongTask`: what [`subtasks_along`] reads of a task (`section` `None` where it's one the

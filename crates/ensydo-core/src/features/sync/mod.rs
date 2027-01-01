@@ -848,7 +848,7 @@ impl History {
 
 /// A payload every device can open: what the receiving side's `open_records` parses
 /// (`parsePayload`). Its error names no content: field values never reach a message.
-fn readable(payload: &Obj, now: i64) -> Result<(), EngineError> {
+pub(crate) fn readable(payload: &Obj, now: i64) -> Result<(), EngineError> {
     let json = Zeroizing::new(stringify(&Value::Object(payload.clone())));
     match parse_payload(&json, now) {
         Ok(_) => Ok(()),
@@ -860,7 +860,7 @@ fn readable(payload: &Obj, now: i64) -> Result<(), EngineError> {
 }
 
 /// A new task: what `write` starts from for a record that isn't stored.
-fn new_task() -> Obj {
+pub(crate) fn new_task() -> Obj {
     let mut p = Obj::new();
     p.insert("type".into(), "item".into());
     p.insert("schema".into(), PAYLOAD_SCHEMA.into());
