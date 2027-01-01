@@ -4933,7 +4933,8 @@ describe('SyncEngine', () => {
         Object.values((await fields(e, id)).checklist ?? {})
           .filter((l) => !l.fields.deletedAt)
           .map((l) => l.fields.text);
-      const deletedAt = '2026-12-29T09:00:00.000Z';
+      // Not a date written out: the next write clears a line deleted more than TRASH_DAYS ago.
+      const deletedAt = new Date().toISOString();
       /** What the core's Mode event writes: the lines into the notes, and deleted */
       const toText = async (e: Engine, id: string, body: string, ids: string[]) => {
         await updateChecklist(e, id, Object.fromEntries(ids.map((l) => [l, { deletedAt }])));
