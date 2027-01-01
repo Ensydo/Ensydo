@@ -1130,6 +1130,41 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  /// Trial: how often the pen can be found while the cover is still up.
+  @MainActor private func cover(_ way: String, _ args: String...) {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES"] + args
+    app.start()
+    see(app.buttons["add"], "the plus")
+    app.buttons["add"].tap()
+    let title = app.field("new task")
+    see(title, "a new task")
+    title.enter("Build a shed")
+    app.buttons["more"].tap()
+    see(app.buttons["Attach a file"], "Attach a file")
+    app.buttons["Attach a file"].tap()
+    see(app.buttons["Drawing"], "Drawing")
+    app.buttons["Drawing"].tap()
+    see(app.buttons["drawing close"], "the drawing")
+    let pen = app.webViews.firstMatch.descendants(matching: .any)["Draw"].firstMatch
+    let wait = app.any("Loading the drawing")
+    var covered = 0, looks = 0, open = false
+    let end = Date.now.addingTimeInterval(90)
+    while Date.now < end {
+      looks += 1
+      let there = pen.exists
+      if there, wait.exists { covered += 1; continue }
+      if there { open = true; break }
+    }
+    print(" | COVER \(way): looked \(looks) times, pen found under the cover \(covered) times, then free: \(open)")
+  }
+  @MainActor func testCoverA() { cover("old", "-plaincover", "YES") }
+  @MainActor func testCoverB() { cover("new") }
+  @MainActor func testCoverC() { cover("old", "-plaincover", "YES") }
+  @MainActor func testCoverD() { cover("new") }
+  @MainActor func testCoverE() { cover("old", "-plaincover", "YES") }
+  @MainActor func testCoverF() { cover("new") }
+
   /// A sketch on a new task, drawn on once more on the task it became, with Undo; closed as it was,
   /// it's the same file.
   // @feature:attachments.drawing

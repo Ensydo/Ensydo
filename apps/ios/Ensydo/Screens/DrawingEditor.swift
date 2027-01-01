@@ -22,7 +22,7 @@ struct DrawingEditor: View {
             .ignoresSafeArea(.container, edges: .horizontal)
             .accessibilityIdentifier("drawing page")
             // Under the cover it can't be used yet, so it isn't read out either.
-            .accessibilityHidden(drawing.stage == .loading)
+            .accessibilityHidden(drawing.stage == .loading && !UserDefaults.standard.bool(forKey: "plaincover"))
           if drawing.stage == .loading {
             Tone.background.ignoresSafeArea()
             ProgressView().accessibilityLabel("Loading the drawing")
