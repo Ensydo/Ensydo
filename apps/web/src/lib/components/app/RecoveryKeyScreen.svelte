@@ -9,6 +9,7 @@
   import CloudUpload from '@lucide/svelte/icons/cloud-upload';
   import { moveBackup } from '#lib/move.js';
   import { onDestroy, untrack } from 'svelte';
+  import { passkeyStepPart } from '#lib/passkey-step.js';
   import { billing } from '#lib/billing.svelte.js';
   import { reportError } from '#lib/report.js';
   import PlanPicker from './PlanPicker.svelte';
@@ -20,6 +21,8 @@
    * account's new one, shown once (app.unsavedRecoveryKey): the sync flow's last step.
    */
   const pending = app.pending;
+  // A new account's next step, there when this one is done (MainApp shows it)
+  void passkeyStepPart.ahead().catch(() => {});
   /** The move is in and the app started: the account's new recovery key, once */
   const keyLast = $derived(app.screen === 'ready' && !!app.unsavedRecoveryKey);
   /** Local mode's data moving in (Start syncing): offered first, instead of an empty account */

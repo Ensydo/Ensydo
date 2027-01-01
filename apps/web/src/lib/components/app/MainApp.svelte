@@ -83,7 +83,8 @@
   import { imageEditor } from '#lib/image-editor.svelte.js';
   import { drawingEditor } from '#lib/drawing/editor.svelte.js';
   import AccountSheet from './AccountSheet.svelte';
-  import PasskeyStep from './PasskeyStep.svelte';
+  import { passkeyStepDue } from '#lib/passkey-offer.js';
+  import { passkeyStepPart } from '#lib/passkey-step.js';
   import ActivityWatch from './ActivityWatch.svelte';
   import ActivityCard from './ActivityCard.svelte';
   import AppSidebar from './Sidebar.svelte';
@@ -149,6 +150,18 @@
   // The tab's title goes back to plain "Ensydo" when the app goes (Akd5Hdly): Svelte leaves it.
   $effect(() => () => {
     document.title = 'Ensydo';
+  });
+  // The passkey step is asked for at once; the app never waits long for it (offline without a
+  // service worker its file only comes later): then it's for the next start.
+  let passkeyStep = $state(passkeyStepDue() && !!app.me && !app.local);
+  $effect(() => {
+    if (!untrack(() => passkeyStep)) return;
+    const late = setTimeout(() => (passkeyStep = false), 3000);
+    void passkeyStepPart
+      .load()
+      .catch(() => (passkeyStep = false))
+      .finally(() => clearTimeout(late));
+    return () => clearTimeout(late);
   });
   // The rest of the app once the first screen is drawn (lib/lazy.svelte.ts).
   $effect(() => {
@@ -738,7 +751,15 @@
     {#if twoStepShown.flow}<TwoStepDialog flow={twoStepShown.flow} />{/if}
   {/snippet}
 </Lazy>
-<PasskeyStep />
+<!-- The step after a new account's recovery key: its plain page stands in until it's there, so the
+     app doesn't show first. (Didn't load: it comes with the next start.) -->
+{#if passkeyStep}
+  {#if passkeyStepPart.current}
+    <passkeyStepPart.current />
+  {:else}
+    <div class="bg-background fixed inset-0 z-(--z-overlay)"></div>
+  {/if}
+{/if}
 <HabitLayer />
 <Lazy part={wontDoDialogPart} when={act.wontDoAsking !== null}>
   {#snippet children(WontDoDialog)}

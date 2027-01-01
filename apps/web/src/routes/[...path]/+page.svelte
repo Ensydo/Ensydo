@@ -1,6 +1,7 @@
 <script module lang="ts">
   import { part } from '#lib/lazy.svelte.js';
 
+  const logoutPart = part(() => import('#lib/components/app/LogoutDialog.svelte'));
   const reauthPart = part(() => import('#lib/components/app/ReauthDialog.svelte'));
 </script>
 
@@ -12,9 +13,7 @@
   import { app } from '#lib/app.svelte.js';
   import { syncFlow, takeSyncLink, actOnSyncLink } from '#lib/sync-flow.svelte.js';
   import { preloadMarkdownEditor } from '#lib/markdown-editor.svelte.js';
-  import LogoutDialog from '#lib/components/app/LogoutDialog.svelte';
-  import AppHandoffDialog from '#lib/components/app/AppHandoffDialog.svelte';
-  import DeviceLinkDialog from '#lib/components/app/DeviceLinkDialog.svelte';
+  import { feedback } from '#lib/feedback.svelte.js';
   import Lazy from '#lib/components/app/Lazy.svelte';
   import { reauth } from '#lib/reauth.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -144,6 +143,8 @@
     syncDone: part(() => import('#lib/components/app/SyncDoneScreen.svelte')),
     trialOffer: part(() => import('#lib/components/app/TrialOfferScreen.svelte')),
     joinAsk: part(() => import('#lib/components/app/JoinAskDialog.svelte')),
+    handoff: part(() => import('#lib/components/app/AppHandoffDialog.svelte')),
+    deviceLink: part(() => import('#lib/components/app/DeviceLinkDialog.svelte')),
   };
   /**
    * Started from Start syncing with a recovery key nobody saw: the account's new one is shown
@@ -228,10 +229,40 @@
   const SyncDone = $derived(screens.syncDone.current);
   const TrialOffer = $derived(screens.trialOffer.current);
   const JoinAsk = $derived(screens.joinAsk.current);
+  const Handoff = $derived(screens.handoff.current);
+  const DeviceLink = $derived(screens.deviceLink.current);
   // (Stays once loaded, so it can close with its animation.)
   $effect(() => {
     if (app.pendingJoin)
       void screens.joinAsk.load().catch((err: unknown) => reportError('screen chunk', err));
+  });
+  // Log out's question didn't load: said as when the server is away. (Lazy, below, calls it off.)
+  $effect(() => {
+    if (app.logoutPending !== null)
+      void logoutPart.load().catch((err: unknown) => {
+        reportError('screen chunk', err);
+        feedback.warn({ key: 'logout', message: m.settings_offline() });
+      });
+  });
+  // Another app or device asks to be signed in. Didn't load: said as when the server is away, and
+  // nothing is handed over; the request itself stays kept, so the page asks after a reload (which
+  // a missing file brings, update.ts). (Not through Lazy's keys: an Enter pressed before the
+  // question shows must never answer it.)
+  $effect(() => {
+    if (app.pendingHandoff && app.screen === 'ready')
+      void screens.handoff.load().catch((err: unknown) => {
+        reportError('screen chunk', err);
+        feedback.warn({ key: 'handoff', message: m.settings_offline() });
+        app.pendingHandoff = null;
+      });
+  });
+  $effect(() => {
+    if (app.pendingLink && app.screen === 'ready')
+      void screens.deviceLink.load().catch((err: unknown) => {
+        reportError('screen chunk', err);
+        feedback.warn({ key: 'link', message: m.settings_offline() });
+        app.pendingLink = null;
+      });
   });
 
   /** The app's outline from app.html stands in until there's something to show. */
@@ -352,12 +383,20 @@
     </div>
   {/if}
 
-  <LogoutDialog />
-  <DeviceLinkDialog />
+  <!-- (Its part didn't load: called off, nothing is deleted without the question. An Enter pressed
+       before it shows doesn't answer it.) -->
+  <Lazy
+    part={logoutPart}
+    when={app.logoutPending !== null}
+    keys={{ cancel: () => (app.logoutPending = null), enter: false }}
+  >
+    {#snippet children(LogoutDialog: Component)}<LogoutDialog />{/snippet}
+  </Lazy>
+  {#if DeviceLink}<DeviceLink />{/if}
   <!-- (Its part didn't load: as if it was closed, or whoever asked would wait for ever.) -->
   <Lazy part={reauthPart} when={reauth.asking} keys={{ cancel: () => reauth.done(false) }}>
     {#snippet children(ReauthDialog: Component)}<ReauthDialog />{/snippet}
   </Lazy>
-  <AppHandoffDialog />
+  {#if Handoff}<Handoff />{/if}
   {#if JoinAsk}<JoinAsk />{/if}
 </Guard>
