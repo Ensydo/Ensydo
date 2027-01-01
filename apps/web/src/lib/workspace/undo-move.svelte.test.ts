@@ -102,12 +102,15 @@ async function screen(engine: Engine) {
     },
     shell: {},
     nav: { isNotebook: () => false },
-    model: { listNames: new Map() },
+    model: { listNames: new Map(), apartFrom: () => false },
     data: {
       view: { lists: [], tasks, subtasks },
       engine: () => engine,
       edit: <T>(fn: () => Promise<T>) => fn(),
       keepAct: () => () => false,
+      updateItem: (id: string, changes: Parameters<typeof updateItem>[2]) =>
+        updateItem(engine, id, changes),
+      shownAlong: () => [],
       updateItems: (
         updates: Parameters<typeof updateItems>[1],
         store: (e: Engine) => Promise<unknown> = (e) => updateItems(e, updates),
@@ -363,5 +366,150 @@ describe('Undo of a delete, some deleted for good on another device since', () =
     await a.storage.modify([id('y')], (y) => y && { ...y, payload: null });
     await expect(offered.undo!()).rejects.toThrow();
     expect(await now(a)).toEqual({ there: ['sub', 'z'], away: ['sub', 'z'] });
+  });
+});
+
+// @feature:tasks.batch-actions
+describe('Undo of a change to several tasks, some deleted for good on another device since', () => {
+  const all = ['x', 'y', 'z'];
+  type App = Awaited<ReturnType<typeof screen>>;
+  /** The actions, and how a task is before (`was`) and after (`is`) */
+  const actions: [string, (app: App, list: string) => unknown, was: object, is: object][] = [
+    [
+      'Done',
+      ({ ws }) => ws.act.completeAll(ws.sel.pickedTasks),
+      { completedAt: null },
+      { completedAt: expect.any(String) },
+    ],
+    [
+      'Done of repeating ones',
+      ({ ws }) => ws.act.completeAll(ws.sel.pickedTasks),
+      { start: { date: '2026-12-01', time: null }, repeat: { freq: 'daily', interval: 1 } },
+      { start: { date: expect.not.stringMatching('2026-12-01'), time: null } },
+    ],
+    [
+      "Won't do",
+      ({ ws }) => ws.act.wontDoAll(ws.sel.pickedTasks),
+      { completedAt: null, cancelled: false },
+      { completedAt: expect.any(String), cancelled: true },
+    ],
+    [
+      'Make it a task',
+      ({ ws }) => ws.act.unnestAll(ws.sel.pickedTasks),
+      { parent: expect.any(String) },
+      { parent: null },
+    ],
+    [
+      'another section',
+      ({ batch }, list) => batch.actions.onmove(list, 'there'),
+      { section: 'here' },
+      { section: 'there' },
+    ],
+  ];
+
+  async function done(act: (typeof actions)[number]) {
+    const [name, run, was, is] = act;
+    const { a, b, shared } = await devices();
+    const fields = Object.fromEntries(
+      Object.entries(was).filter(([k]) => ['start', 'repeat', 'section'].includes(k)),
+    );
+    const parent =
+      name === 'Make it a task' ? await createItem(a, shared, { title: 'p', order: 'a0' }) : null;
+    for (const title of all) await createItem(a, shared, { title, order: 'a1', parent, ...fields });
+    const app = await screen(a);
+    const { tasks } = app.ws.data.view;
+    for (const r of await a.storage.all())
+      if (r.payload?.type === 'item')
+        Object.assign(
+          tasks.get(r.id)!,
+          { kind: 'task', tags: [], cancelled: false },
+          r.payload.fields,
+        );
+    const ids = Object.fromEntries(all.map((title) => [title, app.shown(title).id]));
+    app.ws.sel.pickedTasks = all.map(app.shown);
+    const now = async (title: string) => {
+      const r = await a.storage.get(ids[title]!);
+      return r?.payload?.type === 'item'
+        ? { parent: null, completedAt: null, cancelled: false, ...r.payload.fields }
+        : undefined;
+    };
+    await run(app, shared);
+    await vi.waitFor(() => expect(offered.undo).toBeDefined());
+    for (const title of all) expect(await now(title), title).toMatchObject(is);
+    await a.sync();
+    await b.sync();
+    /** Deleted for good on the other device, and gone from this one's screen */
+    const purge = async (titles: string[]) => {
+      await purgeItems(
+        b,
+        titles.map((t) => ids[t]!),
+      );
+      await b.sync();
+      await a.sync();
+      for (const t of titles) tasks.delete(ids[t]!);
+    };
+    return { a, ids, now, purge, was, is };
+  }
+
+  beforeEach(() => {
+    offered.undo = undefined;
+  });
+
+  describe.each(actions)('%s', (...act) => {
+    it.each(all)('the others go back without %s', async (gone) => {
+      const { now, purge, was } = await done(act);
+      await purge([gone]);
+      await offered.undo!();
+      for (const title of all)
+        if (title === gone) expect(await now(title)).toBeUndefined();
+        else expect(await now(title), title).toMatchObject(was);
+    });
+
+    it('fails when none is left', async () => {
+      const { purge } = await done(act);
+      await purge(all);
+      await expect(offered.undo!()).rejects.toThrow('No item');
+    });
+
+    it("stops at one that's there but can't be written", async () => {
+      const { a, ids, purge } = await done(act);
+      await purge(['x']);
+      await a.storage.modify([ids.y!], (y) => y && { ...y, payload: null });
+      await expect(offered.undo!()).rejects.toThrow();
+    });
+  });
+});
+
+// @feature:tasks.batch-actions
+describe('Undo of a move of two tasks, one of which was in the list and only changed section', () => {
+  async function moved() {
+    const { a, b, shared, third } = await devices();
+    await createItem(a, shared, { title: 'x', order: 'a0' });
+    const y = await createItem(a, third, { title: 'y', order: 'a1' });
+    const { ws, shown, batch } = await screen(a);
+    ws.sel.pickedTasks = [shown('x'), shown('y')];
+    await batch.actions.onmove(third, 's1');
+    await a.sync();
+    await b.sync();
+    const purge = async (ids: string[]) => {
+      await purgeItems(b, ids);
+      await b.sync();
+      await a.sync();
+    };
+    return { a, shared, y, purge };
+  }
+
+  it('takes the other one back to its list when that one is gone for good', async () => {
+    const { a, shared, y, purge } = await moved();
+    await purge([y]);
+    await offered.undo!();
+    expect(await at(a, 'x')).toMatchObject({ listId: shared, section: null });
+    expect((await stored(a)).map((t) => t.title)).toEqual(['x']);
+  });
+
+  it('fails when both are gone for good', async () => {
+    const { a, y, purge } = await moved();
+    await purge([(await at(a, 'x')).id, y]);
+    await expect(offered.undo!()).rejects.toThrow('No item');
   });
 });

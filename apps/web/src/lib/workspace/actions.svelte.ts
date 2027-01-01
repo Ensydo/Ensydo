@@ -78,7 +78,7 @@ import { keptDrafts } from '#lib/kept-draft.svelte.js';
 import { keptEdits } from '#lib/kept-edits.js';
 import { reportAddLoss } from '#lib/add-trail.js';
 import type { NewTask } from '#lib/new-task.js';
-import { completeBack, putBack, undoItems, writeLeft } from './put-back.js';
+import { completeBack, leftOf, putBack, undoItems, writeLeft } from './put-back.js';
 import { NOTE_PREFIX } from './views.js';
 import type { Workspace } from './workspace.svelte.js';
 
@@ -818,43 +818,58 @@ export class TaskActions {
   /** Closes several tasks as "Won't do" (a selection), with one Undo for all of them. */
   wontDoAll = (tasks: Task[]) =>
     this.#allWithOneUndo(
-      tasks.map((t) => () => this.wontDo(t, undefined, { undo: false })),
+      tasks.map((t) => ({ id: t.id, run: () => this.wontDo(t, undefined, { undo: false }) })),
       (count) => m.toast_batch_wontdo({ count }),
     );
 
   /**
    * Runs one action per task, each giving back what undoes it, with one Undo for all of them
-   * (its toast says how many it did).
+   * (its toast says how many it did). `id`: the task its Undo writes to (`#undoLeft`).
    */
   async #allWithOneUndo(
-    runs: (() => Promise<(() => Promise<unknown>) | undefined>)[],
+    runs: { id?: string; run: () => Promise<(() => Promise<unknown>) | undefined> }[],
     message: (count: number) => string,
   ) {
     // One after another: each reads the view the last one changed (orders, parents).
-    const back: (() => Promise<unknown>)[] = [];
-    for (const run of runs) {
-      const u = await run();
-      if (u) back.push(u);
+    const back: { id?: string; undo: () => Promise<unknown> }[] = [];
+    for (const { id, run } of runs) {
+      const undo = await run();
+      if (undo) back.push({ id, undo });
     }
     if (!back.length) return;
-    undoable(message(back.length), async () => {
-      for (const u of [...back].reverse()) await u();
-    });
+    undoable(message(back.length), () => this.#undoLeft(back.toReversed()));
+  }
+
+  /**
+   * Undoes what was done to several tasks, one after the other, without those deleted for good
+   * since (`id`). With none left the first one's Undo says so; any other failure stops here.
+   */
+  async #undoLeft(undos: { id?: string; undo: () => Promise<unknown> }[]) {
+    const gone = async (id: string) => {
+      // Shown, it's there: nothing is read before its change shows.
+      if (this.#view.tasks.has(id)) return false;
+      // (When that can't be read, its Undo fails and says so.)
+      const left = await leftOf(this.#engine(), [{ id }]).catch(() => [id]);
+      return !left.length;
+    };
+    let undone = false;
+    for (const { id, undo } of undos) {
+      if (id && (await gone(id))) continue;
+      await undo();
+      undone = true;
+    }
+    if (!undone) await undos[0]?.undo();
   }
 
   /** Checks several tasks off (a selection), with one Undo for all of them. */
   completeAll = async (tasks: Task[]) => {
     if (tasks.length === 1) return void (await this.toggle(tasks[0]!, true));
     const undos = await Promise.all(tasks.map((t) => this.toggle(t, true, { undo: false })));
-    const back = undos.filter((u) => !!u);
+    const back = undos.flatMap((undo, i) => (undo ? [{ id: tasks[i]!.id, undo }] : []));
     if (!back.length) return;
-    undoable(
-      m.toast_batch_done({ count: back.length }),
-      async () => {
-        for (const u of back) await u();
-      },
-      { short: m.undo_n_done({ count: back.length }) },
-    );
+    undoable(m.toast_batch_done({ count: back.length }), () => this.#undoLeft(back), {
+      short: m.undo_n_done({ count: back.length }),
+    });
   };
 
   /** Skips this occurrence of a repeating task: on to the next, no completed copy. Undo moves it back. */
@@ -1218,7 +1233,8 @@ export class TaskActions {
   /** Duplicates several tasks (a selection), with one Undo for all of them. */
   duplicateAll = (tasks: Task[]) =>
     this.#allWithOneUndo(
-      tasks.map((t) => () => this.duplicate(t, { undo: false })),
+      // (Its Undo is about the copy, whatever became of the task.)
+      tasks.map((t) => ({ run: () => this.duplicate(t, { undo: false }) })),
       (count) => m.toast_batch_duplicated({ count }),
     );
 
@@ -1415,7 +1431,7 @@ export class TaskActions {
   /** Makes several subtasks tasks of their own again (a selection), with one Undo for all. */
   unnestAll = (tasks: Task[]) =>
     this.#allWithOneUndo(
-      tasks.map((t) => () => this.unnest(t, { undo: false })),
+      tasks.map((t) => ({ id: t.id, run: () => this.unnest(t, { undo: false }) })),
       (count) => m.toast_batch_unnested({ count }),
     );
 

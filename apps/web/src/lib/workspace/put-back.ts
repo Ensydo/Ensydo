@@ -118,6 +118,17 @@ export async function undoItems(
 }
 
 /**
+ * Those of `items` whose task is still there: one that can't be read is, and one moved to another
+ * list since is under its new ID, which a write looks for. The others were deleted for good.
+ */
+export async function leftOf<T extends { id: string }>(engine: Stored, items: T[]): Promise<T[]> {
+  const ids = items.map((i) => i.id);
+  const found = await engine.storage.getMany(ids);
+  const moved = await stored(engine, ids);
+  return items.filter((item, i) => found[i] || moved.has(item.id));
+}
+
+/**
  * Writes `updates` (`write`, all of them or none) without those to tasks deleted for good since,
  * which are looked for only once it has failed; returns what it wrote. With none left, or when it
  * failed for another reason (one that can't be read isn't gone), the error is the write's. So it is
@@ -134,11 +145,7 @@ export async function writeLeft(
       await write(updates);
       return updates;
     } catch (e) {
-      const ids = updates.map((u) => u.id);
-      const found = await engine.storage.getMany(ids);
-      // (One moved to another list since is there under its new ID, which the write looks for.)
-      const moved = await stored(engine, ids);
-      const left = updates.filter((u, i) => found[i] || moved.has(u.id));
+      const left = await leftOf(engine, updates);
       const none = !left.length || (first && left[0] !== updates[0]);
       if (none || left.length === updates.length) throw e;
       updates = left;
