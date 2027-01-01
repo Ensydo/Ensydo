@@ -145,7 +145,7 @@ jobs:
       - name: Everybody at once
         timeout-minutes: 65
         env:
-          SEEDS: '12'
+          SEED: '279254-279265'
           WORK: '60'
         run: pnpm test:real-clients
 
