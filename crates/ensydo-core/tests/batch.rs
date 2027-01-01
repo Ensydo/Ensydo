@@ -48,6 +48,8 @@ struct World {
     asked: u32,
     /// Writes of a task with this title fail (a full disk).
     broken: Option<&'static str>,
+    /// Records that can't be read as they are (a newer app's): written all the same.
+    unread: Vec<&'static str>,
 }
 
 /// A written record's payload parses, and says no null for a field with an empty value.
@@ -123,6 +125,7 @@ impl World {
             members: (503, json!({})),
             asked: 0,
             broken: None,
+            unread: Vec::new(),
         };
         w.event(Event::Sync(SyncEvent::Open {
             now,
@@ -252,7 +255,9 @@ impl World {
                     .collect();
                 if conflicts.is_empty() {
                     for row in rows {
-                        parses(&row.record, self.now);
+                        if !self.unread.contains(&row.record.id.as_str()) {
+                            parses(&row.record, self.now);
+                        }
                         self.records
                             .insert(row.record.id.clone(), row.record.clone());
                     }
@@ -5527,4 +5532,76 @@ fn every_undo_writes_what_parses() {
     let u = undoable(&w.batch(e(&json!({ "event": "reschedule", "to": "tomorrow" }))));
     done_well(&undo(&mut w, &u));
     assert_eq!(field(&w, "c", "deadline"), past);
+}
+
+// @feature:tasks.selection
+#[test]
+fn a_change_other_devices_could_not_read_changes_none_of_the_tasks() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({})),
+            item(
+                "b",
+                "l1",
+                &json!({ "start": { "date": "2026-12-10", "time": "09:00" } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let before = w.records.clone();
+    let date = |date: Value| BatchEvent::Date {
+        now: NOON,
+        ids: vec!["a".into(), "b".into()],
+        start: Some(json!({ "date": date, "time": null })),
+    };
+    let notes = w.batch(date(json!(20)));
+    let (undo, error) = ended(&notes);
+    assert_eq!(undo, None);
+    // The same refusal as a single write's.
+    assert!(error.unwrap().contains("parsePayload"));
+    assert!(!notes.contains(&SyncOp::PushSoon), "{notes:?}");
+    assert_eq!(w.records, before);
+    done_well(&w.batch(date(json!("2026-12-20"))));
+}
+
+#[test]
+fn a_task_this_app_cannot_read_stops_neither_the_others_nor_their_undo() {
+    // As a newer app might say them.
+    let world = || {
+        let mut w = world(
+            &[
+                list("l1"),
+                item("a", "l1", &json!({ "priority": 9, "start": "soon" })),
+                item("b", "l1", &json!({})),
+            ],
+            &json!("unset"),
+        );
+        w.unread = vec!["a"];
+        w
+    };
+    let ids = || vec!["a".to_owned(), "b".to_owned()];
+    for e in [
+        BatchEvent::Date {
+            now: NOON,
+            ids: ids(),
+            start: Some(json!({ "date": "2026-12-20", "time": null })),
+        },
+        BatchEvent::Priority {
+            now: NOON,
+            ids: ids(),
+            priority: 1,
+        },
+    ] {
+        let mut w = world();
+        let (a, b) = (w.fields("a"), w.fields("b"));
+        let notes = w.batch(e);
+        done_well(&notes);
+        assert!(w.fields("a") != a && w.fields("b") != b);
+        let notes = undo(&mut w, &undoable(&notes));
+        done_well(&notes);
+        assert_eq!(w.fields("a")["priority"], a["priority"]);
+        assert_eq!(w.fields("a")["start"], a["start"]);
+        assert!(w.fields("b")["start"].is_null());
+    }
 }

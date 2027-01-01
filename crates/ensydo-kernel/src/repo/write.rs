@@ -126,8 +126,11 @@ pub async fn update_fields<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     changes: Obj,
 ) -> Result<()> {
-    update_fields_many(engine, kind, vec![(id.to_owned(), changes)]).await
+    update_fields_many(engine, kind, vec![(id.to_owned(), changes)], None).await
 }
+
+/// Whether a record may be stored: asked with it as it was, and as it would be.
+pub type Check<'a> = &'a dyn Fn(&Obj, &Obj) -> Result<()>;
 
 /// `updateFieldsMany`: `updateFields` for several records in one write, so a closed tab never
 /// keeps only part of it.
@@ -138,6 +141,7 @@ pub async fn update_fields_many<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     kind: &str,
     updates: Vec<(String, Obj)>,
+    check: Option<Check<'_>>,
 ) -> Result<()> {
     // A Map: a later update of the same ID replaces the earlier one, where that one was.
     let mut changes_of: IndexMap<String, Obj> = IndexMap::new();
@@ -145,9 +149,13 @@ pub async fn update_fields_many<St: StorageAdapter, T: Transport, Sh: Shell>(
         changes_of.insert(id, changes);
     }
     let ids: Vec<String> = changes_of.keys().cloned().collect();
-    update_each(engine, kind, &ids, &mut |id, _| {
-        changes_of.get(id).cloned().unwrap_or_default()
-    })
+    update_each(
+        engine,
+        kind,
+        &ids,
+        &mut |id, _| changes_of.get(id).cloned().unwrap_or_default(),
+        check,
+    )
     .await
 }
 
@@ -160,9 +168,13 @@ pub(super) async fn update_many_once<St: StorageAdapter, T: Transport, Sh: Shell
 ) -> Result<()> {
     let changes_of: IndexMap<String, Obj> = updates.into_iter().collect();
     let ids: Vec<String> = changes_of.keys().cloned().collect();
-    update_each_once(engine, kind, &ids, &mut |id, _| {
-        changes_of.get(id).cloned().unwrap_or_default()
-    })
+    update_each_once(
+        engine,
+        kind,
+        &ids,
+        &mut |id, _| changes_of.get(id).cloned().unwrap_or_default(),
+        None,
+    )
     .await
 }
 
@@ -178,9 +190,13 @@ pub async fn update_fields_with<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     mut changes: impl FnMut(&Obj) -> Obj,
 ) -> Result<()> {
-    update_each(engine, kind, &[id.to_owned()], &mut |_, fields| {
-        changes(fields)
-    })
+    update_each(
+        engine,
+        kind,
+        &[id.to_owned()],
+        &mut |_, fields| changes(fields),
+        None,
+    )
     .await
 }
 
@@ -218,10 +234,11 @@ async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
     kind: &str,
     ids: &[String],
     changes: &mut dyn FnMut(&str, &Obj) -> Obj,
+    check: Option<Check<'_>>,
 ) -> Result<()> {
     let mut looks = 0;
     loop {
-        let done = update_each_once(engine, kind, ids, changes).await;
+        let done = update_each_once(engine, kind, ids, changes, check).await;
         if !went(&done, &mut looks) {
             return done;
         }
@@ -234,6 +251,7 @@ async fn update_each_once<St: StorageAdapter, T: Transport, Sh: Shell>(
     kind: &str,
     ids: &[String],
     changes: &mut dyn FnMut(&str, &Obj) -> Obj,
+    check: Option<Check<'_>>,
 ) -> Result<()> {
     let mut refs = Vec::with_capacity(ids.len());
     // Tasks moved meanwhile, by the ID each has now: those its changes were asked for.
@@ -286,7 +304,11 @@ async fn update_each_once<St: StorageAdapter, T: Transport, Sh: Shell>(
                 if ids.contains(&r.id) {
                     asked.extend(changes(&r.id, fields_of(cur)));
                 }
-                changed_by(&me, cur, &asked, &mut |p| next(p))
+                let changed = changed_by(&me, cur, &asked, &mut |p| next(p))?;
+                if let Some(check) = check {
+                    check(cur, &changed)?;
+                }
+                Ok(changed)
             },
             true,
         )

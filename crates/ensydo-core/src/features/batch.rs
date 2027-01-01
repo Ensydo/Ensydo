@@ -32,7 +32,7 @@ use ensydo_kernel::repo::gone::{id_here, ids_here};
 use ensydo_kernel::repo::habits::{create_habit, update_habit};
 use ensydo_kernel::repo::items::{
     Moved, RandomIds, Restored, descendant_ids, duplicate_item, item_changes, move_tree,
-    restore_item, trash_tree, update_items, with_subtasks_along,
+    restore_item, trash_tree, update_items_checked, with_subtasks_along,
 };
 use ensydo_kernel::repo::settings::{
     default_reminder, settings_fields, settings_record_id, update_settings_with,
@@ -40,6 +40,7 @@ use ensydo_kernel::repo::settings::{
 };
 use ensydo_kernel::repo::trash::take_back_copy;
 use ensydo_kernel::repo::{iso_string, parse_date};
+use ensydo_kernel::sync::engine::EngineError;
 use ensydo_kernel::sync::shell::Shell as _;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::tags::{MAX_TAGS, clean_tag_name, rename_colors, rename_tags, tag_key};
@@ -51,7 +52,7 @@ use serde_json::Value;
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::sync::host::Bridge;
-use crate::features::sync::{self, Call, Engine};
+use crate::features::sync::{self, Call, Engine, new_task, readable};
 use crate::features::{sharing, when};
 use crate::screens::arrange::{
     Dir, GroupKey, Grouping, Sorting, group_key, plain_title, same_group,
@@ -3544,6 +3545,7 @@ async fn undo(
         }
         Back::Moved(trees) => move_back(engine, trees, people, wrote).await,
         Back::Both(fields, trees) => {
+            trees_go_back(engine, &trees)?;
             put_back(engine, fields, wrote).await?;
             move_back(engine, trees, people, wrote).await
         }
@@ -3599,13 +3601,17 @@ async fn put_back(
     if updates.is_empty() {
         return Ok(());
     }
+    let now = engine.shell.wall();
+    updates
+        .iter()
+        .try_for_each(|(_, was)| goes_back(was, now))?;
     let mut ids: Vec<String> = updates.iter().map(|(id, _)| id.clone()).collect();
     // What's read again is each where it is now.
     ids_here(engine, &mut ids)
         .await
         .map_err(|e| e.to_string())?;
     let updates = updates.into_iter().map(|(id, was)| (id, to_write(was)));
-    update_items(engine, updates.collect(), false)
+    update_items_checked(engine, updates.collect(), false, None)
         .await
         .map_err(|e| e.to_string())?;
     wrote.extend(ids);
@@ -3709,6 +3715,8 @@ pub(crate) async fn move_back(
     people: &People<'_>,
     wrote: &mut Vec<String>,
 ) -> Result<(), String> {
+    // All of them before the first moves.
+    trees_go_back(engine, &trees)?;
     for tree in trees.into_iter().rev() {
         let Some((now_in, _)) = stored(engine, &tree.copy).await? else {
             continue;
@@ -3778,7 +3786,7 @@ pub(crate) async fn move_back(
             }
         }
         if !updates.is_empty() {
-            update_items(engine, updates, false)
+            update_items_checked(engine, updates, false, None)
                 .await
                 .map_err(|e| e.to_string())?;
         }
@@ -3916,6 +3924,47 @@ async fn dropped_on(
     let day = date.as_deref().and_then(|d| fact_on(d, None, today));
     write(engine, vec![(id, changes)], wrote).await?;
     Ok(Some((back, Toast::DroppedDay { day })))
+}
+
+/// The kernel's `update_items`, each record checked as a single write's is: one that other devices
+/// couldn't open is refused, and with it the whole write. One that can't be opened as it is (a
+/// newer app's) is changed as ever.
+async fn update_items(
+    engine: &Engine,
+    updates: Vec<(String, Obj)>,
+    along: bool,
+) -> Result<(), EngineError> {
+    let now = engine.shell.wall();
+    let check = |was: &Obj, next: &Obj| {
+        readable(next, now).or_else(|e| readable(was, now).map_or(Ok(()), |()| Err(e)))
+    };
+    update_items_checked(engine, updates, along, Some(&check)).await
+}
+
+/// Whether other devices can read a task with the fields `values`.
+fn fits(values: Obj, now: i64) -> Result<(), String> {
+    let mut task = new_task();
+    task.insert("t".into(), "000000000000a".into());
+    let mut fields = one("title", "".into());
+    fields.insert("order".into(), "a".into());
+    fields.extend(values);
+    task.insert("fields".into(), Value::Object(fields));
+    readable(&task, now).map_err(|e| e.to_string())
+}
+
+/// Whether an Undo can write `was` ([`as_was`]) back, asked before it writes anything. What other
+/// devices couldn't read before the action either goes back as it was.
+fn goes_back(was: &Obj, now: i64) -> Result<(), String> {
+    let had = || was.clone().into_iter().filter(|(_, v)| !v.is_null());
+    fits(to_write(was.clone()), now)
+        .or_else(|e| fits(had().collect(), now).map_or(Ok(()), |()| Err(e)))
+}
+
+/// [`goes_back`] for all of `trees`.
+fn trees_go_back(engine: &Engine, trees: &[Tree]) -> Result<(), String> {
+    let now = engine.shell.wall();
+    let mut all = trees.iter().flat_map(|t| &t.was);
+    all.try_for_each(|(_, was)| goes_back(was, now))
 }
 
 /// Writes `updates` in one go (when there are any) and notes in `wrote` the ids of all it wrote:
@@ -4069,6 +4118,22 @@ mod tests {
                 "{key}"
             );
         }
+    }
+
+    /// An Undo refuses what other devices couldn't read, unless it was like that before the action.
+    #[test]
+    fn an_undo_is_checked_before_it_writes_but_an_unreadable_value_goes_back() {
+        let now = 1_797_418_800_000;
+        for was in [
+            json!({ "start": null, "priority": null, "tags": null, "section": "s" }),
+            json!({ "start": { "date": "2026-12-16", "time": null } }),
+            json!({ "start": "someday soon" }),
+            json!({ "start": "someday soon", "tags": null }),
+        ] {
+            assert_eq!(goes_back(&obj(&was), now), Ok(()), "{was}");
+        }
+        assert!(fits(obj(&json!({ "start": "someday soon" })), now).is_err());
+        assert!(fits(obj(&json!({ "tags": null })), now).is_ok());
     }
 
     /// A field changed since the action stays; one that only got its empty value since is still
