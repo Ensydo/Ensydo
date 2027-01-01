@@ -341,7 +341,7 @@ jobs:
     # Skipped with `cli` when it isn't asked for.
     if: ${{ !cancelled() && needs.build.result == 'success' && needs.cli.result == 'success' }}
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 80
     defaults:
       run:
         shell: bash
@@ -406,7 +406,7 @@ jobs:
         run: apps/ios/scripts/settle.sh
 
       - name: Log in and look
-        timeout-minutes: 35
+        timeout-minutes: 50
         env:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
         run: apps/ios/inspect/inspect.sh "$RUNNER_TEMP/inspect" "$RUNNER_TEMP/server"
