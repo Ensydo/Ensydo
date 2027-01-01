@@ -1,7 +1,5 @@
 # When opens small, and a quick day closes it (Android, iPhone)
 
-> **Not on the iPhone yet:** what this says of the iPhone is built and lands by itself, later (cCs95fCa).
-
 - **Decision (cCs95fCa, 31 December 2026).** In the native apps the When sheet opens small: the
   field for a typed date, the four quick days, and one row for the rest ("Date, time, repeat…"), which
   says what else is set. That row or a pull up shows the whole sheet with the month. The web's stays

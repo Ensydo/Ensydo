@@ -1,7 +1,5 @@
 # A sheet that saves each tap and stays open has Done
 
-> **Not on the iPhone yet:** what this says of the iPhone is built and lands by itself, later (9Y3J7A58).
-
 - **Decision (9Y3J7A58, 31 December 2026).** On Android, the iPhone and the web on a phone, a sheet
   that saves every tap and stays open has Done at the end of its title. It only closes the sheet;
   what's still in a field is written as it would be on leaving the field.
