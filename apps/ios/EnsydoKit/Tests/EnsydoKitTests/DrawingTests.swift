@@ -28,10 +28,14 @@ import Testing
     var answer: JSON? = .null
     let of: Drawing
     let number: Int
+    /// iOS lets it draw.
+    private let frames: Bool
 
-    init(_ of: Drawing) {
-      (self.of, number) = (of, of.page)
-      of.connect(of.page) { [self] in
+    init(_ of: Drawing, frames: Bool = true) {
+      (self.of, number, self.frames) = (of, of.page, frames)
+      of.connect(
+        of.page, look: { [self] in if self.frames { say(["t": "seen"]) } }
+      ) { [self] in
         let message = try! JSON(text: $0)
         told.append(message)
         if message["t"] == "ask", let answer {
@@ -55,12 +59,12 @@ import Testing
   }
 
   /// In the editor, as the page shows it.
-  private func shown(_ drawing: Drawing) async throws -> Page {
+  private func shown(_ drawing: Drawing, frames: Bool = true) async throws -> Page {
     drawing.start(dark: false, german: true)
-    let page = Page(drawing)
+    let page = Page(drawing, frames: frames)
     try await until { !page.told.isEmpty }
     page.say(["t": "opened"])
-    try await until { drawing.stage == .open }
+    try await until { drawing.stage == .open && drawing.seen == frames }
     return page
   }
 
@@ -285,6 +289,46 @@ import Testing
     #expect(await drawing.close())
     #expect(placed.count == 1)
     #expect(try keptText() == Self.scene("one"))
+  }
+
+  /// iOS can leave a page without a frame for half a minute: it's open, but nobody sees it yet.
+  @Test func anOpenOneIsSeenOnlyWithItsFirstFrame() async throws {
+    let drawing = Drawing(new: "Drawing", for: .init(task: "t1", comment: false), s.files) { _, _ in }
+    let page = try await shown(drawing, frames: false)
+    page.say(["t": "seen"])
+    try await until { drawing.seen }
+
+    // The next page is covered again, and a late frame of the old one says nothing about it.
+    let other = Drawing(new: "Drawing", for: .init(task: "t1", comment: false), s.files) { _, _ in }
+    let old = try await shown(other, frames: false)
+    other.lost(0)
+    try await until { other.page == 1 }
+    let next = Page(other, frames: false)
+    try await until { !next.told.isEmpty }
+    next.say(["t": "seen"])
+    next.say(["t": "opened"])
+    try await until { other.stage == .open }
+    old.say(["t": "seen"])
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(!other.seen)
+    next.say(["t": "seen"])
+    try await until { other.seen }
+  }
+
+  /// Closed while only the app's cover was there: what was drawn before isn't saved unseen.
+  @Test func anEarlierChangeThatWasOpenButNotSeenIsOfferedAgain() async throws {
+    let drawing = try await open()
+    try await shown(drawing).draw(Self.scene("new"))
+    try await until { try! keptText() != nil }
+
+    let again = FilesTests.Stand(folder)
+    await again.files.offerLeft()
+    let on = Drawing(Self.there, of: "t1", again.files) { _, _ in Issue.record("attached") }
+    _ = try await shown(on, frames: false)
+    #expect(!on.changed)
+    #expect(await on.close())
+    #expect(again.files.uploads.map(\.problem) == ["interrupted"])
+    #expect(try keptText() == Self.scene("new"))
   }
 
   @Test func aPageThatAlwaysEndsIsGivenUpAndNothingIsLost() async throws {

@@ -20,6 +20,9 @@ import Observation
   public let name: String
   public let readOnly: Bool
   public private(set) var stage = Stage.loading
+  /// What's open is on the screen too. iOS can leave a page without a frame for a while: until then it
+  /// shows what it showed while it loaded, so the app's cover stays.
+  public private(set) var seen = false
   /// Something was drawn: closing saves it.
   public private(set) var changed = false
   /// Which page shows it: one that iOS ended gets a successor, for which the view makes a new one.
@@ -54,6 +57,7 @@ import Observation
   @ObservationIgnored private var dark = false
   @ObservationIgnored private var german = false
   @ObservationIgnored private var say: (@MainActor (String) -> Void)?
+  @ObservationIgnored private var look: (@MainActor () -> Void)?
   @ObservationIgnored private var last: Task<Void, Never>?
   @ObservationIgnored private var asks: [Int: CheckedContinuation<Bool, Never>] = [:]
   @ObservationIgnored private var asked = 0
@@ -108,9 +112,13 @@ import Observation
 
   private var theme: JSON { dark ? "dark" : "light" }
 
-  /// How page `page` is told something.
-  public func connect(_ page: Int, _ say: @escaping @MainActor (String) -> Void) {
-    if page == self.page { self.say = say }
+  /// How page `page` is told something. With `look` it's to say "seen" once what it shows now is on the
+  /// screen, however long that takes.
+  public func connect(
+    _ page: Int, look: @escaping @MainActor () -> Void,
+    _ say: @escaping @MainActor (String) -> Void
+  ) {
+    if page == self.page { (self.look, self.say) = (look, say) }
   }
 
   /// What page `page` says.
@@ -125,7 +133,8 @@ import Observation
   public func lost(_ page: Int) {
     next {
       guard page == $0.page, !$0.ended, $0.stage != .failed else { return }
-      ($0.say, $0.ready, $0.given, $0.loaded) = (nil, false, false, false)
+      ($0.say, $0.look, $0.ready, $0.given, $0.loaded) = (nil, nil, false, false, false)
+      $0.seen = false
       $0.answerAll()
       // One it can't show at all would end them all.
       guard page < 2 else { return $0.fail() }
@@ -230,7 +239,7 @@ import Observation
   }
 
   private enum Said: Sendable {
-    case ready, opened, failed, changed, close
+    case ready, opened, seen, failed, changed, close
     case draft(Data, blank: Bool)
     /// Nil: nothing changed.
     case scene(Int, (Data, blank: Bool)?)
@@ -250,6 +259,7 @@ import Observation
     switch told.t {
     case "ready": return .ready
     case "opened": return .opened
+    case "seen": return .seen
     case "failed": return .failed
     case "changed": return .changed
     case "close": return .close
@@ -270,7 +280,11 @@ import Observation
     case .opened:
       guard given, stage == .loading else { return }
       stage = .open
-      // Seen now, so closing saves it.
+      look?()
+    case .seen:
+      guard stage == .open, !seen else { return }
+      seen = true
+      // So closing saves it.
       if takenOver { changed = true }
     case .failed: fail()
     case .changed: if !readOnly { changed = true }
@@ -363,7 +377,7 @@ import Observation
 
   private func end() {
     ended = true
-    say = nil
+    (say, look) = (nil, nil)
     answerAll()
     if let opened { files.close(opened) }
     opened = nil
