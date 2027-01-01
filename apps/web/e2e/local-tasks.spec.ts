@@ -465,7 +465,10 @@ test('sync flow: added again after an Add cut short and a log-out, every list is
   await a.reload();
   await expect(a.getByTestId('list').filter({ hasText: 'Garden' })).toBeVisible();
   await account(a, 'Log out');
-  // Back to the tasks on this device only, then into the same account again.
+  // Back to the tasks on this device only, then into the same account again. (The form opens as
+  // the login and becomes this one once the server says it takes new accounts: the button moves
+  // down then, and a click in that moment hit Continue.)
+  await expect(a.getByRole('heading', { name: 'Create your account' })).toBeVisible();
   await a.getByTestId('move-cancel').click();
   await expect(a.getByTestId('list').filter({ hasText: 'Garden' })).toBeVisible();
   await a.unrouteAll();
