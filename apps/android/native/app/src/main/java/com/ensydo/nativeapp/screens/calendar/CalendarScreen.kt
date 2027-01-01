@@ -650,17 +650,25 @@ private fun monthName(month: String): String {
         .replaceFirstChar { it.titlecase(locale) }
 }
 
-/** [count] days from [from], as the locale writes a span of them ("5 – 11 Jan"). */
+/** [count] days from [from], in the app's language. */
 @Composable
 private fun daysName(from: String, count: Int): String {
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
-    return remember(from, count, locale) {
-        val start = java.time.LocalDate.parse(from)
-        val ms = { d: java.time.LocalDate -> d.toEpochDay() * 86_400_000L }
-        android.icu.text.DateIntervalFormat.getInstance("dMMM", locale)
-            .apply { timeZone = android.icu.util.TimeZone.GMT_ZONE }
-            .format(android.icu.util.DateInterval(ms(start), ms(start.plusDays(count - 1L))))
-    }
+    return remember(from, count, locale) { daysSpan(from, count, locale) }
+}
+
+/**
+ * [count] days from [from], as the [locale] writes a span of them ("5 – 11 Jan"). Never with a year:
+ * ICU adds both by itself to a span over the new year, so both days are given to it in one year
+ * (it writes them in the order it gets them).
+ */
+internal fun daysSpan(from: String, count: Int, locale: Locale): String {
+    val start = java.time.LocalDate.parse(from)
+    val end = start.plusDays(count - 1L).withYear(start.year)
+    val ms = { d: java.time.LocalDate -> d.toEpochDay() * 86_400_000L }
+    return android.icu.text.DateIntervalFormat.getInstance("dMMM", locale)
+        .apply { timeZone = android.icu.util.TimeZone.GMT_ZONE }
+        .format(android.icu.util.DateInterval(ms(start), ms(end)))
 }
 
 /** Lucide's calendar with today's date in it (the web's TodayIcon). */
