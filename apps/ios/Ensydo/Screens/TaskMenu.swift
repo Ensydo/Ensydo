@@ -10,6 +10,7 @@ struct TaskMenu: View {
 
   var body: some View {
     let _ = RedrawLog.drawn("a row's menu")
+    let _ = Self.block()
     let ids = [task.id]
     if !task.isNote {
       Button { task.done ? session.reopen(ids) : session.complete(ids) } label: {
@@ -64,6 +65,14 @@ struct TaskMenu: View {
     }
   }
 
+  /// TRIAL ONLY: the main thread waits once, as if for a slow disk.
+  private static var blocked = false
+  private static func block() {
+    guard !blocked, UserDefaults.standard.bool(forKey: "blockmenu") else { return }
+    blocked = true
+    usleep(2_000_000)
+  }
+
   private func label(_ name: LocalizedStringKey, _ icon: Icon) -> some View {
     Label { Text(name) } icon: { icon.image() }
   }
@@ -87,7 +96,15 @@ private struct Sections: View {
     ForEach(sections) { section in
       Button { pick(section.id) } label: {
         let name = section.name.isEmpty ? String(localized: "Untitled") : section.name
-        if section.name == on { Label(name, systemImage: "checkmark") } else { Text(name) }
+        if section.name == on {
+          if UserDefaults.standard.bool(forKey: "symbols") {
+            Label(name, systemImage: "checkmark")
+          } else {
+            Label { Text(name) } icon: { Icon.check.image() }
+          }
+        } else {
+          Text(name)
+        }
       }
     }
   }

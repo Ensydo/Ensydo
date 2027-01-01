@@ -169,9 +169,17 @@ struct Priorities: View {
       Button {
         pick(level)
       } label: {
-        Label(
-          Words.priority(level),
-          systemImage: level == on ? "checkmark" : level == 0 ? "flag.slash" : "flag")
+        if UserDefaults.standard.bool(forKey: "symbols") {
+          Label(
+            Words.priority(level),
+            systemImage: level == on ? "checkmark" : level == 0 ? "flag.slash" : "flag")
+        } else {
+          Label {
+            Text(Words.priority(level))
+          } icon: {
+            (level == on ? Icon.check : level == 0 ? .flagOff : .flag).image()
+          }
+        }
       }
     }
   }

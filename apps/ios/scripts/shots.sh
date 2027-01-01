@@ -356,20 +356,18 @@ record_each() {
   stop_recording
 }
 # TRIAL ONLY, never to land: a held row's first menu on simulators that were started just now.
+scripts/drag-service.sh >/dev/null
+rm -f /tmp/ensydo-purge
+(while sleep 0.3; do if [ -e /tmp/ensydo-purge ]; then sudo purge; rm -f /tmp/ensydo-purge; fi; done) >/dev/null 2>&1 &
+purger=$!
 k=0
 while [ "$SECONDS" -lt "${COLD_SECONDS:-2700}" ]; do
   k=$((k + 1))
   # Each job begins with another one.
-  if [ $(((k + ${part#tests-}) % 3)) = 0 ]; then arm=plain; else arm=ours; fi
+  arms=(old new old new block)
+  arm=${arms[$(((k + ${part#tests-}) % 5))]}
   tests="cold-$k testColdHold"
-  xcrun simctl shutdown "$sim" || true
-  xcrun simctl erase "$sim"
-  xcrun simctl boot "$sim"
-  xcrun simctl bootstatus "$sim" -b >/dev/null
-  xcrun simctl install "$sim" "$products/Ensydo.app"
-  xcrun simctl spawn "$sim" defaults write com.apple.keyboard.preferences \
-    DidShowContinuousPathIntroduction -bool true
-  scripts/drag-service.sh >/dev/null
+  xcrun simctl terminate "$sim" com.ensydo.ios 2>/dev/null || true
   echo " | round $k ($arm) at $SECONDS s: $(top -l 2 -s 2 -n 0 | grep '^CPU usage' | tail -1)"
   rm -f /tmp/ensydo-still.json
   TEST_RUNNER_ARM=$arm xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
@@ -381,6 +379,7 @@ while [ "$SECONDS" -lt "${COLD_SECONDS:-2700}" ]; do
   # Only the videos of the lost ones.
   grep -q "LOST" "$out/cold-$k.log" || rm -f "$out/cold-$k.mp4"
 done
+kill "$purger"
 exit 0
 if [ "$part" != pictures ]; then
   only=()

@@ -1840,8 +1840,10 @@ nonisolated final class TourTests: XCTestCase {
   }
 
   @MainActor func testColdHold() {
-    let plain = ProcessInfo.processInfo.environment["ARM"] == "plain"
-    let app = launch("-demo", "YES", "-list", "Groceries", "-plainmenus", plain ? "YES" : "NO")
+    let arm = ProcessInfo.processInfo.environment["ARM"] ?? "old"
+    let app = launch(
+      "-demo", "YES", "-list", "Groceries", "-symbols", arm == "new" ? "NO" : "YES",
+      "-blockmenu", arm == "block" ? "YES" : "NO")
     let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
     see(milk, "the list")
     app.buttons["list menu"].tap()
@@ -1883,11 +1885,17 @@ nonisolated final class TourTests: XCTestCase {
     func hold(_ row: XCUIElement, _ what: String) {
       let before = Touch.all.count
       row.press(forDuration: 1.2)
-      let opened = app.buttons[plain ? "Plain" : "Section"].firstMatch.waitForExistence(timeout: 15)
-      Touch.tell("COLD \(plain ? "plain" : "ours") \(what): \(opened ? "OPENED" : "LOST")", Touch.all.dropFirst(before).first)
+      let opened = app.buttons["Section"].firstMatch.waitForExistence(timeout: 15)
+      Touch.tell("COLD \(arm) \(what): \(opened ? "OPENED" : "LOST")", Touch.all.dropFirst(before).first)
       if opened { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.07)).tap() }
       look(3)
     }
+    // The Mac forgets what it has read from its disk, as one does that was started just now.
+    let forget = URL(filePath: "/tmp/ensydo-purge")
+    try? Data().write(to: forget)
+    for _ in 0..<60 where FileManager.default.fileExists(atPath: forget.path()) { look(1) }
+    print(" | purged: \(!FileManager.default.fileExists(atPath: forget.path()))")
+    look(2)
     hold(peaches, "first")
     hold(peaches, "second")
   }
