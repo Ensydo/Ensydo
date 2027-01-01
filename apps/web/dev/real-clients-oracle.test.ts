@@ -257,8 +257,21 @@ describe("a newer value a restored backup had under a moved task's old ID, for t
     expect(mergeIntoMoved(was.payload as never, from.payload as never, null, () => later)).toEqual(
       normalize(is.payload as never),
     );
-    const found = changed(from, [was], [is]);
-    expect(found.filter((p) => p.includes(': priority was'))).toEqual([]);
+    expect(changed(from, [was], [is])).toEqual([]);
+  });
+
+  it.each<[string, object, string]>([
+    ['says another time', { priority: 3, broughtAt: { priority: note(later) } }, stepOn],
+    ['changes alone', { priority: 1, broughtAt: { priority: note(titled) } }, moved],
+  ])('but not where the note of one brought over before %s', (_, fields, t) => {
+    const from = original({ title: 'T1 #1', priority: 3 }, { priority: titled });
+    const was = copy(
+      { priority: 1, broughtAt: { priority: note(made, moved, '') } },
+      { priority: moved },
+    );
+    const found = changed(from, [was], [copy(fields, { priority: t })]);
+    expect(found.filter((p) => p.includes(': broughtAt/priority/at was'))).toHaveLength(1);
+    expect(found.filter((p) => p.includes(': broughtAt/priority/over was'))).toHaveLength(1);
   });
 
   it('but never an older one over a newer one, whatever time it gets', () => {
