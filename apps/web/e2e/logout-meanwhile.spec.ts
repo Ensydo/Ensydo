@@ -220,3 +220,78 @@ test('Done tapped on a reminder during a logout leaves nothing behind for the ne
   await expect(tasks(page)).toHaveCount(1);
   await ctx.close();
 });
+
+/**
+ * The file with half-written.ts, which a log-out loads (known by what's in it: its name is a hash).
+ * Asked for, it does what `then` says; `asked` counts, also once `off` lets every file through.
+ */
+async function halfWrittenFile(page: Page, then: (route: Route) => Promise<void>) {
+  const files = '**/_app/immutable/**/*.js';
+  let url = '';
+  const seen = { asked: 0, off: () => page.unroute(files) };
+  page.on('request', (r) => void (r.url() === url && seen.asked++));
+  await page.route(files, async (route) => {
+    const file = await route.fetch();
+    if (!(await file.text()).includes('new:drawing')) return route.fulfill({ response: file });
+    if (!url) seen.asked++;
+    url = route.request().url();
+    await then(route);
+  });
+  return seen;
+}
+
+// @feature:account.logout
+test('a logout that can’t look for what’s half-written asks, and goes ahead when told to (tCnzQpJp)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await setUp(page, `e2e-out-file-${Date.now()}`, (s) => s.tasks(s.inbox, ['Call the bank']));
+  const file = await halfWrittenFile(page, (route) => route.abort());
+  // A page whose file is missing starts over, once a minute at most (update.ts): it did already.
+  await page.evaluate(() => sessionStorage.setItem('ensydo:reloaded', String(Date.now())));
+  const ask = page.getByRole('alertdialog');
+  await account(page, 'Log out');
+  await expect(ask).toContainText('Unsent comments, unfinished new tasks');
+  expect(file.asked).toBe(1);
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toHaveCount(0);
+  await tick(page);
+  await expect(tasks(page)).toHaveCount(0);
+  await account(page, 'Log out');
+  await expect(ask).toBeVisible();
+  // (A page with a route loads without the browser's cache, slowly: the login screen after it.)
+  await file.off();
+  const before = file.asked;
+  await ask.getByRole('button', { name: 'Log out' }).click();
+  await expect(loginScreen(page)).toBeVisible();
+  expect(file.asked).toBe(before);
+  await ctx.close();
+});
+
+// @feature:account.logout
+test('another tab still saves while a logout waits for its own code, and that counts (tCnzQpJp)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const [a, b] = await twoTabs(ctx, `e2e-out-load-${Date.now()}`);
+  await ctx.route('**/api/sync/**', (route) => route.abort());
+  let go!: () => void;
+  const going = new Promise<void>((r) => (go = r));
+  const file = await halfWrittenFile(a, async (route) => {
+    await going;
+    await route.continue();
+  });
+  await account(a, 'Log out');
+  await expect.poll(() => file.asked).toBe(1);
+  await tick(b);
+  await expect(tasks(a)).toHaveCount(0);
+  await b.reload();
+  await expect(b.getByRole('main').first()).toBeVisible();
+  await expect(tasks(b)).toHaveCount(0);
+  go();
+  const ask = a.getByRole('alertdialog');
+  await expect(ask).toContainText('1 change');
+  await expect(ask).not.toContainText('Unsent comments');
+  await ctx.close();
+});
