@@ -303,6 +303,17 @@ nonisolated final class IpadTests: XCTestCase {
     see(app.buttons["calendar"].firstMatch, "Browse as a page")
     look(1)
     try picture("narrow-browse")
+
+    // In dark, to look at: the window opens as narrow as it was.
+    let dark = launch(["-demo", "YES", "-long", "YES", "-theme", "dark", "-list", "Moving to the new flat"])
+    let again = dark.any("open Order internet for the new flat")
+    see(again, "the list, in dark")
+    print(" | narrow: in dark \(dark.windows.firstMatch.frame)")
+    look(2)
+    try picture("narrow-list-dark")
+    again.tap()
+    look(3)
+    try picture("narrow-card-dark")
   }
 
   /// What's half typed beside the list stays as the iPad turns, and is saved when another task is
