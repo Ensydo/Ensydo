@@ -26,7 +26,8 @@
 //! an [`Event::Edit`] like a list's. Archiving an area (`confirmArchive`, `#archive`) takes its
 //! lists along or first out of it, and taking it out brings back those archived with it; deleting
 //! one (`#trash`) takes its lists along or first out of it. Their Undo puts back each list's field
-//! (a list that left the area stays out, as on the web).
+//! (a list that left the area stays out, as on the web), and passes over one that another device
+//! deleted for good meanwhile; it fails only when none is left.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -763,35 +764,40 @@ pub fn update(
             (Some(_), Some(None)) => Ok(None),
             (Some(engine), Some(Some((n, back)))) => {
                 let mut undone = Ok(());
+                // One deleted for good since: the others' Undo goes on.
+                let mut gone = None;
                 for (to, was) in &back {
+                    let (Target::List(id)
+                    | Target::Section(id)
+                    | Target::Filter(id)
+                    | Target::Copy(id)
+                    | Target::Template(id)) = to;
                     let one = match to {
-                        Target::List(id) => update_list(&engine, id, was.clone()).await,
-                        Target::Section(id) => update_section(&engine, id, was.clone()).await,
-                        Target::Template(id) => update_template(&engine, id, was.clone()).await,
-                        Target::Filter(id) => {
+                        Target::List(_) => update_list(&engine, id, was.clone()).await,
+                        Target::Section(_) => update_section(&engine, id, was.clone()).await,
+                        Target::Template(_) => update_template(&engine, id, was.clone()).await,
+                        Target::Filter(_) => {
                             update_fields(&engine, "filter", id, was.clone()).await
                         }
                         #[expect(
                             clippy::cast_precision_loss,
                             reason = "ms of a date, far below 2^53"
                         )]
-                        Target::Copy(id) => delete_list(&engine, id, now as f64).await,
+                        Target::Copy(_) => delete_list(&engine, id, now as f64).await,
                     };
                     match one {
-                        Ok(()) => match to {
-                            Target::List(id)
-                            | Target::Section(id)
-                            | Target::Copy(id)
-                            | Target::Filter(id)
-                            | Target::Template(id) => {
-                                wrote.push(id.clone());
-                            }
-                        },
+                        Ok(()) => wrote.push(id.clone()),
+                        Err(e) if matches!(engine.storage.get(id).await, Ok(None)) => {
+                            gone.get_or_insert(e.to_string());
+                        }
                         Err(e) => {
                             undone = Err(e.to_string());
                             break;
                         }
                     }
+                }
+                if let (Ok(()), true, Some(e)) = (&undone, wrote.is_empty(), gone) {
+                    undone = Err(e);
                 }
                 if undone.is_err() {
                     again((n, back));

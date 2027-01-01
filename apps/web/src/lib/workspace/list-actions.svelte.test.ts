@@ -1,12 +1,29 @@
 import { describe, expect, it, vi } from 'vitest';
 
+/** The Undos offered, the newest last */
+const undos = vi.hoisted(() => [] as (() => Promise<void>)[]);
 // (The real ones reach SvelteKit's runtime.)
-vi.mock('#lib/undo.js', () => ({ undoable: () => {}, deferred: () => {} }));
+vi.mock('#lib/undo.js', () => ({
+  undoable: (_: string, undo: () => Promise<void>) => void undos.push(undo),
+  deferred: () => {},
+}));
 vi.mock('#lib/feedback.svelte.js', () => ({ feedback: { note: () => {} } }));
 vi.mock('#lib/app.svelte.js', () => ({ app: { tagColors: {}, setTagColors: () => {} } }));
 vi.mock('#lib/tips.svelte.js', () => ({ tips: {} }));
 /** The changes written to a new list after it's made */
 const listWrites = vi.hoisted(() => [] as Record<string, unknown>[]);
+/** The records another device deleted for good: writing one fails, as the kernel does */
+const gone = vi.hoisted(() => new Set<string>());
+/** Whether every write is refused */
+const full = vi.hoisted(() => ({ on: false }));
+/** The lists and filters in the trash or the archive, as written */
+const away = vi.hoisted(() => new Set<string>());
+const putAway = vi.hoisted(() => (id: string, changes: Record<string, unknown>) => {
+  if (gone.has(id)) throw new Error(`No record ${id}`);
+  if (full.on) throw new Error('too large');
+  if (changes.deletedAt || changes.archivedAt) away.add(id);
+  else away.delete(id);
+});
 /** `updateFilter`'s arguments: the ID, the changes and what they were made over */
 const filterWrites = vi.hoisted(() => [] as unknown[][]);
 const written = vi.hoisted(() => [] as { id: string; tags: string[] }[]);
@@ -22,8 +39,13 @@ vi.mock('@ensydo/kernel', async (original) => ({
     id: 'copy',
     summary: { copied: 0, done: false, comments: false, files: false, assigned: false },
   }),
-  updateFilter: async (_: unknown, ...args: unknown[]) => void filterWrites.push(args),
-  updateList: async (_: unknown, _id: string, changes: Record<string, unknown>) => {
+  updateFilter: async (_: unknown, ...args: [string, Record<string, unknown>]) => {
+    putAway(...args);
+    filterWrites.push(args);
+  },
+  deleteList: async (_: unknown, id: string) => void away.add(id),
+  updateList: async (_: unknown, id: string, changes: Record<string, unknown>) => {
+    putAway(id, changes);
     listWrites.push(changes);
   },
   updateItem: async (_: unknown, id: string, changes: { tags: string[] }) => {
@@ -160,6 +182,85 @@ describe('ListActions.duplicateList', () => {
     );
     expect(notebook.picked).toEqual([['copy', 'notebook']]);
   });
+});
+
+describe('ListActions, the Undo of an area with its lists', () => {
+  const area = { id: 'home', name: 'Home', kind: 'area', parent: null };
+  const inside = ['errands', 'garden'].map((id) => ({ id, name: id, parent: 'home' }));
+
+  /**
+   * An area put away with its lists (or a tour with its filter), `missing` then deleted for good
+   * elsewhere, and Undo from Today: what's still away, and what shows. `refused`: no write goes
+   * through then, and this is the edit.
+   */
+  async function undone(
+    how: 'trash' | 'archive' | 'tour',
+    missing: string | null,
+    refused?: (fn: () => Promise<unknown>) => Promise<undefined>,
+  ) {
+    full.on = false;
+    gone.clear();
+    away.clear();
+    const t = setUp();
+    t.ws.data.view.lists = [area, ...inside] as never;
+    const get = async (id: string) => (gone.has(id) ? undefined : { id });
+    t.ws.data.engine = (() => ({ storage: { get } })) as never;
+    t.ws.data.edit = (<T>(fn: () => Promise<T>) => fn()) as never;
+    if (how === 'trash') {
+      t.lists.trashing = area as never;
+      await t.lists.confirmTrash(true);
+    } else if (how === 'archive') {
+      t.lists.archiving = area as never;
+      await t.lists.confirmArchive(true);
+    } else {
+      vi.spyOn(t.lists, 'showcaseOf').mockReturnValue({ filter: 'filter' });
+      await t.lists.removeShowcase(area as never);
+    }
+    const all = ['errands', ...(how === 'tour' ? ['filter'] : []), 'garden', 'home'];
+    expect([...away].sort()).toEqual(all);
+    if (missing) {
+      gone.add(missing);
+      away.delete(missing);
+    }
+    if (refused) {
+      full.on = true;
+      t.ws.data.edit = refused as never;
+    }
+    t.nav.show('today');
+    await undos.at(-1)!();
+    full.on = false;
+    filterWrites.length = 0;
+    return { away: [...away], shown: t.nav.current };
+  }
+
+  // @feature:areas.archive-delete
+  it.each(['home', 'errands', 'garden'])('brings back the others without %s', async (missing) => {
+    // (An area that's gone isn't opened: the Inbox would show instead.)
+    const shown = missing === 'home' ? 'today' : 'home';
+    expect(await undone('trash', missing)).toEqual({ away: [], shown });
+    expect(await undone('tour', missing)).toEqual({ away: [], shown });
+    expect(await undone('archive', missing)).toEqual({ away: [], shown: 'today' });
+  });
+
+  it("brings a tour's lists back without its filter", async () => {
+    expect(await undone('tour', 'filter')).toEqual({ away: [], shown: 'home' });
+  });
+
+  // @feature:areas.archive-delete
+  it.each(['trash', 'tour'] as const)(
+    "opens nothing when it couldn't be written (%s)",
+    async (how) => {
+      // Too large to sync: the edit says so itself and gives nothing back (data.edit).
+      const { away: still, shown } = await undone(how, null, async (fn) => {
+        await expect(fn()).rejects.toThrow('too large');
+        return undefined;
+      });
+      expect(still.sort()).toEqual(
+        how === 'tour' ? ['errands', 'filter', 'garden', 'home'] : ['errands', 'garden', 'home'],
+      );
+      expect(shown).toBe('today');
+    },
+  );
 });
 
 describe('ListActions filters', () => {
