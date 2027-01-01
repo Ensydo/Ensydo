@@ -442,7 +442,7 @@ class AccountInboxTest {
         AlarmBook.prefs(app).edit().putString("marker", "kept").commit()
         server.refused += "tok"
         server.down = false
-        vm.sync()
+        syncAfterFailed(vm)
         until("the log-in") { vm.states.value.phase == Phase.SignedOut && !vm.states.value.signingIn }
         assertEquals("locked", vm.states.value.signInError)
         assertNull(vm.states.value.session)
@@ -475,7 +475,7 @@ class AccountInboxTest {
         val vm = withAnUnsyncedTask()
         server.refused += "tok"
         server.down = false
-        vm.sync()
+        syncAfterFailed(vm)
         until("the log-in") { vm.states.value.phase == Phase.SignedOut && !vm.states.value.signingIn }
 
         server.refused.clear()
@@ -510,14 +510,14 @@ class AccountInboxTest {
         for (answer in listOf(401 to "", 401 to "<html>Log in to the Wi-Fi</html>", 403 to """{"error":"unauthenticated"}""", 500 to """{"error":"unauthenticated"}""", 401 to """{"error":"other"}""")) {
             server.syncs = answer
             val before = server.asked.size
-            vm.sync()
+            syncAfterFailed(vm)
             until("a sync for $answer") { server.asked.drop(before).any { it.startsWith("POST /sync/") } && vm.states.value.syncStatus == "error" }
             settle()
             assertEquals("$answer", Phase.Ready, vm.states.value.phase)
         }
         server.syncs = null
         server.down = false
-        vm.sync()
+        syncAfterFailed(vm)
         until("synced again") { vm.states.value.syncStatus == "idle" }
         assertEquals(false, offMain { DeviceKeys(app).session() }?.ended)
     }
@@ -531,7 +531,7 @@ class AccountInboxTest {
         vm.shown(false)
         server.refused += "tok"
         server.down = false
-        vm.sync()
+        syncAfterFailed(vm)
         until("noted") { offMain { DeviceKeys(app).session() }?.ended == true }
         assertEquals(Phase.Ready, vm.states.value.phase)
         stop()
@@ -603,7 +603,7 @@ class AccountInboxTest {
         vm.shown(false)
         server.refused += "tok"
         server.down = false
-        vm.sync()
+        syncAfterFailed(vm)
         until("noted") { offMain { DeviceKeys(app).session() }?.ended == true }
         vm.shown(true)
         until("the log-in") { vm.states.value.phase == Phase.SignedOut && !vm.states.value.signingIn }
@@ -621,7 +621,7 @@ class AccountInboxTest {
         server.hold = held
         server.down = false
         val before = server.asked.size
-        vm.sync()
+        syncAfterFailed(vm)
         until("a sync under way") { server.asked.drop(before).any { it.startsWith("POST /sync/") } }
         vm.forgetHere()
         until("logged out") { vm.states.value.phase == Phase.SignedOut }
@@ -676,6 +676,17 @@ class AccountInboxTest {
         until("its task") { today(vm) }
         until("not synced") { vm.states.value.syncStatus == "error" }
         return vm
+    }
+
+    /**
+     * Syncs right after one that failed. The status says "error" a moment before the app hears that the failed sync
+     * is over, and a sync asked for in that moment isn't sent: only its retry is, 15 s or more later. So: asked for
+     * until one is out.
+     */
+    private fun syncAfterFailed(vm: AppViewModel) {
+        fun pulls() = server.asked.count { it == "POST /sync/pull" }
+        val before = pulls()
+        until("a sync after the failed one") { (pulls() > before).also { out -> if (!out) vm.sync() } }
     }
 
     private fun today(vm: AppViewModel) = vm.states.value.browse?.smart?.any { it.view == "today" && it.today == 1 } == true

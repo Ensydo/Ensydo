@@ -225,7 +225,8 @@ class SignInPagesRealCoreTest : NotesComposeTest() {
         use(server.url)
         tap("signin-mode")
         shows("signup-page")
-        await { vm.states.value.askingSignUp }
+        // (The server has the question: given up before it's out, it's never sent, and the server holds one less below.)
+        await { vm.states.value.askingSignUp && server.held == 1 }
         Espresso.pressBack()
         await { count("signup-page") == 0 }
         shows("login-page")
