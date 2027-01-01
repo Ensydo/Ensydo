@@ -366,7 +366,7 @@ record_each() {
   stop_recording
 }
 # TRIAL, never to land. Fixed beforehand: three ways, taking turns, 6 blocks of 4 launches each, and
-# 7 taps in each launch. now: as today. plain: our listener without debug lines. mute: as today, the
+# 7 taps in each launch, then one choice in the held plus. now: as today. plain: our listener without debug lines. mute: as today, the
 # app's stderr to nowhere. The copying is the cause if with "mute" no keyboard is lost, nothing stands
 # still over 1 s as the new task opens, and "now" shows either. Else open. Our listener has a part in
 # it if "plain" stands still clearly less than "now" (medians). Fingers taken away are counted for

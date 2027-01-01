@@ -62,6 +62,22 @@ nonisolated final class TourTests: XCTestCase {
         " | MIRROR \(way) \(round) opened \(opened) closed \(closed) there \(there) keys \(keys) kept \(kept)"
           + " \(stood()) focus [\(focused())]")
       if round == 1 { print(" | ENV \(way) \(says)") }
+      // testAsk's tap, after everything measured: a choice in the held plus.
+      app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.12)).tap()
+      look(2)
+      let plus = app.buttons["add"].firstMatch
+      var held = "no plus"
+      if plus.waitForExistence(timeout: 10), plus.isHittable {
+        plus.press(forDuration: 1)
+        let note = app.buttons["Note"].firstMatch
+        held = "no menu"
+        if note.waitForExistence(timeout: 10) {
+          note.tap()
+          held = app.field("title").waitForExistence(timeout: 10) ? "took" : "missed"
+          if held == "missed", !note.exists { held = "missed, menu gone" }
+        }
+      }
+      print(" | HELD \(way) \(round) \(held)")
       app.terminate()
     }
   }
