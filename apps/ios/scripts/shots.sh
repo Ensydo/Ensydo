@@ -247,6 +247,11 @@ own-news testOwnNews 90
 swiped-undo testSwipedUndo 60
 title testTitleMoves 110
 upcoming-stays testUpcomingStays"
+tests="comments testComments 70
+keys testKeys 165
+edit-picture testEditPicture 110
+picture-restart testPictureSurvivesARestart 100
+drawing testDrawing 130"
 # The longest first, each to the part that has least to do so far: a new test joins one by itself.
 fifth() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v fifth="$1" '
