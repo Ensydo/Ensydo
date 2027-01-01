@@ -157,6 +157,11 @@ if [ "$status" != 0 ]; then
   xcrun simctl spawn "$sim" log show --last 10m --style compact \
     --predicate 'process == "Ensydo" AND (messageType == error OR messageType == fault)' \
     >"$out/app.log" 2>&1 || true
+  # A test's finger that the simulator lost before it was lifted (scripts/shots.sh, `listen`).
+  xcrun simctl spawn "$sim" log show --last 20m --style compact \
+    --predicate 'process == "backboardd" AND eventMessage CONTAINS "canceling paths contacts"' 2>/dev/null |
+    grep "canceling paths" | cut -c1-23 |
+    sed 's/^/ | touch: backboardd cancelled a finger that was down, UTC /' || true
   # Read before a later start of the app writes one of its own.
   sleep 10
   crashes
