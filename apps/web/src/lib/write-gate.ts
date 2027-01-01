@@ -79,7 +79,14 @@ export async function closeWrites(
 
 /** For the next start of this page: a change was refused as a logout deleted the database */
 const REFUSED_KEY = 'ensydo:change-refused';
-export const noteRefused = () => sessionStorage.setItem(REFUSED_KEY, '1');
+export function noteRefused() {
+  // (Without storage for it, only the note is missing: what failed is still what its caller says.)
+  try {
+    sessionStorage.setItem(REFUSED_KEY, '1');
+  } catch {
+    /* as said */
+  }
+}
 /** Whether one was, once */
 export function takeRefused(): boolean {
   const was = sessionStorage.getItem(REFUSED_KEY) !== null;
