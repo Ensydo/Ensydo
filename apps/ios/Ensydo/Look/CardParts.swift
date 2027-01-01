@@ -169,9 +169,13 @@ struct Priorities: View {
       Button {
         pick(level)
       } label: {
-        Label(
-          Words.priority(level),
-          systemImage: level == on ? "checkmark" : level == 0 ? "flag.slash" : "flag")
+        // The app's own pictures: iOS reads its symbols from the disk while a held row's menu is made,
+        // and a hold that the app stands still for until it's let go opens nothing.
+        Label {
+          Text(Words.priority(level))
+        } icon: {
+          (level == on ? Icon.check : level == 0 ? .flagOff : .flag).image()
+        }
       }
     }
   }
