@@ -7,6 +7,7 @@ import {
   canonicalJson,
   generateRecoveryKey,
   inviteToList,
+  occurrenceRecordId,
   parsePayload,
   readAttachment,
   wrapWithRecoveryKey,
@@ -441,6 +442,46 @@ export const doubles = (records: LocalRecord[]) => {
   return out;
 };
 
+/** A record's ID, and those it had before it was moved */
+const idsOf = (r: LocalRecord) => [r.id, ...((fieldsOf(r).formerIds as string[]) ?? [])];
+
+/** The ID of the done copy that ticking a repeating task as it is now leaves; null: none would */
+export const copyOfDay = async (r: LocalRecord) => {
+  const { start, repeat } = fieldsOf(r) as { start?: { date?: string }; repeat?: unknown };
+  if (typeOf(r) !== 'item' || !repeat || !start?.date) return null;
+  return occurrenceRecordId(r.id, start.date, values(r.payload).get('start')!.time);
+};
+
+/** Lines of notes by their word: the task, and the day it was on (`copyOfDay`) where they were written */
+export type WrittenOn = Map<string, { task: string; day: string }>;
+
+/**
+ * The words of `records` that are twice as they're meant to be: a line of a note written on a device
+ * that hadn't heard the repeating task was ticked elsewhere. It's for the day that was finished, so it
+ * goes into that day's done copy, and it's in the task that goes on (`with_texts_of`, receive.rs).
+ * Only a line, in those two and nowhere else.
+ */
+export const linesOfDay = (records: LocalRecord[], written: WrittenOn) => {
+  const out = new Set<string>();
+  for (const t of doubles(records)) {
+    const on = written.get(t);
+    const having = records.filter(
+      (r) => ['item', 'comment'].includes(typeOf(r)) && texts([r]).has(t),
+    );
+    if (!on || having.length !== 2) continue;
+    const task = having.find((r) => fieldsOf(r).repeat && !fieldsOf(r).completedAt);
+    const copy = having.find((r) => r !== task && !fieldsOf(r).repeat && fieldsOf(r).completedAt);
+    const inNote = (r: LocalRecord) => {
+      const { body, ...rest } = fieldsOf(r);
+      const but = { ...r, payload: { ...r.payload, fields: rest } } as LocalRecord;
+      return String(body ?? '').includes(t) && !texts([but]).has(t);
+    };
+    if (!task || !copy || !having.every(inNote)) continue;
+    if (idsOf(task).includes(on.task) && idsOf(copy).includes(on.day)) out.add(t);
+  }
+  return out;
+};
+
 /** In the trash, itself or with its task */
 export const trashed = (records: LocalRecord[]) => {
   const gone = new Set(records.filter((r) => fieldsOf(r).deletedAt).map((r) => r.id));
@@ -657,6 +698,8 @@ export async function expectNewer(
   others?: {
     gone: Set<string>;
     twice: Set<string>;
+    /** Lines that may be in a task and in a day of it that was done (`linesOfDay`) */
+    written?: WrittenOn;
     mayLack?: (r: LocalRecord, file: string) => Promise<boolean>;
     /** Whether someone gave the task or comment the name or text it has here, under this ID of it */
     called?: (id: string, r: LocalRecord) => boolean;
@@ -924,6 +967,7 @@ export async function expectNewer(
     for (const r of having(b.records, t)) if (went(r.id)) were.add(as(r.id));
     if (having(end, t).length <= were.size) twice.add(t);
   }
+  for (const t of linesOfDay(end, others?.written ?? new Map())) twice.add(t);
   expect([...doubles(end)].filter((t) => !twice.has(t))).toEqual([]);
   const listsTwice = (rs: LocalRecord[]) => {
     const all = rs.filter((r) => typeOf(r) === 'list').map((r) => fieldsOf(r).name as string);
