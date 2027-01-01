@@ -233,14 +233,23 @@ export const INTENDED: {
 export const keyOf = (r: LocalRecord) =>
   typeOf(r) === 'key' ? (r.payload as unknown as { spaceId: string }).spaceId : '';
 
-/** Every string naming an old ID names the new one. */
+/** Every string naming an old ID names the new one, in `joined` (who takes part) the keys too. */
 export function swap(x: unknown, ids: Record<string, string>): unknown {
   if (typeof x === 'string') return ids[x] ?? x;
   if (Array.isArray(x)) return x.map((v) => swap(v, ids));
   if (x && typeof x === 'object')
-    return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, swap(v, ids)]));
+    return Object.fromEntries(
+      Object.entries(x).map(([k, v]) => {
+        const now = swap(v, ids);
+        return [k, k === 'joined' ? renamedKeys(now, ids) : now];
+      }),
+    );
   return x;
 }
+const renamedKeys = (x: unknown, ids: Record<string, string>) =>
+  x && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x).map(([k, v]) => [ids[k] ?? k, v]))
+    : x;
 
 /** These have an ID worked out from the user's keys and what they're about: another account's differ. */
 export const DERIVED = new Set([
