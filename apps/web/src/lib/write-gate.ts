@@ -89,7 +89,12 @@ export function noteRefused() {
 }
 /** Whether one was, once */
 export function takeRefused(): boolean {
-  const was = sessionStorage.getItem(REFUSED_KEY) !== null;
-  if (was) sessionStorage.removeItem(REFUSED_KEY);
-  return was;
+  // (Called as the app starts: blocked storage has no note, and mustn't stop it.)
+  try {
+    const was = sessionStorage.getItem(REFUSED_KEY) !== null;
+    if (was) sessionStorage.removeItem(REFUSED_KEY);
+    return was;
+  } catch {
+    return false;
+  }
 }
