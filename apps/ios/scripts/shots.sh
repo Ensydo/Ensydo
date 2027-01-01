@@ -355,6 +355,33 @@ record_each() {
   done
   stop_recording
 }
+# TRIAL ONLY, never to land: a held row's first menu on simulators that were started just now.
+k=0
+while [ "$SECONDS" -lt "${COLD_SECONDS:-2700}" ]; do
+  k=$((k + 1))
+  # Each job begins with another one.
+  if [ $(((k + ${part#tests-}) % 3)) = 0 ]; then arm=plain; else arm=ours; fi
+  tests="cold-$k testColdHold"
+  xcrun simctl shutdown "$sim" || true
+  xcrun simctl erase "$sim"
+  xcrun simctl boot "$sim"
+  xcrun simctl bootstatus "$sim" -b >/dev/null
+  xcrun simctl install "$sim" "$products/Ensydo.app"
+  xcrun simctl spawn "$sim" defaults write com.apple.keyboard.preferences \
+    DidShowContinuousPathIntroduction -bool true
+  scripts/drag-service.sh >/dev/null
+  echo " | round $k ($arm) at $SECONDS s: $(top -l 2 -s 2 -n 0 | grep '^CPU usage' | tail -1)"
+  rm -f /tmp/ensydo-still.json
+  TEST_RUNNER_ARM=$arm xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+    -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
+    -only-testing:EnsydoUITests/TourTests/testColdHold -resultBundlePath "$out/cold-$k.xcresult" 2>&1 |
+    tee "$out/cold-$k.log" | record_each || echo " | round $k: RED"
+  for what in touches redraws still; do cp /tmp/ensydo-$what.json "$out/cold-$k-$what.json" || true; done
+  python3 scripts/still.py "$out/cold-$k" || true
+  # Only the videos of the lost ones.
+  grep -q "LOST" "$out/cold-$k.log" || rm -f "$out/cold-$k.mp4"
+done
+exit 0
 if [ "$part" != pictures ]; then
   only=()
   while read -r _ test _; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"

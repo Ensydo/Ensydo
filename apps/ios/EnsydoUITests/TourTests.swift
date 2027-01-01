@@ -1839,6 +1839,59 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(columns.count > 1, "there's one column only")
   }
 
+  @MainActor func testColdHold() {
+    let plain = ProcessInfo.processInfo.environment["ARM"] == "plain"
+    let app = launch("-demo", "YES", "-list", "Groceries", "-plainmenus", plain ? "YES" : "NO")
+    let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    see(milk, "the list")
+    app.buttons["list menu"].tap()
+    app.buttons["view options"].tap()
+    let board = app.buttons["Board"].firstMatch
+    see(board, "the layouts")
+    look(1)
+    board.tap()
+    see(app.switches["Cards"].firstMatch, "that it can have cards")
+    app.switches["Cards"].firstMatch.switches.firstMatch.tap()
+    look(1)
+    closeOptions(app)
+    see(app.descendants(matching: .any)["column noSection"].firstMatch, "the tasks without a section")
+
+    // A second column, a swipe away; + adds to it.
+    app.swipeLeft()
+    let add = app.buttons["add column"]
+    see(add, "that a section can be added")
+    add.tap()
+    let name = app.alerts.textFields.firstMatch
+    see(name, "the section's name")
+    name.enter("Market")
+    app.alerts.buttons["Add"].tap()
+    let market = app.descendants(matching: .any)["section Market"].firstMatch
+    see(market, "the new column")
+    look(1)
+    // It's the column's menu, at its right edge: swiped only while that's outside the screen.
+    if market.frame.midX > app.frame.maxX { app.swipeLeft() }
+    app.buttons["add"].tap()
+    app.field("new task").enter("Peaches")
+    app.field("new task").typeText("\n")
+    look(1)
+    let peaches = app.descendants(matching: .any)["open Peaches"].firstMatch
+    see(peaches, "the new task")
+    look(1)
+    XCTAssertLessThan(
+      abs(peaches.frame.minX - market.frame.minX), app.frame.width, "it isn't in the column")
+
+    func hold(_ row: XCUIElement, _ what: String) {
+      let before = Touch.all.count
+      row.press(forDuration: 1.2)
+      let opened = app.buttons[plain ? "Plain" : "Section"].firstMatch.waitForExistence(timeout: 15)
+      Touch.tell("COLD \(plain ? "plain" : "ours") \(what): \(opened ? "OPENED" : "LOST")", Touch.all.dropFirst(before).first)
+      if opened { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.07)).tap() }
+      look(3)
+    }
+    hold(peaches, "first")
+    hold(peaches, "second")
+  }
+
   // @feature:board.columns
   // @feature:board.phone-swipe-columns
   // @feature:board.add-card
