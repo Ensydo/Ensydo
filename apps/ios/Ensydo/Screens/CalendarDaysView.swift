@@ -15,7 +15,7 @@ struct CalendarDaysView: View {
   @Environment(\.dynamicTypeSize) private var size
   @State private var page: Turning<CalendarDays>
   /// The first day; nil: today, also after midnight.
-  @State private var from: String?
+  @State private var from = Launch.calendarFrom
   /// Which way the page last turned: 1 on, -1 back.
   @State private var turn = 1
   @State private var at: ScrollPosition
@@ -99,16 +99,13 @@ struct CalendarDaysView: View {
     return (c.hour ?? 0) * 60 + (c.minute ?? 0)
   }
 
-  /// Several days are named by themselves, one by its month.
+  /// The days are named by themselves.
   private var name: String {
-    guard let shown = page.shown else {
-      // Not a month first that turns into the days; the line keeps its height.
-      return count > 1 ? " " : Words.month(of: Words.iso(.now))
+    // Until they're there the line keeps its height.
+    guard let days = page.shown?.days, let first = days.first, let last = days.last else {
+      return " "
     }
-    if count > 1, let first = shown.days.first, let last = shown.days.last {
-      return daysSpan(first.date, last.date, locale: Formats.shared.locale)
-    }
-    return Words.month(of: shown.from, year: shown.from.prefix(4) != shown.today.prefix(4))
+    return daysSpan(first.date, last.date, locale: Formats.shared.locale)
   }
 
   var body: some View {

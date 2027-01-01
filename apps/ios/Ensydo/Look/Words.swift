@@ -242,11 +242,9 @@ enum Words {
   }
 
   /// `2026-12-22` in the phone's time zone.
-  /// A day's month as a page's name, with its year where that isn't said elsewhere.
-  static func month(of iso: String, year: Bool = false) -> String {
-    let words = date(iso).formatted(
-      (year ? Date.FormatStyle().month(.wide).year() : .dateTime.month(.wide))
-        .locale(Formats.shared.locale))
+  /// A day's month as a page's name.
+  static func month(of iso: String) -> String {
+    let words = date(iso).formatted(.dateTime.month(.wide).locale(Formats.shared.locale))
     return words.prefix(1).uppercased() + words.dropFirst()
   }
 
