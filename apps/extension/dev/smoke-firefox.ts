@@ -289,7 +289,7 @@ try {
   // Again on the same page: not saved twice. Ticked off in Today: gone from the next snapshot.
   popup = await open(`popup.html?tab=${tabId}`);
   await until(popup, inPage(`return text().includes('Already in your tasks')`), 'Already saved');
-  await run(popup, inPage(`document.querySelector('[aria-label="Mark as done"]').click()`));
+  await run(popup, inPage(`document.querySelector('[aria-label^="Mark as done"]').click()`));
   await until(
     popup,
     inPage(`return !button(new RegExp('^' + ${JSON.stringify(ARTICLE_TITLE)} + '$'))`),
