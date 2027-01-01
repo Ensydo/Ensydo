@@ -258,7 +258,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     // lost, and others wrote under a newer key): of an older one than that, so
                     // that it comes back to the copy (AfgZ1ESQ).
                     let unread = n.pending.as_ref().map_or(0, |p| older_than(p.seq));
-                    if n.seq != 0 { n.seq } else { unread }
+                    // Changed since, and that's there already: the same, or a stop before it's
+                    // kept below (a full device, a kill) would lose it with this purge.
+                    let same = match (&n.payload, &r.payload) {
+                        (Some(now), Some(was)) => payloads_equal(now, was),
+                        (now, was) => now.is_some() == was.is_some(),
+                    };
+                    match n.seq {
+                        0 => unread,
+                        seq if same => seq,
+                        seq => older_than(seq),
+                    }
                 })
             };
             base_seq.insert(r.id.clone(), seq);
@@ -382,8 +392,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 continue;
             };
             // One copied before it was ever pushed has another device's edits too, where a sync
-            // brought them in: the purge is of the version with them, so the server has none
-            // to give back.
+            // brought them in. The server hands those back as well (purge_as), and what's the same
+            // in both is there once.
             let pulled = was.seq == 0 && !payloads_equal(now_payload, was_payload);
             if cur.rev == was.rev && !pulled {
                 continue;

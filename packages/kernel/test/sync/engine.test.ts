@@ -8082,9 +8082,9 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       server.seq = seq;
       const masterKey = await generateKey();
       const storage = new Cut();
-      const start = () =>
+      const start = (on: MemoryStorage = storage) =>
         SyncEngine.create({
-          storage,
+          storage: on,
           transport: server.transport(),
           userId,
           masterKey,
@@ -8129,6 +8129,59 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       expect((await fieldsOf(b, d.copy)).body).toBe('zero\none\ntwo\nthree');
       expect(await b.rescued()).toEqual([]);
     });
+
+    it.each([
+      ['stops', true],
+      ['has no room for a moment', false],
+    ])(
+      'takes an edit sent before the purge along wherever the next start %s (M7peWenK)',
+      async (_, killed) => {
+        let at = 0;
+        for (let hit = true; hit; at++) {
+          const c = await cutOff('only the lists');
+          await updateItem(c.tab, c.x, { title: 'renamed', body: 'one\nnoted\ntwo' });
+          await changeChecklist(c.tab, c.x, { op: 'add', text: 'listed' });
+          await c.tab.sync();
+          let writes = 0;
+          const stopping = new Proxy(c.storage, {
+            get(on, name) {
+              const value: unknown = Reflect.get(on, name, on);
+              if (typeof value !== 'function') return value;
+              const writing = /^(modify|remove|removeUnchanged|setMeta|updateMeta)$/.test(
+                String(name),
+              );
+              return (...args: unknown[]): unknown => {
+                if (writing && (killed ? writes++ >= at : writes++ === at))
+                  return Promise.reject(new Error('database or disk is full'));
+                return (value as (...args: unknown[]) => unknown).apply(on, args);
+              };
+            },
+          });
+          const e = await c.start(stopping).catch(() => undefined);
+          await e?.sync().catch(() => undefined);
+          hit = writes > at;
+          const [a, b] = [await c.start(), await c.start(new MemoryStorage())];
+          for (const e of [a, b, a]) await e.sync();
+          for (const e of [a, b]) {
+            const left = (await contents(e)) as unknown[][];
+            expect(
+              left.filter((r) => r[1] === c.from),
+              `at ${at}`,
+            ).toEqual([]);
+            const { title, body } = await fieldsOf(e, c.copy);
+            const lines = (body as string).split('\n').filter(Boolean);
+            expect([title, ...lines], `at ${at}`).toEqual([
+              'renamed',
+              'one',
+              'noted',
+              'two',
+              '- [ ] listed',
+            ]);
+          }
+        }
+        expect(at).toBeGreaterThan(10);
+      },
+    );
 
     it('takes it along without a server too', async () => {
       const c = await cutOff(false);
