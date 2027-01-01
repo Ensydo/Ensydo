@@ -99,8 +99,15 @@ struct CalendarDaysView: View {
     return (c.hour ?? 0) * 60 + (c.minute ?? 0)
   }
 
+  /// Several days are named by themselves, one by its month.
   private var name: String {
-    guard let shown = page.shown else { return Words.month(of: Words.iso(.now)) }
+    guard let shown = page.shown else {
+      // Not a month first that turns into the days; the line keeps its height.
+      return count > 1 ? " " : Words.month(of: Words.iso(.now))
+    }
+    if count > 1, let first = shown.days.first, let last = shown.days.last {
+      return daysSpan(first.date, last.date, locale: Formats.shared.locale)
+    }
     return Words.month(of: shown.from, year: shown.from.prefix(4) != shown.today.prefix(4))
   }
 
