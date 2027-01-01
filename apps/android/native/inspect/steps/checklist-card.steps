@@ -1,0 +1,100 @@
+# An open task's checklist (7LkRk0aN): its lines close together, the red x on the one being typed in, a line held and
+# dragged, a swipe; and no comment field where no one else is in the list, until the menu's Comment asks for it.
+app compile
+wait 8000
+tap "row:Call the dentist"
+wait 1500
+hidden comment-field
+tap checklist-toggle
+wait 1500
+type "Skadis hinter Schreibtisch oder links vom Fenster"
+key ENTER
+wait 800
+type "Screws"
+key ENTER
+wait 800
+type "Spirit level"
+key ENTER
+wait 800
+type "Pencil"
+key ENTER
+wait 800
+type "Dowels"
+key ENTER
+wait 800
+# (After a restart a tip on checklists covers the lines: a touch on the first one puts it away.)
+tap "~checklist-text-[1]"
+wait 1200
+tap "~checklist-check-[5]"
+wait 1200
+back
+wait 1500
+shot lines
+tap "~checklist-text-[2]"
+wait 1500
+shot typing
+back
+wait 1200
+# Held, a line lifts and goes along with the finger; the card stays where it is.
+record start hold-drag
+finger down "~checklist-text-[1]"
+wait 900
+shot held
+finger move +0%,+6% 700
+wait 400
+finger move +0%,+6% 700
+wait 400
+shot dragged
+finger up
+wait 1500
+record stop
+shot dropped
+# The line being typed in: its word held is selected, as ever.
+tap "~checklist-text-[1]"
+wait 1200
+hold "~checklist-text-[1]@8%,50%" 900
+wait 1200
+shot selected
+back
+wait 800
+# Held beside its words it goes along too, still being typed in, the keyboard open.
+tap "~checklist-text-[1]"
+wait 1200
+record start drag-typing
+finger down "~checklist-text-[1]@80%,50%"
+wait 900
+finger move +0%,+6% 700
+wait 400
+shot dragged-typing
+finger up
+wait 1500
+record stop
+shot dropped-typing
+# The red x, line after line: each time the cursor goes to the line above, the keyboard stays, and Undo is
+# over it: it brings the last one back.
+tap "~checklist-text-[4]"
+wait 1200
+type " 2B"
+record start remove
+tap "~checklist-remove-"
+wait 1500
+shot removed-one
+tap "~checklist-remove-"
+wait 1500
+shot removed
+tap undo-toast-undo
+wait 1500
+record stop
+shot removed-undone
+tasks removed
+back
+wait 1200
+swipe "~checklist-text-[1]@90%,50%" -60%,+0%
+wait 1500
+shot swiped
+tap detail-more
+wait 1200
+tap menu-comment
+wait 4000
+shot comment-asked
+tasks end

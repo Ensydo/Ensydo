@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.IntentSender
 import android.content.res.Configuration
 import android.graphics.Color
+import android.view.ActionMode
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
@@ -77,6 +78,7 @@ import com.ensydo.nativeapp.screens.settings.SettingsModel
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.ui.AskedReportSheet
 import com.ensydo.nativeapp.ui.EnsydoApp
+import com.ensydo.nativeapp.ui.TextMenu
 import com.ensydo.nativeapp.ui.shownServer
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.AppearanceStore
@@ -475,6 +477,16 @@ class MainActivity : ComponentActivity() {
         if (moving) return
         lock.resumed()
         lockHost.resumed()
+    }
+
+    override fun onActionModeStarted(mode: ActionMode) {
+        super.onActionModeStarted(mode)
+        TextMenu.started(mode)
+    }
+
+    override fun onActionModeFinished(mode: ActionMode) {
+        super.onActionModeFinished(mode)
+        TextMenu.finished(mode)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
