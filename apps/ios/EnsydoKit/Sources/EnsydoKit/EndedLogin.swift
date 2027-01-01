@@ -107,6 +107,7 @@ extension Session {
     try? keys.delete(Self.over)
     kept = nil
     left = nil
+    changeLost = false
     phase = .welcome
   }
 

@@ -623,6 +623,8 @@ public final class Session {
   @ObservationIgnored var unsent: [String: Unsent] = [:]
   /// The profile is on its way out: nothing else may take it there too.
   @ObservationIgnored var lettingGo = false
+  /// A change was refused meanwhile: the core takes none after it counted what isn't synced yet.
+  @ObservationIgnored private var refusedLeaving = false
   /// The sync that's running left something out.
   @ObservationIgnored private var leftOut = false
   /// The server's event stream is up: another device's changes come at once.
@@ -1299,6 +1301,7 @@ public final class Session {
     guard force || dropping || open == 0 else { return .files(open) }
     lettingGo = true
     defer { lettingGo = false }
+    (changeLost, refusedLeaving) = (false, false)
     // The core syncs once more itself; nothing else may in between.
     stopSync()
     try? keys.write(Self.leaving, Data(profile.store.utf8))
@@ -1314,12 +1317,15 @@ public final class Session {
       return .failed(result["code"]?.string ?? "failed")
     }
     await gone(profile, .loggedOut)
+    if refusedLeaving { changeLost = true }
     return .signedOut
   }
 
   /// How the last profile went, for the start screen to say.
   public enum Left: Hashable, Sendable { case loggedOut, deleted }
   public internal(set) var left: Left?
+  /// A change came too late for the log-out, for the start screen to say: it's saved nowhere.
+  public internal(set) var changeLost = false
 
   /// The core emptied the store: nothing of the profile stays here.
   private func gone(_ profile: Profile, _ why: Left? = nil) async {
@@ -1626,6 +1632,7 @@ public final class Session {
     }
     leave(await files.offerLeft(), in: profile.store)
     if profile.server != nil { await askLocalTasks() }
+    changeLost = false
     phase = .open
     tellFeedback("start")
     // An account's comes after its sync, with what other devices changed.
@@ -1977,7 +1984,12 @@ public final class Session {
   /// once it's written and, with an account, sent, or after a while without an answer.
   public func act(_ action: NoticeAction, on target: NoticeTarget) async {
     await start()
-    guard phase == .open, let id = target.ids.first else { return }
+    guard phase == .open, let id = target.ids.first else {
+      // Tapped as the log-out was going through.
+      if left == .loggedOut, action != .seen { changeLost = true }
+      return
+    }
+    let store = kept?.store
     await within(.seconds(3)) { self.alarms.shown.model != nil }
     let before = alarms.shown.model
     var event: [String: JSON] = ["feature": "reminder", "now": now]
@@ -1990,7 +2002,18 @@ public final class Session {
         "event": "seen", "ids": .array(target.ids.map(JSON.string)), "at": .int(Int64(target.at)),
       ]) { $1 }
     }
-    guard case .done(_, nil) = await run(.object(event), call: "reminder") else { return }
+    while true {
+      guard phase == .open, kept?.store == store else {
+        if action != .seen, phase != .open { changeLost = true }
+        return
+      }
+      if case .done(_, nil) = await run(.object(event), call: "reminder") { break }
+      // Refused for its own sake, or because the account is being logged out: one that's called
+      // off lets it in, after another it's lost.
+      guard lettingGo || kept?.store != store, !Task.isCancelled else { return }
+      problem = nil
+      while lettingGo, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
+    }
     // iOS stops the app again right after this: the snooze or a repeating task's next reminder
     // must be with iOS by then.
     if action != .seen, let reminders {
@@ -2611,6 +2634,8 @@ public final class Session {
           } else {
             problem = error
           }
+          // (A notification's button says it itself, in `act`; one only swiped away changes nothing.)
+          if lettingGo, name != "reminder" { refusedLeaving = true }
         }
       } else if name == "guide" {
         guide.answer(call)

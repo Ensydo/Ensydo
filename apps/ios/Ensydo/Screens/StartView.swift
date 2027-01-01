@@ -25,13 +25,15 @@ struct StartView: View {
         .multilineTextAlignment(.center)
         .padding(.top, 10)
       Spacer(minLength: 40)
-      if let left = session.left {
-        Group {
-          switch left {
+      if session.left != nil || session.changeLost {
+        VStack(spacing: 4) {
+          switch session.left {
           case .loggedOut:
             Text("You’re logged out. The copy of your data on this device was removed.")
           case .deleted: Text("Your account was deleted.")
+          case nil: EmptyView()
           }
+          if session.changeLost { Text("Your last change wasn’t saved.") }
         }
         .type(Typography.xs).foregroundStyle(Tone.mutedForeground)
         .multilineTextAlignment(.center)

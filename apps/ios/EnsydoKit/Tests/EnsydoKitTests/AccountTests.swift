@@ -968,6 +968,84 @@ struct AccountTests {
     other.close()
   }
 
+  /// A notification's Done while the account is being logged out goes up with the rest, or the start
+  /// screen says that it was lost: at whichever point of the log-out it comes.
+  // @feature:account.logout @feature:reminders.snooze
+  @Test func aDoneDuringTheLogOutGoesAlongOrIsSaid() async throws {
+    let server = try #require(server)
+    let desk = await Device().session()
+    #expect(await desk.signUp(server: server, email: email, password: password) == .signedIn)
+    defer { desk.close() }
+    try await wait("the Inbox") { desk.browse.shown.model?.inbox != nil }
+    var lost = 0
+    for ms in [0, 2, 5, 10, 15, 20, 30, 40, 60, 80, 120, 160] {
+      let id = try #require(await desk.add("Call Grandma tomorrow 18:00", from: .today))
+      #expect(await desk.sync())
+      let phone = Device()
+      let center = ReminderTests.Center()
+      let s = Session(keys: phone.keys, folder: phone.folder, notices: center)
+      await s.start()
+      #expect(await s.signIn(server: server, email: email, password: password) == .signedIn)
+      #expect(await s.sync())
+      try await wait("the reminder") { center.of(id) != nil }
+      let target = try #require(center.of(id)?.target)
+      let out = Task { await s.signOut() }
+      try await Task.sleep(for: .milliseconds(ms))
+      await s.act(.done, on: target)
+      #expect(await out.value == .signedOut)
+      #expect(await desk.sync())
+      let there = ScreenModel<TaskCard>(.task(id), desk.hub)
+      let running = Task { await there.run() }
+      defer { running.cancel() }
+      try await wait("the task") { there.shown.model != nil }
+      if s.changeLost { lost += 1 }
+      #expect(there.shown.model?.row.done == !s.changeLost, "after \(ms) ms")
+      // It's said once: the next account here has nothing to do with it.
+      if s.changeLost, lost == 1 {
+        #expect(await s.signIn(server: server, email: email, password: password) == .signedIn)
+        #expect(!s.changeLost)
+      }
+    }
+    print("lost with a word: \(lost) of 12")
+  }
+
+  /// One that's called off lets the change in that came meanwhile.
+  // @feature:account.logout @feature:reminders.snooze
+  @Test func aDoneDuringALogOutCalledOffIsKept() async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let center = ReminderTests.Center()
+    let s = Session(keys: phone.keys, folder: phone.folder, notices: center)
+    await s.start()
+    #expect(await s.signUp(server: server, email: email, password: password) == .signedIn)
+    try await wait("the Inbox") { s.browse.shown.model?.inbox != nil }
+    let id = try #require(await s.add("Call Grandma tomorrow 18:00", from: .today))
+    #expect(await s.sync())
+    try await wait("the reminder") { center.of(id) != nil }
+    let target = try #require(center.of(id)?.target)
+    // Its login ends on the server, so nothing more goes up.
+    let profile = try JSON(text: String(decoding: #require(phone.keys.read("profile")), as: UTF8.self))
+    var request = URLRequest(url: server.appendingPathComponent("api/auth/logout"))
+    request.httpMethod = "POST"
+    let token = try #require(profile["token"]?.string)
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+    _ = try await URLSession.shared.data(for: request)
+    _ = try #require(await s.createList("Home"))
+    let out = Task { await s.signOut() }
+    await s.act(.done, on: target)
+    guard case .unsynced = await out.value else {
+      Issue.record("changes were dropped without a word")
+      return
+    }
+    let card = ScreenModel<TaskCard>(.task(id), s.hub)
+    let running = Task { await card.run() }
+    defer { running.cancel() }
+    try await wait("the task done") { card.shown.model?.row.done == true }
+    #expect(!s.changeLost)
+    #expect(await s.signOut(force: true) == .signedOut)
+    s.close()
+  }
+
   /// By itself, without asking: off screen it waits until the app is shown, and what's typed until
   /// then is kept for the next log-in.
   // @feature:account.login
