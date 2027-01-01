@@ -170,7 +170,12 @@ class SignInPagesRealCoreTest : NotesComposeTest() {
                             s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
                         }
                     }
-                    while (true) waiting += socket.accept()
+                    while (true) {
+                        val s = socket.accept()
+                        waiting += s
+                        // Taken just as [close] went through those waiting: closed here, or its asker waits for its own limit.
+                        if (socket.isClosed) s.close()
+                    }
                 }
             }
         }
