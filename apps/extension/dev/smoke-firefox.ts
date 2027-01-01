@@ -337,7 +337,7 @@ try {
   const beforeLogout = targets.length;
   await run(
     app,
-    inPage(`const account = document.querySelector('[aria-label="Account"]');
+    inPage(`const account = document.querySelector('button[aria-label^="Account"]');
       account.focus();
       account.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       const item = () => [...document.querySelectorAll('[role=menuitem]')].find((i) => /^Log out$/.test(i.textContent.trim()));
