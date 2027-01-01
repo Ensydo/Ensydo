@@ -329,7 +329,8 @@ record_each() {
       test=${test%%]*}
       name=$(awk -v test="$test" '$2 == test { print $1 }' <<<"$tests")
       # The last test's touches: this one may launch the app without the log.
-      rm -f /tmp/ensydo-touches.json /tmp/ensydo-focus.json /tmp/ensydo-redraws.json
+      rm -f /tmp/ensydo-touches.json /tmp/ensydo-focus.json /tmp/ensydo-redraws.json \
+        /tmp/ensydo-still.json
       # Emptied here, not by the job: it would still hold the last one's words for a moment.
       : >"$recorder_says"
       xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name.mp4" </dev/null 2>"$recorder_says" &
@@ -342,8 +343,10 @@ record_each() {
         python3 scripts/touches.py "$name" || true
         python3 scripts/focus.py "$name" || true
         python3 scripts/redraws.py "$name" || true
+        python3 scripts/still.py "$name" || true
         cp /tmp/ensydo-touches.json "$out/$name-touches.json" 2>/dev/null || true
         cp /tmp/ensydo-redraws.json "$out/$name-redraws.json" 2>/dev/null || true
+        cp /tmp/ensydo-still.json "$out/$name-still.json" 2>/dev/null || true
         stacks "$name"
         ;;
       esac
