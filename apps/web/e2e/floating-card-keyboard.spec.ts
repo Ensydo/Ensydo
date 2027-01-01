@@ -53,7 +53,8 @@ test(
       await s.set(s.inbox, { view: { group: 'none', sort: 'title', dir: 'asc' } });
     });
     const card = a.getByTestId('new-task-card');
-    const title = card.getByLabel('Title');
+    // (Exact: the card is named after its task, and the one typed below has "title" in it.)
+    const title = card.getByLabel('Title', { exact: true });
     // Far down a long sorted list: + floats the card over the page.
     await tasks(a).filter({ hasText: 'Task 40' }).scrollIntoViewIfNeeded();
     await expect(tasks(a).filter({ hasText: /^Task 1$/ })).not.toBeInViewport();
@@ -96,6 +97,7 @@ test(
     await title.fill(
       'A new task with a title long enough to wrap onto a second line and a third one',
     );
+    await expect(card.getByTestId('task-detail')).toHaveAccessibleName(/A new task with a title/);
     await onKeyboard(a);
     await title.press('Enter');
     await expect(card).toHaveCount(0);
