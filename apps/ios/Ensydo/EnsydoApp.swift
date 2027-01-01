@@ -8,6 +8,21 @@ struct EnsydoApp: App {
   @State private var session = Launch.session()
   @Environment(\.scenePhase) private var scene
 
+  #if targetEnvironment(simulator)
+    // TRIAL, never to land: where the log's copies go, and with -mute YES, to nowhere.
+    init() {
+      let kind = lseek(2, 0, SEEK_CUR) < 0 ? "a pipe or a terminal" : "a file"
+      let names = ProcessInfo.processInfo.environment
+        .filter { $0.key.contains("ACTIVITY") || $0.key.contains("LOG") || $0.key.contains("STD") }
+        .map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " ")
+      try? "its stderr is \(kind), env \(names)"
+        .write(toFile: "/tmp/ensydo-env.txt", atomically: true, encoding: .utf8)
+      guard UserDefaults.standard.bool(forKey: "mute") else { return }
+      let nowhere = open("/dev/null", O_WRONLY)
+      if nowhere >= 0 { dup2(nowhere, 2) }
+    }
+  #endif
+
   var body: some Scene {
     WindowGroup {
       RootView()

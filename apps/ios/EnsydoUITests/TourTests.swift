@@ -28,6 +28,65 @@ nonisolated final class TourTests: XCTestCase {
       app.buttons["view more"].waitForNonExistence(timeout: 15), "the options are still open")
   }
 
+  // TRIAL, never to land: how long the app stands still as the new task opens, and who keeps the keyboard.
+  @MainActor func testTrialMirror() {
+    let given = ProcessInfo.processInfo.environment
+    let way = given["WAY"] ?? "?"
+    for round in 1...(Int(given["TIMES"] ?? "") ?? 1) {
+      for name in ["still", "focus"] {
+        try? FileManager.default.removeItem(atPath: "/tmp/ensydo-\(name).json")
+      }
+      let app = launch("-demo", "YES", "-mute", given["MUTE"] ?? "NO")
+      let add = app.buttons["new task"].firstMatch
+      let there = add.waitForExistence(timeout: 30)
+      if there { add.tap() }
+      let keys = app.keyboards.firstMatch.waitForExistence(timeout: 15)
+      look(3)
+      let kept = app.keyboards.firstMatch.exists
+      let says = (try? String(contentsOfFile: "/tmp/ensydo-env.txt", encoding: .utf8)) ?? "?"
+      print(
+        " | MIRROR \(way) \(round) there \(there) keys \(keys) kept \(kept)"
+          + " \(stood()) focus [\(focused())]")
+      if round == 1 { print(" | ENV \(way) \(says)") }
+      app.terminate()
+    }
+  }
+
+  private func entries(_ name: String) -> [[String: Any]] {
+    guard let data = FileManager.default.contents(atPath: "/tmp/ensydo-\(name).json"),
+      let all = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+    else { return [] }
+    return all
+  }
+
+  private func focused() -> String {
+    let all = entries("focus")
+    let first = all.first?["at"] as? Double ?? 0
+    return all.map { one in
+      let at = (one["at"] as? Double ?? 0) - first
+      return String(format: "%.2f ", at) + (one["what"] as? String ?? "?")
+    }.joined(separator: ", ")
+  }
+
+  private func stood() -> String {
+    var total = 0.0
+    var longest = 0.0
+    var looks = 0
+    var writing = 0
+    for one in entries("still") {
+      let took = (one["to"] as? Double ?? 0) - (one["from"] as? Double ?? 0)
+      total += took
+      longest = max(longest, took)
+      for look in one["looks"] as? [[String: Any]] ?? [] {
+        looks += 1
+        let stack = look["stack"] as? [String] ?? []
+        if stack.contains(where: { $0.contains("writev") }) { writing += 1 }
+      }
+    }
+    return String(
+      format: "stood %.2f longest %.2f looks %d writing %d", total, longest, looks, writing)
+  }
+
   // @feature:tasks.complete
   // @feature:tasks.undo
   // @feature:tasks.add

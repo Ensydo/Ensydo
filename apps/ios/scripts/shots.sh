@@ -365,6 +365,53 @@ record_each() {
   done
   stop_recording
 }
+# TRIAL, never to land. Fixed beforehand: five ways, taking turns, 4 blocks of 6 launches each.
+# now: as today. plain: our listener without debug lines. none: no listener of ours.
+# mute: as today, the app's stderr to nowhere. both: plain and mute.
+# The copying is the cause if "mute" stands still less than half as long as "now" (medians); our
+# listener has a part in it if "none" does. Else open.
+rm -f "$out/trial.log"
+hark() {
+  local level=()
+  [ "$1" = debug ] && level=(--level debug)
+  xcrun simctl spawn "$sim" log stream ${level[@]+"${level[@]}"} --style compact --predicate 'process == "druid" OR
+    (process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard") OR
+    ((process == "Ensydo" OR process == "SpringBoard") AND
+      (category CONTAINS[c] "drag" OR subsystem CONTAINS[c] "drag")) OR
+    (process == "backboardd" AND (eventMessage CONTAINS "digitizer did disappear" OR
+      eventMessage CONTAINS "canceling paths contacts"))' \
+    </dev/null >"$out/says-$2.txt" 2>&1 &
+  listener=$!
+}
+ways=(now plain none mute both)
+for block in 0 1 2 3; do
+  for turn in 0 1 2 3 4; do
+    way=${ways[$(((turn + block) % 5))]}
+    listener=
+    case $way in
+    now | mute) hark debug "$way-$block" ;;
+    plain | both) hark plain "$way-$block" ;;
+    esac
+    mute=NO
+    case $way in mute | both) mute=YES ;; esac
+    sleep 2
+    TEST_RUNNER_WAY=$way TEST_RUNNER_MUTE=$mute TEST_RUNNER_TIMES=6 \
+      xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+      -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
+      -only-testing:EnsydoUITests/TourTests/testTrialMirror 2>&1 | tee -a "$out/trial.log" |
+      grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
+    if [ -n "$listener" ]; then
+      kill "$listener" || true
+      wait "$listener" 2>/dev/null || true
+      for what in signalKeyboardChanged keyboardArbiterClientHandle handleKeyboardChange "canceling paths" \
+        "digitizer did" druid; do
+        echo " | HEARD $way $block: $what $(grep -c "$what" "$out/says-$way-$block.txt" || true)"
+      done
+      gzip -f "$out/says-$way-$block.txt"
+    fi
+  done
+done
+exit 0
 if [ "$part" != pictures ]; then
   only=()
   while read -r _ test _; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"
