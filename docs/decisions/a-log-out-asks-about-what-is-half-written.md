@@ -9,4 +9,6 @@
   people wait for a sync that never takes it.
 - **Empty ones, and those of a task that's gone, don't count.** **Why:** there's nothing to lose, or
   nothing the person could look at.
+- **One that can't be read counts.** **Why:** asked once too often costs a tap, and told to go ahead it
+  still logs out.
 - Local mode's "Delete everything" asks every time anyway and says that everything goes.

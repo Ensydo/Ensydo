@@ -58,3 +58,28 @@ it('leaves out empty ones, those of something gone and files waiting for the ser
   expect(await halfWritten(db, engine)).toBe(false);
   expect(await halfWritten(null, null)).toBe(false);
 });
+
+it('counts a kept one that can’t be read (tCnzQpJp)', async () => {
+  const damage = (key: string) => db.drafts.put({ key, s: new Uint8Array(40) } as never);
+  await damage('file:t:1');
+  expect(await halfWritten(db, engine)).toBe(false);
+  for (const key of ['new', 'comment:t', 'comment-edit:t:c']) {
+    await damage(key);
+    expect(await halfWritten(db, engine), key).toBe(true);
+    expect(await halfWritten(db, null), key).toBe(true);
+    await db.drafts.delete(key);
+  }
+  expect(await halfWritten(db, engine)).toBe(false);
+});
+
+it('counts when the keys, or the records they belong to, can’t be read (tCnzQpJp)', async () => {
+  const fails = () => Promise.reject(new Error('disk'));
+  const only = (over: object) => ({ storage: { ...engine.storage, ...over } }) as never;
+  await put('comment:gone', 'Oat milk');
+  expect(await halfWritten(db, engine)).toBe(false);
+  expect(await halfWritten(db, only({ get: fails }))).toBe(true);
+  expect(await halfWritten(db, only({ all: fails }))).toBe(true);
+  await db.drafts.clear();
+  vi.spyOn(sealed(db).drafts, 'primaryKeys').mockImplementation(fails);
+  expect(await halfWritten(db, engine)).toBe(true);
+});
