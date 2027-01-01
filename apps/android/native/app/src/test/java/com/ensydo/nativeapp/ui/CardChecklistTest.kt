@@ -595,6 +595,25 @@ class CardChecklistTest {
         assertFalse(focused("checklist-text-c1"))
     }
 
+    // The phone locked with a line held: it goes back, as no one dropped it.
+    // @feature:tasks.checklist
+    @Test
+    fun aCancelledDragMovesNothing() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(5) { moveBy(Offset(0f, 44f)) }
+            cancel()
+        }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), heard)
+        // And it can be dragged again.
+        holdAndDrag("checklist-text-c1", 220f)
+        assertEquals(listOf("t1:Move(line=c1, to=1)"), heard)
+    }
+
     // A done line has no place to go to, and one being typed in stays (its text is selected when that's held).
     // @feature:tasks.checklist
     @Test
