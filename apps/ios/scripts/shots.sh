@@ -378,10 +378,12 @@ go() {
   cp /tmp/ensydo-touches.json "$out/$1-$2-$5-$6-touches.json" || true
   for one in "${burn[@]:-}"; do [ -z "$one" ] || kill "$one" || true; done
 }
-go testTrialRows 3 50 720 NO YES
-go testTrialRows 3 50 600 NO NO
-go testTrialOptions 3 60 0 NO NO
-go testTrialRows 0 5 900 YES YES
+for deaf in NO YES; do
+  export TEST_RUNNER_DEAF=$deaf
+  echo " | DEAF $deaf"
+  go testTrialSheet 3 80 0 NO NO
+  go testTrialOptions 3 50 0 NO NO
+done
 kill "$says" || true
 gzip -f "$out/cancels.txt"
 kill -INT "$video" || true; sleep 5

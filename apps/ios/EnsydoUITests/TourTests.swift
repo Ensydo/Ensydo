@@ -110,10 +110,44 @@ nonisolated final class TourTests: XCTestCase {
     }
   }
 
+  /// TRIAL, never to land: a new task half typed, its sheet closed by a tap beside it, again and again.
+  @MainActor func testTrialSheet() {
+    let env = ProcessInfo.processInfo.environment
+    let times = Int(env["TIMES"] ?? "") ?? 2
+    let app = launch("-demo", "YES", "-deaf", env["DEAF"] ?? "NO")
+    let task = app.field("new task")
+    var lost = 0
+    for turn in 1...times {
+      see(app.buttons["add"].firstMatch, "the plus")
+      app.buttons["add"].firstMatch.tap()
+      see(task, "a new task")
+      if turn == 1 { task.enter("Half a thou") }
+      // Longer now and then: the red one had stood for half a minute.
+      look(turn.isMultiple(of: 10) ? 25 : 1)
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+      let closed = task.waitForNonExistence(timeout: 6)
+      let touch = Touch.all.last
+      if closed && turn > 2 { continue }
+      Touch.tell("turn \(turn), closed \(closed)", touch)
+      Self.told(touch)
+      if closed { continue }
+      lost += 1
+      for again in 2...6 where task.exists {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        let closed = task.waitForNonExistence(timeout: 4)
+        Touch.tell("turn \(turn), tap \(again), closed \(closed)", Touch.all.last)
+        Self.told(Touch.all.last)
+      }
+      guard !task.exists else { break }
+    }
+    print(" | LOST \(lost) of \(times)")
+  }
+
   /// TRIAL, never to land: the view options closed by a tap beside them, again and again.
   @MainActor func testTrialOptions() {
     let times = Int(ProcessInfo.processInfo.environment["TIMES"] ?? "") ?? 2
-    let app = launch("-demo", "YES", "-tab", "lists")
+    let deaf = ProcessInfo.processInfo.environment["DEAF"] ?? "NO"
+    let app = launch("-demo", "YES", "-tab", "lists", "-deaf", deaf)
     func find(_ row: XCUIElement) {
       for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
       for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeDown() }

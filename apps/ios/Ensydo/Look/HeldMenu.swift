@@ -96,7 +96,7 @@ nonisolated enum Finger {
 
 extension View {
   /// Once, around the whole app: what a `HeldMenu` needs.
-  func hearsFingers() -> some View { background { FingerEar() } }
+  func hearsFingers() -> some View { background { if !UserDefaults.standard.bool(forKey: "deaf") { FingerEar() } } }
 }
 
 private struct FingerEar: UIViewRepresentable {
