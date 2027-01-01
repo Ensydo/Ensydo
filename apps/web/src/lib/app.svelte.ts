@@ -23,7 +23,7 @@ import {
 import { feedback } from './feedback.svelte';
 import { keepWhat, syncFlow } from './sync-flow.svelte';
 import { forgetAgentNames } from './agent-names.svelte';
-import { forgetAddress, forgetPlaces } from './forget-places';
+import { forgetAccountNotes, forgetAddress, forgetPlaces } from './forget-places';
 import { forgetRecentErrors, reportError } from './report';
 import { sendFeedback } from './send-feedback.svelte';
 import * as api from './api';
@@ -951,6 +951,8 @@ class App {
         // Usage statistics' yes or no and the device's ID (usage-stats.ts): the next person is asked
         for (const key of ['ensydo:usage-share', 'ensydo:usage-device', 'ensydo:usage-days'])
           localStorage.removeItem(key);
+        // When it last synced, what it was told of activity and the like, kept by its ID
+        if (this.me) forgetAccountNotes(this.me.id);
         // The synced settings' copies: the next account would take them over as its own
         this.prefs.forget();
       }
