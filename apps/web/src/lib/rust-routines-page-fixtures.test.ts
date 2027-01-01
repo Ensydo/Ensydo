@@ -316,7 +316,10 @@ function page(all: Habit[], look: Look, me: string | null, ws: 0 | 1) {
       ? [NO_CATEGORY, ...shownCats.map((c) => c.id), SHARED_WITH_ME]
       : [ONLY_ME, ...realLists.map((l) => `list:${l.id}`), WITH_PEOPLE];
   const isCategory = (k: string) => by === 'category' && k !== NO_CATEGORY && k !== SHARED_WITH_ME;
-  const groups = groupKeys.map((key) => ({ key, routines: ids[key] ?? [] }));
+  // (As the page shows them: one without routines only when it's a category.)
+  const groups = groupKeys
+    .map((key) => ({ key, routines: ids[key] ?? [] }))
+    .filter((g) => g.routines.length > 0 || g.key === NO_CATEGORY || isCategory(g.key));
   const headed = groups.some(
     (g) =>
       g.key !== NO_CATEGORY && g.key !== ONLY_ME && (isCategory(g.key) || g.routines.length > 0),
@@ -337,7 +340,9 @@ function page(all: Habit[], look: Look, me: string | null, ws: 0 | 1) {
     }),
   );
   return {
-    lists: realLists.map((l) => ({ id: l.id, name: listName(l.id) })),
+    lists: realLists
+      .filter((l) => groups.some((g) => g.key === `list:${l.id}`))
+      .map((l) => ({ id: l.id, name: listName(l.id) })),
     groups,
     headed,
     allHidden,
