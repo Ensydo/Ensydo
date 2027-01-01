@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DexieStorage, EnsydoDb } from './storage';
-import { closeWrites, writing } from './write-gate';
+import { closeWrites, noteRefused, takeRefused, writing } from './write-gate';
 
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 
@@ -113,5 +113,31 @@ describe('another tab’s or the service worker’s storage while one logs out',
     open!();
     await write;
     expect(await storage.getMeta('cursors')).toBe('{"a":1}');
+  });
+});
+
+describe('the note of a refused change', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is there once', () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+      removeItem: (k: string) => void kept.delete(k),
+    });
+    expect(takeRefused()).toBe(false);
+    noteRefused();
+    expect(takeRefused()).toBe(true);
+    expect(takeRefused()).toBe(false);
+  });
+
+  it("doesn't stop the start where storage is blocked", () => {
+    const blocked = () => {
+      throw new DOMException('denied', 'SecurityError');
+    };
+    vi.stubGlobal('sessionStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
+    noteRefused();
+    expect(takeRefused()).toBe(false);
   });
 });
