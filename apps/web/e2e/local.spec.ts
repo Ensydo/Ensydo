@@ -642,6 +642,7 @@ const answers = {
   'takes new accounts': { signup: true },
   'takes no new accounts': { signup: false, inviteOnly: true },
   "can't be reached": null,
+  'answers with an error': 503,
 } as const;
 
 /**
@@ -659,6 +660,19 @@ const recordPlaces = () => {
     requestAnimationFrame(look);
   };
   requestAnimationFrame(look);
+};
+
+/**
+ * On a page opened with `hold-by-hand`, the moment without a form (LoginScreen's HOLD_MOVE_MS) is
+ * over when the test says so: on a slow machine it would end before the answer that belongs in it.
+ */
+const holdByHand = () => {
+  if (sessionStorage.getItem('hold-by-hand') === null) return;
+  const ends: (() => void)[] = [];
+  (window as unknown as { ends: typeof ends }).ends = ends;
+  const real = window.setTimeout;
+  window.setTimeout = ((end: () => void, ms?: number, ...rest: unknown[]) =>
+    ms === 1000 ? -ends.push(end) : real(end, ms, ...rest)) as typeof window.setTimeout;
 };
 
 for (const [server, offers] of Object.entries(answers)) {
@@ -680,10 +694,12 @@ for (const [server, offers] of Object.entries(answers)) {
     let wait: () => Promise<unknown>;
     await a.route('**/api/auth/methods', async (route) => {
       await wait();
-      if (offers) await route.fulfill({ json: { ...body, ...offers } });
+      if (offers === 503) await route.fulfill({ status: 503 });
+      else if (offers) await route.fulfill({ json: { ...body, ...offers } });
       else await route.abort();
     });
     await a.addInitScript(recordPlaces);
+    await a.addInitScript(holdByHand);
     const isAsked = (r: Request) => r.url().endsWith('/api/auth/methods');
     const answered = () =>
       offers
@@ -698,12 +714,31 @@ for (const [server, offers] of Object.entries(answers)) {
       );
     };
 
-    // A moment after the screen opened.
+    // Only a server that says it takes no new accounts leaves just the login.
+    const signUp = a.getByRole('heading', { name: 'Create your account' });
+    const noSignUp = offers !== null && offers !== 503 && !offers.signup;
+    const rightForm = async () => {
+      await drawnOnce();
+      await expect(signUp).toBeVisible({ visible: !noSignUp });
+      await expect(a.getByTestId('tab-signup')).toBeVisible({ visible: !noSignUp });
+      await expect(a.getByTestId('tab-login')).toBeVisible({ visible: !noSignUp });
+    };
+
+    // Within the moment without a form, and still so once that is over.
     wait = () => new Promise((r) => setTimeout(r, 200));
     const soon = answered();
+    await a.evaluate(() => sessionStorage.setItem('hold-by-hand', ''));
     await a.reload();
     await soon;
-    await drawnOnce();
+    await rightForm();
+    const ended = await a.evaluate(() => {
+      const { ends } = window as unknown as { ends: (() => void)[] };
+      ends.forEach((end) => end());
+      return ends.length;
+    });
+    expect(ended).toBeGreaterThan(0);
+    await rightForm();
+    await a.evaluate(() => sessionStorage.removeItem('hold-by-hand'));
 
     // Long after: the sign-up form and its way back came without the answer, and stay.
     let release!: () => void;
@@ -711,7 +746,6 @@ for (const [server, offers] of Object.entries(answers)) {
     wait = () => held;
     await a.reload();
     await expect(back).toBeVisible();
-    const signUp = a.getByRole('heading', { name: 'Create your account' });
     await expect(signUp).toBeVisible();
     await a.getByLabel('Email').fill('typing@example.test');
     const place = (await back.boundingBox())!;
