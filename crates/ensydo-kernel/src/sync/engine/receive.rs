@@ -1478,16 +1478,23 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     None => merge_restored(cp, payload, None)?,
                     base => merge_payloads(cp, payload, base)?,
                 };
-                let merged = carried_once(merged, cp, payload, base, carried)?;
-                let merged = self.later_written(merged, cp, payload)?;
-                let merged = keep_moved_on(merged, cp, payload, || self.edit_clock())?;
-                let merged = self.late_lines(merged, cp, payload)?;
+                // Nothing was changed here in a list this user may only view: the rest is for a
+                // version that is sent, and this one never is. Those who may write there do it.
+                let only_viewed = cur.is_some_and(|c| !c.dirty) && !may_write.can(&r.space_id);
+                let merged = if only_viewed {
+                    merged
+                } else {
+                    let merged = carried_once(merged, cp, payload, base, carried)?;
+                    let merged = self.later_written(merged, cp, payload)?;
+                    let merged = keep_moved_on(merged, cp, payload, || self.edit_clock())?;
+                    self.late_lines(merged, cp, payload)?
+                };
                 // One the server has in the trash with its task or habit, waiting here to be sent,
                 // may be so only for that mark (`trashed_anew`), which the payload doesn't show.
                 let marked = r.trashed == Some(true)
                     && cur.is_some_and(|c| c.dirty)
                     && trash_parent_id(Some(cp)).is_some();
-                let dirty = marked || !payloads_equal(&merged, payload);
+                let dirty = !only_viewed && (marked || !payloads_equal(&merged, payload));
                 // Too large together, though neither is alone: no device would read it. The
                 // server's version stays, and what was written here is kept as a draft. (Other
                 // types stay merged here, and unsent: encrypt_for_push.)
