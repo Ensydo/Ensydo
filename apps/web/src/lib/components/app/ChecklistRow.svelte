@@ -41,8 +41,8 @@
     /** Saves its text (read when typing starts, so it goes to the task it was typed in) */
     ontext: (text: string) => void;
     ontoggle: (done: boolean) => void;
-    /** The red x: deleted with Undo */
-    ondelete: () => void;
+    /** The red x or a swipe: deleted with Undo. `typing`: by touch, out of typing in it */
+    ondelete: (typing?: boolean) => void;
     /** Enter: a new line below (or, in an empty one, on to adding at the end) */
     onenter: (empty: boolean) => void;
     /** Backspace in an empty line: it goes, the focus moves up */
@@ -98,6 +98,8 @@
   let gone = false;
   /** Being put elsewhere by a key, which takes the focus off it: not left, so an empty one stays */
   let moving = false;
+  /** The x is pressed by a finger, not with a mouse */
+  let touched = false;
   $effect(() => {
     if (!editing) draft = item.text;
   });
@@ -231,11 +233,17 @@
       look="remove"
       aria-label={m.checklist_delete()}
       data-testid="checklist-delete"
+      onpointerdown={(e) => (touched = e.pointerType !== 'mouse')}
+      onmousedown={(e) => {
+        // The x is there while the field has the focus: taking it, a tap hid the x before its click
+        // (and would close the keyboard).
+        if (touched) e.preventDefault();
+      }}
       onclick={() => {
         pending = null;
         gone = true;
         clearTimeout(timer);
-        ondelete();
+        ondelete(touched && editing);
       }}
     >
       <X class="size-control-icon" />

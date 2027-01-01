@@ -747,6 +747,55 @@ test('phone checklist: tap to edit, hold to drag, swipe left to delete, Complete
   await ctx.close();
 });
 
+// A tap took the focus off the line, which hid its x before the click: nothing was deleted (7LkRk0aN).
+// @feature:tasks.checklist
+test('phone checklist: the x deletes the line typed in, and the cursor goes on to the line above', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-checklist-x-${Date.now()}`, (s) =>
+    s.tasks(s.inbox, [{ title: 'Picnic', checklistMode: true }]),
+  );
+  await a.setViewportSize({ width: 390, height: 800 });
+  await touchAgain(a);
+  await tasks(a).filter({ hasText: 'Picnic' }).getByTestId('task-title').tap();
+  const detail = a.getByTestId('task-detail');
+  const items = detail.getByTestId('checklist-item');
+  const fields = items.getByLabel('Checklist item');
+  const texts = () => fields.evaluateAll((els) => els.map((e) => (e as HTMLTextAreaElement).value));
+  const add = detail.getByTestId('checklist-add');
+  for (const line of ['milk', 'eggs', 'bread']) {
+    await add.fill(line);
+    await add.press('Enter');
+    await expect(fields.last()).toHaveValue(line);
+  }
+  await expect.poll(texts).toEqual(['milk', 'eggs', 'bread']);
+  // Any time nothing is typed in, a phone's keyboard would close.
+  await a.evaluate(() => {
+    const w = window as unknown as { left: number };
+    w.left = 0;
+    document.addEventListener('focusout', (e) => (w.left += e.relatedTarget ? 0 : 1));
+  });
+
+  await items.nth(2).tap({ position: { x: 120, y: 18 } });
+  await expect(fields.nth(2)).toBeFocused();
+  // What was typed last isn't written to the line that goes.
+  await a.keyboard.type(' rolls');
+  await items.nth(2).getByTestId('checklist-delete').tap();
+  await expect.poll(texts).toEqual(['milk', 'eggs']);
+  await expect(fields.nth(1)).toBeFocused();
+  await items.nth(1).getByTestId('checklist-delete').tap();
+  await expect.poll(texts).toEqual(['milk']);
+  await expect(fields.first()).toBeFocused();
+  // From the first line to the field for the next one.
+  await items.first().getByTestId('checklist-delete').tap();
+  await expect(items).toHaveCount(0);
+  await expect(add).toBeFocused();
+  expect(await a.evaluate(() => (window as unknown as { left: number }).left)).toBe(0);
+  await ctx.close();
+});
+
 test('pins, links in titles, Markdown descriptions, drag right to make a subtask', async ({
   browser,
 }) => {
