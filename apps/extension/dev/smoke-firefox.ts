@@ -355,6 +355,15 @@ try {
     inPage(`return !!document.querySelector('[data-testid=browser-login]')`),
     'the login screen with Continue with the browser',
   );
+  const left = await run<string>(
+    loggedOut.consoleActor,
+    `async () => JSON.stringify({
+      databases: (await indexedDB.databases()).map((d) => d.name),
+      snapshot: (await chrome.storage.local.get('snapshot')).snapshot ?? null,
+    })`,
+  );
+  expect(JSON.parse(left), 'left after logging out').toEqual({ databases: [], snapshot: null });
+  console.log('logged out: nothing left');
   const [signin] = await Promise.all([
     context.waitForEvent('page'),
     run(
