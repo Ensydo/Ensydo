@@ -170,7 +170,9 @@ enum FocusLog {
       func began(_ touch: UITouch) {
         let now = CACurrentMediaTime()
         // Swift.: a view has a `type` of its own here (Look).
-        let on = touch.view.map { String(String(describing: Swift.type(of: $0)).prefix(60)) }
+        // `_typeName`: `String(describing:)` first looks for how a class describes itself, which took
+        // half a second at the first touch on one, with the finger down.
+        let on = touch.view.map { String(_typeName(Swift.type(of: $0), qualified: false).prefix(60)) }
         log.append(Entry(down: touch.timestamp, reached: now, on: on))
         if let window { lists = Self.lists(in: window) }
         self.on = touch.view
