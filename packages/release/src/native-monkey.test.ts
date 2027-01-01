@@ -353,3 +353,74 @@ except phone.Missed as why:
     expect(typing(1.5, true)).toBe('Undo missed: an open task');
   });
 });
+
+describe("the random user's list of touches", () => {
+  /** What is written down when a card that has just opened still moves sideways, and is then tapped. */
+  const touches = () =>
+    JSON.parse(
+      python(`
+import io, json, sys
+sys.path.insert(0, sys.argv[1])
+import phone
+asked, lefts = [], [16, 16, 90]
+
+class Hand:
+    stdin = None
+    def poll(self):
+        return None
+
+class Fake(phone.Phone):
+    def __init__(self):
+        self.last, self.hand = None, Hand()
+        self.hand.stdin = self
+        self.touches = io.StringIO()
+    def write(self, line):
+        asked.append(line.strip())
+    def flush(self):
+        pass
+    def _answer(self):
+        if not asked[-1].startswith("tree"):
+            return [], "ok"
+        left = lefts.pop(0)
+        return ["w\\t1\\tapp\\t0", f"n\\t0\\t{left},300,{left + 900},900\\tv\\tcard-surface\\t\\t",
+            f"n\\t1\\t{left + 100},700,{left + 200},800\\tvc\\tsubtask-add\\t\\tAdd a subtask"], "ok"
+
+on = Fake()
+for _ in range(3):
+    on.look()
+on.tap(on.last.find("subtask-add"))
+on.drag((240, 750), (240, 200))
+on.type("Quxal")
+print(json.dumps([asked, [line.split(" | ") for line in on.touches.getvalue().splitlines()]]))
+`) ?? '',
+    ) as [string[], string[][]];
+
+  it('has the point, what lay under it and where the card stood, and the card moving sideways', () => {
+    const [asked, lines] = touches();
+    for (const [time] of lines) expect(time).toMatch(/^\d\d:\d\d:\d\d\.\d{3}$/);
+    expect(lines.map(([, ...said]) => said)).toEqual([
+      ['seen', 'card card-surface 16,300,916,900'],
+      ['seen', 'card card-surface 90,300,990,900'],
+      [
+        'tap 240 750',
+        'on card-surface 90,300,990,900, subtask-add 190,700,290,800',
+        'card card-surface 90,300,990,900',
+      ],
+      [
+        'drag 20 300 240,750 240,200',
+        'on card-surface 90,300,990,900, subtask-add 190,700,290,800',
+        'card card-surface 90,300,990,900',
+      ],
+      ['text'],
+    ]);
+    // Writing it down asks the phone for nothing more.
+    expect(asked).toEqual([
+      'tree 150',
+      'tree 150',
+      'tree 150',
+      'tap 240 750',
+      'drag 20 300 240,750 240,200',
+      'text Quxal',
+    ]);
+  });
+});
