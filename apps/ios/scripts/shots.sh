@@ -174,7 +174,7 @@ fifth() {
       took[to] += $3 ? $3 : 40; if (to == fifth) print }'
 }
 case $part in
-tests-[1-5]) tests=$(fifth "${part#tests-}") ;;
+tests-[1-5]) ;;
 esac
 
 recorder=

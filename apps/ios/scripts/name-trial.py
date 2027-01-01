@@ -15,7 +15,8 @@ for log in sorted(glob.glob("/tmp/name-trial-*-touches.json")):
         mine = max((s["to"] - s["from"] for s in ours), default=0)
         print(
             f" | name: {'old' if t['old'] else 'new'} touch {n} on {t.get('on')}:"
-            f" naming took {t['took'] * 1000:.1f} ms, reached {t['reached'] - t['down']:.2f} s,"
+            f" naming took {t['took'] * 1000:.1f} ms, all at down {t['began'] * 1000:.0f} ms,"
+            f" at the end {t['ended'] * 1000:.0f} ms, reached {t['reached'] - t['down']:.2f} s,"
             f" {'up' if t.get('up') else 'taken away'} {over - t['down']:.2f} s,"
             f" stall {t['stall']:.2f} s, noted {longest:.2f} s, with our log in it {mine:.2f} s"
         )

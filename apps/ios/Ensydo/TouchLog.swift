@@ -141,6 +141,9 @@ enum FocusLog {
       let on: String?
       let old: Bool
       let took: Double
+      /// All the log does as the finger comes down, and as it's gone.
+      var began = 0.0
+      var ended = 0.0
       /// When it was let go.
       var up: Double?
       /// When iOS took it for a drag.
@@ -193,13 +196,17 @@ enum FocusLog {
         RunLoop.main.add(beat, forMode: .common)
         self.beat = beat
         write()
+        log[log.count - 1].began = CACurrentMediaTime() - now
       }
 
       func ended(_ touch: UITouch, lifted: Bool) {
         guard let at = log.indices.last else { return }
+        let now = CACurrentMediaTime()
         if lifted { RedrawLog.taken(off: on) }
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
         Stir.after()
+        write()
+        log[at].ended = CACurrentMediaTime() - now
         write()
       }
 
