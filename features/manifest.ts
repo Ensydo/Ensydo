@@ -166,7 +166,7 @@ export const FEATURES: Feature[] = [
   { id: 'capture.today-widget', title: 'Home screen widget with today\'s and overdue tasks: tick off, open, add (Android)', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
   { id: 'capture.watch', title: 'See Today, Upcoming and the Inbox on a Wear OS watch, add tasks and tick them off there (Android)', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
   // Android: photos, files and drawings go with a comment and show under it; the paperclip also takes a photo or scans a document, and a picture of one's own comment can be edited.
-  { id: 'comments.add', title: 'Comment on a task, with files and drawings', web: 'done', android: 'done', ios: 'done' },
+  { id: 'comments.add', title: 'Comment on a task, with files and drawings', web: 'done', android: 'done', ios: 'partial:7LkRk0aN' }, // iOS: the card always shows the comment field, also where nobody else reads it
   { id: 'comments.draft', title: 'An unsent comment is kept per task', web: 'done', android: 'done', ios: 'done' },
   { id: 'comments.links', title: 'Copy a link to a comment; links in comments open or copy', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'comments.reply-edit-delete', title: 'Reply to, edit and delete comments', web: 'done', android: 'done', ios: 'done' },
@@ -369,7 +369,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.assign', title: 'Assign a task to a member of a shared list', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.batch-actions', title: 'Batch bar: done, move, date, tag, priority, pin, assign, convert, delete', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.card-swipe', title: 'Swipe the open task\'s card up to full screen, down to shrink or close', web: 'done', android: 'done', ios: 'done' },
-  { id: 'tasks.checklist', title: 'Add checklist lines to a task, edit their text, tick, reorder and delete them with Undo', web: 'done', android: 'done', ios: 'done' },
+  { id: 'tasks.checklist', title: 'Add checklist lines to a task, edit their text, tick, reorder and delete them with Undo', web: 'done', android: 'done', ios: 'partial:7LkRk0aN' }, // iOS: lines still have a handle and sit further apart, and no red x while typed in
   { id: 'tasks.checklist-mode', title: 'Turn a description into a checklist and back', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.checklist-swipe', title: 'Swipe a checklist line away to delete it, with Undo', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.clear-dates', title: 'Clear the dates of one or several tasks', web: 'done', android: 'done', ios: 'done' },
