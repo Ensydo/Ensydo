@@ -42,7 +42,6 @@ import type { PasskeyUnlock } from './passkeys';
 import { forgetLink, keepLink, parseLink, type LinkRequest } from './device-link';
 import { JOIN_KEY, parseJoinLink, sameServer, type JoinAsk } from './join-link';
 import { forgetHandoff, type HandoffRequest } from './app-handoff';
-import { halfWritten } from './half-written';
 import { m } from './i18n';
 import { native } from './native/bridge';
 import {
@@ -787,6 +786,14 @@ class App {
     const held = (on: boolean) => (document.body.inert = on);
     try {
       let changes = 0;
+      // Loaded here, not with the start, and before anything waits for this tab. Not to be had: it
+      // can't say that nothing is half-written, so it asks.
+      const halfWritten = force
+        ? null
+        : await import('./half-written').then(
+            (m) => m.halfWritten,
+            () => () => true,
+          );
       // Twice more while something came in behind the last sync: a change made meanwhile, or what
       // the app writes by itself after one.
       for (let again = 2; ; again--) {
@@ -835,7 +842,7 @@ class App {
         if (!this.local) changes += this.keptCounted;
         const unsynced = changes + queued + files || (this.db && !open ? 1 : 0);
         // Never synced, so no other try takes it along: only asking helps (half-written.ts).
-        const unfinished = !force && !this.local && (await halfWritten(this.db, this.engine));
+        const unfinished = !this.local && !!(await halfWritten?.(this.db, this.engine));
         if ((unsynced === 0 && !unfinished) || force) break;
         open?.();
         open = null;
