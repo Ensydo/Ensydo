@@ -210,15 +210,18 @@ nonisolated extension TourTests {
       rows.allElementsBoundByIndex.map(\.frame)
         .first { $0.minY + 6 < level && level < $0.maxY - 6 }
     }
-    for _ in 0..<8 where there() == nil {
-      // The next one from below: pulled down, a page at its top only springs back.
-      guard let next = rows.allElementsBoundByIndex.map(\.frame).filter({ $0.midY > level })
-        .min(by: { $0.midY < $1.midY })
-      else { return nil }
-      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+    for turn in 0..<8 where there() == nil {
+      // From below and from above in turn: at either end of the page one of them only springs back.
+      let middles = rows.allElementsBoundByIndex.map(\.frame.midY)
+      let below = middles.filter { $0 > level }.min()
+      let above = middles.filter { $0 <= level }.max()
+      guard let next = turn.isMultiple(of: 2) ? below ?? above : above ?? below else { return nil }
+      let way = min(max(level - next, -300), 300)
+      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: way < 0 ? 0.7 : 0.4))
+      // The first points of a drag don't move the list.
       from.press(
         forDuration: 0.05,
-        thenDragTo: from.withOffset(CGVector(dx: 0, dy: max(level - next.midY, -300) - 10)),
+        thenDragTo: from.withOffset(CGVector(dx: 0, dy: way + (way < 0 ? -10 : 10))),
         withVelocity: 200, thenHoldForDuration: 0.4)
       Thread.sleep(forTimeInterval: 1.5)
     }
