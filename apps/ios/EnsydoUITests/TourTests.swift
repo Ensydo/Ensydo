@@ -1024,7 +1024,7 @@ nonisolated final class TourTests: XCTestCase {
     task.tap()
     see(app.buttons["comment attach"], "its card")
     see(file, "the picture on its task")
-    let size = try XCTUnwrap(file.value as? String)
+    let size = try self.size(of: file)
     file.tap()
     see(app.buttons["picture edit"], "the edited picture on its own")
     look(1.5)
@@ -1055,6 +1055,13 @@ nonisolated final class TourTests: XCTestCase {
     done.tap()
     XCTAssert(done.waitForNonExistence(timeout: 15), "the picture is still open")
     see(file, "the task's card again")
+  }
+
+  /// What a file's row says of it: its size, which comes a moment after the row.
+  @MainActor func size(of file: XCUIElement) throws -> String {
+    let there = expectation(for: NSPredicate(format: "value.length > 0"), evaluatedWith: file)
+    wait(for: [there], timeout: 15)
+    return try XCTUnwrap(file.value as? String)
   }
 
   /// The app is ended while a picture is drawn on: the next start offers it with what was drawn, and
@@ -1100,7 +1107,7 @@ nonisolated final class TourTests: XCTestCase {
     let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"]
     if allow.waitForExistence(timeout: 5) { allow.tap() }
     see(file, "the picture on its task")
-    let size = try XCTUnwrap(file.value as? String)
+    let size = try self.size(of: file)
 
     file.tap()
     see(app.buttons["picture edit"], "the picture on its own")
@@ -1119,15 +1126,13 @@ nonisolated final class TourTests: XCTestCase {
     app = launch()
     file = open(app)
     see(file, "the picture after a restart")
-    // Its size comes a moment after its row.
-    let sized = expectation(for: NSPredicate(format: "value.length > 0"), evaluatedWith: file)
-    wait(for: [sized], timeout: 15)
-    XCTAssertEqual(file.value as? String, size, "it was replaced without being asked")
+    XCTAssertEqual(try self.size(of: file), size, "it was replaced without being asked")
     let again = app.buttons["Try again"]
     see(again, "the drawn-on picture is offered", 30)
     look(1)
     again.tap()
-    let other = expectation(for: NSPredicate(format: "value != %@", size), evaluatedWith: file)
+    let other = expectation(
+      for: NSPredicate(format: "value.length > 0 AND value != %@", size), evaluatedWith: file)
     wait(for: [other], timeout: 15)
     XCTAssert(again.waitForNonExistence(timeout: 5), "it's still offered")
     look(1)
@@ -1185,7 +1190,7 @@ nonisolated final class TourTests: XCTestCase {
     task.tap()
     see(app.buttons["comment attach"], "its card")
     see(file, "the drawing on its task")
-    let size = try XCTUnwrap(file.value as? String)
+    let size = try self.size(of: file)
     // Only looked at: nothing to save, and nothing said.
     file.tap()
     see(page.descendants(matching: .any)["Draw"].firstMatch, "the drawing again", 60)
