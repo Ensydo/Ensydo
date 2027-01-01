@@ -350,10 +350,13 @@ describe('Calendars', () => {
   });
 
   it('tabs starting together fetch a due calendar once, not once each (C1nOEEAz)', async () => {
-    // Web Locks as the browser has them: one holder per name, the others wait their turn.
+    // Web Locks as the browser has them: one holder per name, the others wait their turn (the
+    // writes' shared ones don't).
     const held = new Map<string, Promise<unknown>>();
     const locks = {
-      request: (name: string, fn: () => Promise<unknown>) => {
+      request: (name: string, ...args: unknown[]) => {
+        const fn = args.at(-1) as () => Promise<unknown>;
+        if ((args[0] as LockOptions).mode === 'shared') return fn();
         const run = (held.get(name) ?? Promise.resolve()).then(fn);
         held.set(
           name,
