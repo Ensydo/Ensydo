@@ -1004,6 +1004,11 @@ private fun BarButton(
                             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                             val root = coords[0]?.localToRoot(ch.position) ?: ch.position
                             if (!ch.pressed) {
+                                // The system took the touch (its up comes consumed): nothing opens or is picked.
+                                if (ch.isConsumed) {
+                                    if (mode == 1) picks.lit = null
+                                    break
+                                }
                                 if (mode == 0) {
                                     tap()
                                 } else if (mode == 1) {
@@ -1011,8 +1016,8 @@ private fun BarButton(
                                     picks.lit = null
                                     if (key != null) slidePick(key)
                                 } else if (mode == 3) {
-                                    // Only a real let-go picks (a cancel comes as a release too).
-                                    val key = picks.lit.takeIf { ev.type == PointerEventType.Release && !ch.isConsumed }
+                                    // Only a real let-go picks.
+                                    val key = picks.lit.takeIf { ev.type == PointerEventType.Release }
                                     picks.lit = null
                                     mode = 2
                                     stripEnd(key)
@@ -1192,8 +1197,11 @@ private fun PlusButton(
                                 // @feature:tasks.add-drag-plus
                                 val dragged = ui.plus.at != null
                                 val inList = ui.plus.drop != null || ui.plus.slot != null
-                                // The system took the touch (its up comes consumed): nothing is added.
-                                if (dragged && ch.isConsumed) break
+                                // The system took the touch (its up comes consumed): nothing is added or picked.
+                                if (ch.isConsumed) {
+                                    if (held) ui.picks.lit = null
+                                    break
+                                }
                                 if (ui.plusLetGo()) {
                                     // (Added where it was dropped, or cancelled: PlusDrop.kt.)
                                     if (inList) ui.plusDemo.done()
