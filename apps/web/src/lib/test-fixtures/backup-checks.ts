@@ -967,8 +967,9 @@ export async function expectNewer(
     for (const r of having(b.records, t)) if (went(r.id)) were.add(as(r.id));
     if (having(end, t).length <= were.size) twice.add(t);
   }
-  for (const t of linesOfDay(end, others?.written ?? new Map())) twice.add(t);
-  expect([...doubles(end)].filter((t) => !twice.has(t))).toEqual([]);
+  // (Only as it is here: not in what's returned, where a third copy a later sync brings would pass.)
+  const may = twice.union(linesOfDay(end, others?.written ?? new Map()));
+  expect([...doubles(end)].filter((t) => !may.has(t))).toEqual([]);
   const listsTwice = (rs: LocalRecord[]) => {
     const all = rs.filter((r) => typeOf(r) === 'list').map((r) => fieldsOf(r).name as string);
     return all.filter((n, i) => all.indexOf(n) !== i);
