@@ -29,8 +29,8 @@ use ensydo_server::config::{FilesConfig, S3Config};
 use ensydo_server::data_key::DataKey;
 use ensydo_server::db;
 use ensydo_server::files::{
-    Copy, Files, Upload, clean_up_files, copy_file_to, delete_file, get_file, missing_files,
-    put_file, used_bytes,
+    Copy, Files, Upload, clean_up_files, copy_file_to, delete_file, forget_removed, get_file,
+    missing_files, put_file, used_bytes,
 };
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
@@ -1208,6 +1208,71 @@ async fn a_file_goes_with_the_last_of_its_records() {
     db.age("2 days").await;
     assert_eq!(db.clean(&files).await, 1);
     assert_eq!(db.rows(m.other).await, [m.file]);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// The next release notes when a file was removed (`removed_at`); after going back to this one
+/// nothing else would clear that.
+#[tokio::test]
+async fn the_cleanup_forgets_marks_of_a_newer_release() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    let marked = async || {
+        let c = db.pool.get().await.unwrap();
+        let sql = "select count(*) from files where removed_at is not null";
+        c.query_one(sql, &[]).await.unwrap().get::<_, i64>(0)
+    };
+    let forget = async || {
+        let c = db.pool.get().await.unwrap();
+        forget_removed(&**c).await
+    };
+    // No release before has the column: nothing to do.
+    assert_eq!(forget().await.unwrap(), 0);
+
+    db.exec("alter table files add column removed_at timestamptz", &[])
+        .await;
+    assert_eq!(forget().await.unwrap(), 0);
+    let mark = "update files set removed_at = now()";
+    // Again in every run: a newer server that is stopping writes some after this one's start.
+    for _ in 0..2 {
+        db.exec(mark, &[]).await;
+        assert!(marked().await > 0);
+        assert_eq!(db.clean(&files).await, 0);
+        assert_eq!(marked().await, 0);
+        assert!(
+            get_file(&db.pool, &files, m.other, m.file, m.user)
+                .await
+                .is_ok()
+        );
+    }
+
+    // One that can't be cleared doesn't keep the cleanup from the rest.
+    db.exec(mark, &[]).await;
+    db.exec(
+        "create function refuse() returns trigger language plpgsql
+         as $$ begin raise exception 'refused'; end $$",
+        &[],
+    )
+    .await;
+    db.exec(
+        "create trigger refuse before update of removed_at on files
+         for each row execute function refuse()",
+        &[],
+    )
+    .await;
+    let gone = new_id();
+    db.exec(
+        "insert into files (space_id, id, item_id, size, created_at)
+         values ($1, $2, $3, 1, now() - interval '31 days')",
+        &[&m.other, &gone, &new_id()],
+    )
+    .await;
+    assert!(forget().await.is_err());
+    assert_eq!(db.clean(&files).await, 1);
+    assert!(!db.rows(m.other).await.contains(&gone));
+    assert!(marked().await > 0);
     std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
 }
