@@ -266,8 +266,8 @@ pub fn late_lines<N: FnMut(&str) -> String, E: From<MergeError>>(
 
 /// The notes of `m`, a task that's a checklist again, without the boxes its lines got in the version
 /// that is text: turning it on takes them out, but these came from a device it hadn't heard of
-/// (TnEimPdQ). Only a box that says the same as a line that's there on both, and that the
-/// checklist's version doesn't have; `None`: there is none.
+/// (TnEimPdQ). Only a box that says the same as a line that's there on both, which may have got its
+/// words where it's text, and that the checklist's version doesn't have; `None`: there is none.
 fn without_boxes_of(m: &Obj, text_side: &Obj, list_side: &Obj) -> Option<String> {
     let notes = m.get("body")?.as_str()?;
     let mut lines: Vec<&str> = notes.split('\n').collect();
@@ -277,12 +277,10 @@ fn without_boxes_of(m: &Obj, text_side: &Obj, list_side: &Obj) -> Option<String>
             continue;
         };
         let text = words(Some(&line));
-        let same = |side: &Obj| words(line_of(side, id)) == text;
         if text.is_empty()
             || has(text_side, id) != Has::Deleted
             || has(list_side, id) != Has::Live
-            || !same(text_side)
-            || !same(list_side)
+            || words(line_of(text_side, id)) != text
         {
             continue;
         }
@@ -431,6 +429,38 @@ mod tests {
             notes("- [ ] oat milk", "- [ ] oat milk", ""),
             "- [ ] oat milk"
         );
+    }
+
+    /// The line got its words in the version that is text, the checklist's version has the old ones.
+    #[test]
+    fn a_reworded_line_of_a_checklist_turned_on_again_loses_only_its_own_box() {
+        let of = |body: &str, on: bool, text: &str, was: Option<&str>| {
+            let line = json!({ "text": text, "order": "1", "done": null, "deletedAt": was });
+            let mut p = task(body, Some(on), &[]);
+            p["fields"]["checklist"] = json!({ "1": { "t": "00000000100aadev1", "fields": line } });
+            p
+        };
+        let notes = |body: &str, list: &str| {
+            let text = of(body, false, "oat milk", Some("x"));
+            let list = of(list, true, "milk", None);
+            let clock = |_: &str| "00000000200aadev1".to_owned();
+            let merged = of(body, true, "oat milk", None);
+            let next = late_lines::<_, MergeError>(merged, &text, &list, || {
+                Ok(("2026-12-29T11:00:00.000Z".to_owned(), clock))
+            });
+            let next = next.unwrap();
+            let line = &next["fields"]["checklist"]["1"]["fields"];
+            assert_eq!(line["text"], "oat milk");
+            assert!(!truthy(line.get("deletedAt")));
+            next["fields"]["body"].as_str().unwrap().to_owned()
+        };
+        assert_eq!(notes("Tea\n\n- [ ] oat milk", "Tea"), "Tea");
+        // Ticked in the notes, not in the line
+        assert_eq!(notes("- [x] oat milk", ""), "- [x] oat milk");
+        // The checklist's version had a box with these words in its notes already
+        let (own, two) = ("- [ ] oat milk", "- [ ] oat milk\n- [ ] oat milk");
+        assert_eq!(notes(own, own), own);
+        assert_eq!(notes(two, own), own);
     }
 
     /// Another device may have turned the text into a checklist again since the switch, before this
