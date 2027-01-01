@@ -49,7 +49,7 @@ shot dropped
 # The line being typed in: held, its text is selected, as ever.
 tap "~checklist-text-[1]"
 wait 1200
-hold "~checklist-text-[1]" 900
+hold "~checklist-text-[1]@8%,50%" 900
 wait 1200
 shot selected
 back
