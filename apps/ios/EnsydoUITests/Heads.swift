@@ -121,6 +121,15 @@ nonisolated extension TourTests {
     Thread.sleep(forTimeInterval: 1.5)
     XCTAssertEqual(title.frame, before, "a tap on the name did something")
     XCTAssert(row.isHittable, "a tap on the name opened something")
+    // The list can be taken there too, as anywhere else on the page.
+    let rest = row.frame.minY
+    let name = app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: before.midX, dy: place))
+    name.press(
+      forDuration: 0.05, thenDragTo: name.withOffset(CGVector(dx: 0, dy: -60)), withVelocity: 60,
+      thenHoldForDuration: 0.4)
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertLessThan(row.frame.minY, rest - 30, "a drag begun on the name didn't scroll")
     for _ in 0..<6 where abs(row.frame.midY - place) > 4 {
       // The first points of a drag don't move the list.
       let short = place - row.frame.midY
