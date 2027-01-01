@@ -116,8 +116,13 @@ end_login() {
 ended_has() {
   (cd "$root" && XDG_CONFIG_HOME=$server/cli-ended "${cli[@]}" ls 2>/dev/null) | grep -qF "$1"
 }
+# The first end waits until the next task is half typed too: an empty form rightly doesn't hold the
+# lock, and once the login was gone two seconds after the form opened, before its first letter.
+half_typed() {
+  [ -e "$signals/typed" ] && ended_has "End this login"
+}
 {
-  end_login ended_has "End this login"
+  end_login half_typed
   end_login ended_has "End it again"
   end_login test -e "$signals/end"
 } >"$out/ended.log" 2>&1 &
