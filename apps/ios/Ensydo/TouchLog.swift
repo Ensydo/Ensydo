@@ -163,6 +163,7 @@ enum FocusLog {
         window.addGestureRecognizer(Ear(self))
         FocusLog.hear()
         RedrawLog.hear()
+        StillLog.hear()
         write()
       }
 
