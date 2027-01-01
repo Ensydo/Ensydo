@@ -2463,24 +2463,7 @@
       "pages": [
         {
           "look": {},
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -2839,24 +2822,7 @@
           "look": {
             "notOwned": ["theirs", "home"]
           },
-          "lists": [
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            },
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -3214,20 +3180,7 @@
           "look": {
             "hidden": ["cat:health", "list:work"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -3390,19 +3343,11 @@
               "name": "Home"
             },
             {
-              "id": "work",
-              "name": "Work"
-            },
-            {
               "id": "beds",
               "name": "Beds"
             }
           ],
           "groups": [
-            {
-              "key": "mine",
-              "routines": []
-            },
             {
               "key": "list:theirs",
               "routines": ["filed"]
@@ -3410,10 +3355,6 @@
             {
               "key": "list:home",
               "routines": ["their home"]
-            },
-            {
-              "key": "list:work",
-              "routines": []
             },
             {
               "key": "list:beds",
@@ -3520,12 +3461,7 @@
           "look": {
             "solo": ["list:home", "cat:chores"]
           },
-          "lists": [
-            {
-              "id": "home",
-              "name": "Home"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -3534,10 +3470,6 @@
             {
               "key": "chores",
               "routines": ["their home"]
-            },
-            {
-              "key": "shared",
-              "routines": []
             }
           ],
           "headed": true,
@@ -3631,24 +3563,7 @@
             "solo": ["kind:chore"],
             "hidden": ["people"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -3664,10 +3579,6 @@
             },
             {
               "key": "empty",
-              "routines": []
-            },
-            {
-              "key": "shared",
               "routines": []
             }
           ],
@@ -3771,24 +3682,7 @@
           "look": {
             "kindsHidden": ["avoid", "build"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -3804,10 +3698,6 @@
             },
             {
               "key": "empty",
-              "routines": []
-            },
-            {
-              "key": "shared",
               "routines": []
             }
           ],
@@ -3911,24 +3801,7 @@
           "look": {
             "todayOnly": true
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -4105,10 +3978,6 @@
               "name": "Home"
             },
             {
-              "id": "work",
-              "name": "Work"
-            },
-            {
               "id": "beds",
               "name": "Beds"
             }
@@ -4137,10 +4006,6 @@
             {
               "key": "list:home",
               "routines": ["in home"]
-            },
-            {
-              "key": "list:work",
-              "routines": []
             },
             {
               "key": "list:beds",
@@ -4264,16 +4129,7 @@
           "look": {
             "hidden": ["mine", "list:home", "list:work", "people"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -4290,10 +4146,6 @@
             {
               "key": "empty",
               "routines": ["bed"]
-            },
-            {
-              "key": "shared",
-              "routines": []
             }
           ],
           "headed": true,
@@ -4395,24 +4247,7 @@
             "solo": ["list:gone"],
             "kindsHidden": ["avoid", "build", "chore"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -4428,10 +4263,6 @@
             },
             {
               "key": "empty",
-              "routines": []
-            },
-            {
-              "key": "shared",
               "routines": []
             }
           ],
@@ -6241,24 +6072,7 @@
       "pages": [
         {
           "look": {},
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -6617,24 +6431,7 @@
           "look": {
             "notOwned": ["theirs", "home"]
           },
-          "lists": [
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            },
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -6993,20 +6790,7 @@
           "look": {
             "hidden": ["cat:health", "list:work"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -7169,19 +6953,11 @@
               "name": "Home"
             },
             {
-              "id": "work",
-              "name": "Work"
-            },
-            {
               "id": "beds",
               "name": "Beds"
             }
           ],
           "groups": [
-            {
-              "key": "mine",
-              "routines": []
-            },
             {
               "key": "list:theirs",
               "routines": ["filed"]
@@ -7189,10 +6965,6 @@
             {
               "key": "list:home",
               "routines": ["their home"]
-            },
-            {
-              "key": "list:work",
-              "routines": []
             },
             {
               "key": "list:beds",
@@ -7299,12 +7071,7 @@
           "look": {
             "solo": ["list:home", "cat:chores"]
           },
-          "lists": [
-            {
-              "id": "home",
-              "name": "Home"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -7313,10 +7080,6 @@
             {
               "key": "chores",
               "routines": ["their home"]
-            },
-            {
-              "key": "shared",
-              "routines": []
             }
           ],
           "headed": true,
@@ -7410,24 +7173,7 @@
             "solo": ["kind:chore"],
             "hidden": ["people"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -7443,10 +7189,6 @@
             },
             {
               "key": "empty",
-              "routines": []
-            },
-            {
-              "key": "shared",
               "routines": []
             }
           ],
@@ -7550,24 +7292,7 @@
           "look": {
             "kindsHidden": ["avoid", "build"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -7583,10 +7308,6 @@
             },
             {
               "key": "empty",
-              "routines": []
-            },
-            {
-              "key": "shared",
               "routines": []
             }
           ],
@@ -7690,24 +7411,7 @@
           "look": {
             "todayOnly": true
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -7884,10 +7588,6 @@
               "name": "Home"
             },
             {
-              "id": "work",
-              "name": "Work"
-            },
-            {
               "id": "beds",
               "name": "Beds"
             }
@@ -7916,10 +7616,6 @@
             {
               "key": "list:home",
               "routines": ["in home"]
-            },
-            {
-              "key": "list:work",
-              "routines": []
             },
             {
               "key": "list:beds",
@@ -8043,16 +7739,7 @@
           "look": {
             "hidden": ["mine", "list:home", "list:work", "people"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -8069,10 +7756,6 @@
             {
               "key": "empty",
               "routines": ["bed"]
-            },
-            {
-              "key": "shared",
-              "routines": []
             }
           ],
           "headed": true,
@@ -8174,24 +7857,7 @@
             "solo": ["list:gone"],
             "kindsHidden": ["avoid", "build", "chore"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -8207,10 +7873,6 @@
             },
             {
               "key": "empty",
-              "routines": []
-            },
-            {
-              "key": "shared",
               "routines": []
             }
           ],
@@ -10020,24 +9682,7 @@
       "pages": [
         {
           "look": {},
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -10396,24 +10041,7 @@
           "look": {
             "notOwned": ["theirs", "home"]
           },
-          "lists": [
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            },
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -10771,20 +10399,7 @@
           "look": {
             "hidden": ["cat:health", "list:work"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -10947,19 +10562,11 @@
               "name": "Home"
             },
             {
-              "id": "work",
-              "name": "Work"
-            },
-            {
               "id": "beds",
               "name": "Beds"
             }
           ],
           "groups": [
-            {
-              "key": "mine",
-              "routines": []
-            },
             {
               "key": "list:theirs",
               "routines": ["filed"]
@@ -10967,10 +10574,6 @@
             {
               "key": "list:home",
               "routines": ["their home"]
-            },
-            {
-              "key": "list:work",
-              "routines": []
             },
             {
               "key": "list:beds",
@@ -11077,12 +10680,7 @@
           "look": {
             "solo": ["list:home", "cat:chores"]
           },
-          "lists": [
-            {
-              "id": "home",
-              "name": "Home"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -11091,10 +10689,6 @@
             {
               "key": "chores",
               "routines": ["their home"]
-            },
-            {
-              "key": "shared",
-              "routines": []
             }
           ],
           "headed": true,
@@ -11188,24 +10782,7 @@
             "solo": ["kind:chore"],
             "hidden": ["people"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -11221,10 +10798,6 @@
             },
             {
               "key": "empty",
-              "routines": []
-            },
-            {
-              "key": "shared",
               "routines": []
             }
           ],
@@ -11328,24 +10901,7 @@
           "look": {
             "kindsHidden": ["avoid", "build"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -11361,10 +10917,6 @@
             },
             {
               "key": "empty",
-              "routines": []
-            },
-            {
-              "key": "shared",
               "routines": []
             }
           ],
@@ -11468,24 +11020,7 @@
           "look": {
             "todayOnly": true
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -11660,10 +11195,6 @@
               "name": "Home"
             },
             {
-              "id": "work",
-              "name": "Work"
-            },
-            {
               "id": "beds",
               "name": "Beds"
             }
@@ -11691,10 +11222,6 @@
             {
               "key": "list:home",
               "routines": ["in home"]
-            },
-            {
-              "key": "list:work",
-              "routines": []
             },
             {
               "key": "list:beds",
@@ -11817,16 +11344,7 @@
           "look": {
             "hidden": ["mine", "list:home", "list:work", "people"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -11843,10 +11361,6 @@
             {
               "key": "empty",
               "routines": ["bed"]
-            },
-            {
-              "key": "shared",
-              "routines": []
             }
           ],
           "headed": true,
@@ -11948,24 +11462,7 @@
             "solo": ["list:gone"],
             "kindsHidden": ["avoid", "build", "chore"]
           },
-          "lists": [
-            {
-              "id": "theirs",
-              "name": "Theirs"
-            },
-            {
-              "id": "home",
-              "name": "Home"
-            },
-            {
-              "id": "work",
-              "name": "Work"
-            },
-            {
-              "id": "beds",
-              "name": "Beds"
-            }
-          ],
+          "lists": [],
           "groups": [
             {
               "key": "",
@@ -11981,10 +11478,6 @@
             },
             {
               "key": "empty",
-              "routines": []
-            },
-            {
-              "key": "shared",
               "routines": []
             }
           ],
