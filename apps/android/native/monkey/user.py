@@ -595,7 +595,7 @@ class User:
     def comment(self):
         task = self.opened()
         word = self.word()
-        self.into(self.phone.need("comment-field", 1), word)
+        self.into(self.phone.comment_field(), word)
         self.told("comment on", task.title, word)
         self.phone.tap("comment-send")
         task.comments.append(word)

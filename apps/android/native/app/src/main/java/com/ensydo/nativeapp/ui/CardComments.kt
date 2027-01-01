@@ -149,6 +149,9 @@ class CommentFileActions(
  * A task's comments on its card (the web's TaskComments.svelte): a heading, the comments oldest
  * first (avatar, who, how long ago, a dot on the ones new to the user; the user's own have a menu
  * to edit or delete them), then the field to write one, kept as a draft until it's sent.
+ *
+ * Nothing of it where there's no one to write to and nothing written ([CardComments.shown], 7LkRk0aN),
+ * until it's asked for (the menu's Comment); never while something here isn't sent.
  */
 // @feature:comments.add
 @Composable
@@ -177,6 +180,10 @@ fun CardCommentsSection(
     val firstNew = remember(taskId) { BringIntoViewRequester() }
     var shownNew by remember(taskId) { mutableStateOf(false) }
     var write by remember(taskId) { mutableStateOf(0) }
+    // Asked for, or written in: it stays while the card is open, emptied or sent too.
+    var started by rememberSaveable(taskId) { mutableStateOf(false) }
+    val unsent = draft.isNotEmpty() || files != CommentFilesState()
+    LaunchedEffect(unsent) { if (unsent) started = true }
     LaunchedEffect(jump.asked) {
         if (jump.asked == 0) return@LaunchedEffect
         val from = jump.at()
@@ -185,6 +192,7 @@ fun CardCommentsSection(
             firstNew.bringIntoView()
             if (jump.at() != from) return@LaunchedEffect
         }
+        started = true
         write++
     }
     val read by rememberUpdatedState(actions.onRead)
@@ -232,6 +240,14 @@ fun CardCommentsSection(
         lit = id to ((lit?.second ?: 0) + 1)
         target = null
     }
+    val movedHere = remember(edits, comments, taskId) { movedEdits(edits, comments, taskId) }
+    LaunchedEffect(movedHere) {
+        movedHere.forEach { (id, before) ->
+            edits[before]?.let { actions.onEditing(id, it.copy(task = taskId)) }
+            actions.onEditing(before, null)
+        }
+    }
+    if (!comments.shown && comments.comments.isEmpty() && !started && !unsent) return
     Column(modifier.fillMaxWidth().testTag("detail-comments"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Txt(
             stringResource(R.string.comments),
@@ -240,13 +256,6 @@ fun CardCommentsSection(
             Modifier.semantics { heading() }.testTag("comments-heading"),
         )
         val first = comments.comments.firstOrNull { it.id in fresh }?.id
-        val movedHere = remember(edits, comments, taskId) { movedEdits(edits, comments, taskId) }
-        LaunchedEffect(movedHere) {
-            movedHere.forEach { (id, before) ->
-                edits[before]?.let { actions.onEditing(id, it.copy(task = taskId)) }
-                actions.onEditing(before, null)
-            }
-        }
         comments.comments.forEach {
             key(it.id) {
                 Box(
