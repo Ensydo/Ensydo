@@ -519,6 +519,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
       }
     }
     if (backups.size) {
+      oracle.backupsComeBack();
       // Each backup into its account again, cut off a few times: it's as it was, but for what the
       // backup has and was deleted for good since.
       for (const [d, b] of backups) {
