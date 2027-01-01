@@ -55,6 +55,7 @@ enum Icon: String, CaseIterable {
   case file = "file"
   case filter = "list-filter"
   case flag = "flag"
+  case flagOff = "flag-off"
   case folder = "folder-open"
   case forYou = "sparkles"
   case flame = "flame"
