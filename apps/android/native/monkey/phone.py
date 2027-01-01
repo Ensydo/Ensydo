@@ -388,10 +388,21 @@ class Phone:
     def app_pid(self):
         return shell(f"pidof {PKG}").strip()
 
+    def lasting_pid(self):
+        """The app's own process: one it forks is listed beside it under its name for a moment (pidof: "5842 5971")."""
+        for _ in range(40):
+            pids = self.app_pid().split()
+            if len(pids) == 1:
+                return pids[0]
+            time.sleep(0.25)
+        if self.trouble:
+            self.sound()
+        raise RuntimeError(f"the app isn't one process: {' '.join(pids) or 'none'}")
+
     def open(self, wait=True):
         # As the launcher does it: the task that's there comes to the front as it was.
         shell(f"am start {'-W ' if wait else ''}-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n {PKG}/{os.environ.get('MONKEY_ACTIVITY', 'com.ensydo.nativeapp.MainActivity')}", check=True)
-        self.pid = self.app_pid()
+        self.pid = self.lasting_pid()
 
     def leave(self):
         shell("input keyevent KEYCODE_HOME")
@@ -451,8 +462,9 @@ class Phone:
         if self.trouble:
             time.sleep(1)  # the rest of its lines
             raise Broken("the app crashed or hung:\n" + "\n".join(self.trouble[:40]))
+        # (One more beside it is a child of it, or on its way: the app is the one that was there.)
         pid = self.app_pid()
-        if self.pid and pid != self.pid:
+        if self.pid and self.pid not in pid.split():
             raise Broken(f"the app's process went by itself (it was {self.pid}, now {pid or 'none'})")
 
     def keep(self, name):
