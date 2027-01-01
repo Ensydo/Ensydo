@@ -250,6 +250,16 @@ nonisolated final class IpadTests: XCTestCase {
     widen(window, to: whole)
     try picture("buttons-again")
     _ = titles("the whole screen again")
+
+    // A longer name has no room there, and isn't cut off: the picture shows it.
+    pull(window, 0, -150)
+    let german = launch([
+      "-demo", "YES", "-long", "YES", "-list", "Moving to the new flat", "-AppleLanguages", "(de)",
+    ])
+    see(german.any("open Order internet for the new flat"), "the list, in German")
+    look(2)
+    scroll(at: 150, by: -300)
+    try picture("buttons-german")
   }
 
   /// In a narrow window it's the iPhone's app: one column, the tabs, and a task's card over the

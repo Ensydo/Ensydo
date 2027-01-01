@@ -283,6 +283,7 @@ private struct Name: View {
       let most = min(glide.room(in: page, tools: tools), page - 2 * start)
       let cut = slide.name > most
       let inBar = min(slide.name, most)
+      let out = cut && glide.whole
       ZStack(alignment: .topLeading) {
         if fixed {
           line(most, at: glide.at(glide.way))
@@ -293,14 +294,14 @@ private struct Name: View {
             full(page - 2 * start, at: .init(x: start, y: -slide.y, scale: 1))
               .opacity(there ? 0 : 1).accessibilityHidden(there)
             line(most, at: glide.at(glide.way))
-              .opacity(there ? 1 : 0).accessibilityHidden(!there)
+              .opacity(there && !out ? 1 : 0).accessibilityHidden(!there)
           }
           .animation(.easeOut(duration: Seconds.fade), value: there)
         } else {
           let spot = glide.at(slide.y, width: inBar, in: page, tools: tools)
           let shown = glide.inFull(slide.y)
           line(most, at: spot)
-            .opacity(cut ? shown.short : 1).accessibilityHidden(cut && shown.long > 0)
+            .opacity(out ? 0 : cut ? shown.short : 1).accessibilityHidden(cut && shown.long > 0)
           if cut {
             full(page - 2 * start, at: spot)
               .opacity(shown.long).accessibilityHidden(shown.long == 0)

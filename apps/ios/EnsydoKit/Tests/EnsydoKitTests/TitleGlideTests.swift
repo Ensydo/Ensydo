@@ -38,6 +38,17 @@ struct TitleGlideTests {
     #expect(wide.at(54).x == 120)
   }
 
+  /// "Browse" fits between the window's buttons and the column's own, "Übersicht" doesn't.
+  @Test func aTabsNameIsNeverCutOffBesideTheWindowsButtons() {
+    let column = TitleGlide(way: 54, back: false, size: 34, small: 18, lead: 66)
+    #expect(column.whole)
+    #expect(column.room(in: 302, tools: 144) > 116)
+    #expect(column.room(in: 302, tools: 144) < 150)
+    // A list's name may be long: it ends in an ellipsis, as on the iPhone.
+    #expect(!TitleGlide(way: 54, back: true, size: 34, small: 18, lead: 66).whole)
+    #expect(!TitleGlide(way: 54, back: false, size: 34, small: 18).whole)
+  }
+
   @Test(arguments: [0, 63] as [CGFloat]) func itNeverTouchesTheBackButton(lead: CGFloat) {
     for size in sizes {
       let glide = TitleGlide(way: 54, back: true, size: size, small: 18, lead: lead)

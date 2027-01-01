@@ -30,6 +30,9 @@ public struct TitleGlide: Equatable, Sendable {
   public let end: CGFloat
   /// Its size in the bar.
   public let small: CGFloat
+  /// Between the window's buttons and the page's own there may be too little room for a word: a
+  /// tab's name that would be cut off there is left out of the bar.
+  public let whole: Bool
   /// Half the height of its letters, at full size.
   let half: CGFloat
   /// How much sooner it's sideways and small than up: the farther it ends, the more.
@@ -44,6 +47,7 @@ public struct TitleGlide: Equatable, Sendable {
     self.side = side
     let first = max(side, Self.margin + lead) + Self.button + Self.gap
     end = back ? first : max(side, lead > 0 ? lead + Self.near : 0)
+    whole = lead > 0 && !back
     self.small = min(1, small / size)
     half = size * 0.42
     while lead > 0, haste < 12, !passes(haste) { haste += 0.5 }
