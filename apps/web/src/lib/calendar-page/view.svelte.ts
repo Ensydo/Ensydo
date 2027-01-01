@@ -30,7 +30,7 @@ import { app } from '#lib/app.svelte.js';
 import { planWindow } from '#lib/calendar-page/plan-hours.js';
 import { priority } from '#lib/priority.js';
 import { cn } from '#lib/utils.js';
-import { addDays, dayLabel, localDate } from '#lib/dates.js';
+import { addDays, dayLabel, daysSpan, localDate } from '#lib/dates.js';
 import { formatTime, hour12, weekStartsOn } from '#lib/format.svelte.js';
 import { intlLocale, m } from '#lib/i18n.js';
 import { startCutoff } from '#lib/storage.js';
@@ -322,12 +322,11 @@ export function calendarPage(
         day: 'numeric',
         month: 'long',
       });
-    const mid =
-      range === 'month'
-        ? `${(going ?? (phone ? picked : anchor)).slice(0, 7)}-15`
-        : range === 'schedule'
-          ? at
-          : headDays[Math.floor(headDays.length / 2)]!;
+    // Several days are named by themselves, on every app (D6HAZ4RF)
+    if (range === '3day' || range === '4day' || range === 'week')
+      return daysSpan(headDays[0]!, headDays.at(-1)!);
+    // (Schedule is a list from its day on: the month it begins in)
+    const mid = range === 'month' ? `${(going ?? (phone ? picked : anchor)).slice(0, 7)}-15` : at;
     return new Date(`${mid}T12:00`).toLocaleDateString(intlLocale(), {
       month: 'long',
       ...(phone ? {} : { year: 'numeric' }),
