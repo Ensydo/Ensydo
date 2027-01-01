@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { errors, expect, type Browser, type Page } from '@playwright/test';
 import {
   addTask,
@@ -37,13 +37,16 @@ function oldUpTo(minor: number, patch = Infinity) {
 /** The last release without the fix for new tasks (wfgdxuBA): a fact about it, so it never moves on */
 const LAST_WITHOUT_NEW_TASK_FIX = [729, 1] as const;
 
-/** Whether a release's web app has that fix: it notes a new task (kept-edits.ts, `op: 'new'`) */
-function keepsNewTasks(release: string) {
+/** The scripts of a release's web app with this in them, by their names */
+function scriptsWith(release: string, what: RegExp) {
   const code = join(release, 'public/_app/immutable');
-  return readdirSync(code, { recursive: true, encoding: 'utf8' }).some(
-    (f) => f.endsWith('.js') && /\bop:\s*[`'"]new[`'"]/.test(readFileSync(join(code, f), 'utf8')),
-  );
+  return readdirSync(code, { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.js') && what.test(readFileSync(join(code, f), 'utf8')))
+    .map((f) => basename(f));
 }
+
+/** Whether a release's web app has that fix: it notes a new task (kept-edits.ts, `op: 'new'`) */
+const keepsNewTasks = (release: string) => scriptsWith(release, /\bop:\s*[`'"]new[`'"]/).length > 0;
 
 /**
  * The version the page runs, as its build names itself in the page. (Not by a file's name: two
@@ -87,10 +90,19 @@ const appShown = (page: Page) => expect(page.getByRole('main').first()).toBeVisi
 const synced = (page: Page) =>
   expect(syncStatus(page)).toHaveAttribute('data-state', 'synced', { timeout: 90_000 });
 
-/** A person on the old release with a list Home, its page controlled by its worker (or without one) */
-async function onOld(browser: Browser, user: string, serviceWorkers: 'allow' | 'block') {
+/**
+ * A person on the old release with a list Home, its page controlled by its worker (or without one);
+ * `without`: files it can't get (by their names, until `page.unrouteAll`)
+ */
+async function onOld(
+  browser: Browser,
+  user: string,
+  serviceWorkers: 'allow' | 'block',
+  without: string[] = [],
+) {
   const ctx = await browser.newContext({ serviceWorkers });
   const page = await ctx.newPage();
+  for (const file of without) await page.route(`**/${file}`, (r) => r.abort());
   await setUp(page, user, async (s) => {
     s.open(await s.list('Home', { tasks: [{ title: 'Kept', body: 'As it was' }, 'Second'] }));
   });
@@ -215,28 +227,30 @@ test('a release arriving on a page without its worker: a part whose file is gone
   browser,
 }) => {
   await start('old');
-  const page = await onOld(browser, `rel-gone-${Date.now()}`, 'block');
+  // The calendar isn't there yet at the deploy. The page loads it ahead when it's idle, and has all
+  // its parts within seconds: then no file is missing, and nothing has to load again.
+  const calendar = scriptsWith(process.env.RELEASE_OLD!, /calendar-month-week/);
+  expect(calendar).not.toEqual([]);
+  const page = await onOld(browser, `rel-gone-${Date.now()}`, 'block', calendar);
   const before = await running(page);
+  let loads = 0;
+  page.on('load', () => loads++);
   const card = await openCard(page, 'Kept');
   await card.getByLabel('Description').click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' and typed');
   await deploy('new');
   await page.keyboard.type(' on the way');
-  const reloaded = page.waitForEvent('load', { timeout: 30_000 });
-  // The first part it has to load now (the old version's file for it is gone from the server).
-  await page.keyboard.press('Control+k');
-  await page.waitForTimeout(500);
-  await page.keyboard.press('Escape');
-  for (const path of ['/calendar', '/settings', '/habits'])
-    await page.evaluate((to) => {
-      const a = document.createElement('a');
-      a.href = to;
-      document.body.append(a);
-      a.click();
-      a.remove();
-    }, path);
-  await reloaded;
+  await page.unrouteAll();
+  // A part it has to load now: the old version's files for it are gone from the server. Only the one
+  // click: a second one right after it takes the page elsewhere before the calendar is asked for.
+  await page
+    .getByRole('navigation', { name: 'Tools' })
+    .getByRole('link', { name: 'Calendar' })
+    .click();
+  // (Counted from before the deploy; a red run says the count and the version.)
+  const now = async () => ({ loads, version: await running(page).catch(() => before) });
+  await expect.poll(now, { timeout: 30_000 }).not.toEqual({ loads: 0, version: before });
   await appShown(page);
   expect(await running(page)).not.toBe(before);
   // (It opens where it was last, and the calendar's sidebar has no lists.)
