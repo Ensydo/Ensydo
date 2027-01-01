@@ -304,6 +304,10 @@ pub struct Browse {
     /// the account button's. None until their profile is on this device, and without an account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub me: Option<super::members::Avatar>,
+    /// What the account button calls the user (AccountCard's `app.nameOf`): their profile's name,
+    /// else their address's. None without an account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub me_name: Option<String>,
 }
 
 /// `freshColor`: of the palette's colours, the first whose hue `used` has the fewest times (a
@@ -598,6 +602,7 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
         )
         .to_owned(),
         me: None,
+        me_name: None,
     }
 }
 

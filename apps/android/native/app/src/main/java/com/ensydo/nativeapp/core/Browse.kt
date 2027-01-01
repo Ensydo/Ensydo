@@ -151,6 +151,8 @@ data class BrowseModel(
     val templates: List<BrowseTemplate> = emptyList(),
     /** The user's own circle as their profile has it (the core's `me`): the account button's; null before the profile is here. */
     val me: CardAssignee? = null,
+    /** What the account button calls the user (the core's `meName`): their profile's name, else their address's; null without an account. */
+    val meName: String? = null,
 ) {
     /** A list by its id (the Inbox too), for the page that shows it. */
     fun place(id: String?): BrowsePlace? = when (id) {
@@ -190,7 +192,7 @@ data class BrowseModel(
                 BrowseTemplate(it.getString("id"), it.optString("name"), it.text("icon"), it.text("color"))
             }.orEmpty()
             val me = json.optJSONObject("me")?.let { CardAssignee.of("me", "", true, it) }
-            return BrowseModel(json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"), json.text("freshColor"), smart, filters, templates, me)
+            return BrowseModel(json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"), json.text("freshColor"), smart, filters, templates, me, json.text("meName"))
         }
 
         private fun place(p: JSONObject): BrowsePlace {

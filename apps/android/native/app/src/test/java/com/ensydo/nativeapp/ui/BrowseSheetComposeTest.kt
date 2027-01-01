@@ -7,8 +7,13 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
@@ -22,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.MotionDurationScale
@@ -35,6 +41,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** Browse's head: search, Routines, the calendar and the Reminders bell open their places, above the lists. */
@@ -43,12 +50,16 @@ class BrowseSheetComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private lateinit var sheet: BarCardState
 
-    private fun app(progress: ListProgress? = null, state: UiState = BrowseSheetScreenshotTest.SAMPLE, notesView: Boolean = true, still: Boolean = false, favourites: BrowseFavourites? = null) = rule.setContent {
+    private fun app(progress: ListProgress? = null, state: UiState = BrowseSheetScreenshotTest.SAMPLE, notesView: Boolean = true, still: Boolean = false, favourites: BrowseFavourites? = null) =
+        app(progress, notesView, still, favourites) { state }
+
+    /** With a [state] that changes while Browse shows. */
+    private fun app(progress: ListProgress? = null, notesView: Boolean = true, still: Boolean = false, favourites: BrowseFavourites? = null, state: () -> UiState) = rule.setContent {
         EnsydoTheme(Appearance(notesView = notesView)) {
             val scope = rememberCoroutineScope()
             val cards = remember { BarCardState(if (still) CoroutineScope(scope.coroutineContext + Still) else scope).apply { browseH = 3000f }.also { sheet = it } }
             BrowseCard(
-                state,
+                state(),
                 remember { Chrome() },
                 cards,
                 Place.Inbox,
@@ -63,6 +74,44 @@ class BrowseSheetComposeTest : NotesComposeTest() {
                 favourites = favourites,
             )
         }
+    }
+
+    // The account button says the profile's name (the web's rule), at once after a rename; before it's here the address's own
+    // part, and "On this device" without an account. TalkBack reads the same text.
+    // @feature:account.profile
+    @Test
+    fun theAccountButtonShowsTheProfilesName() {
+        val sample = BrowseSheetScreenshotTest.SAMPLE
+        fun named(name: String?) = sample.copy(browse = sample.browse!!.copy(meName = name))
+        var state by mutableStateOf(named(null))
+        app { state }
+        fun says(name: String) = rule.onNodeWithTag("account-open").assert(hasText(name))
+        says("kai")
+        state = named("Kai Berger")
+        says("Kai Berger")
+        state = named("Kai B.")
+        says("Kai B.")
+        state = named("Kai B.").copy(session = sample.session!!.copy(email = "", local = true))
+        says(RuntimeEnvironment.getApplication().getString(R.string.local_this_device))
+    }
+
+    // A long name ends in an ellipsis: the bell and the cog stay where they are.
+    // @feature:account.profile
+    @Test
+    fun aLongNameLeavesTheBellAndTheCog() {
+        val sample = BrowseSheetScreenshotTest.SAMPLE
+        var state by mutableStateOf(sample)
+        app { state }
+        fun at(tag: String) = rule.onNodeWithTag(tag).getBoundsInRoot()
+        val before = listOf("browse-reminders", "browse-settings").map(::at)
+        state = sample.copy(browse = sample.browse!!.copy(meName = BrowseSheetScreenshotTest.LONG_NAME))
+        rule.onNodeWithTag("account-open").assert(hasText(BrowseSheetScreenshotTest.LONG_NAME))
+        assertEquals(before, listOf("browse-reminders", "browse-settings").map(::at))
+        assertTrue(at("account-open").right <= before[0].left)
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithTag("account-name", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
+        assertTrue(layouts.single().isLineEllipsized(0))
     }
 
     // An account's many lists are drawn as they come into sight (OvkL21nz): the sheet opens as fast with 200.
