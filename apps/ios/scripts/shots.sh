@@ -164,10 +164,9 @@ fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`, and the seconds of one that takes
 # longer than most.
-tests="under-bar testRowUnderTheBar 75
-row-edges testRowsAtTheEdges 80
-upcoming-stays testUpcomingStays
-pull testPullFromTheName 60"
+tests="upcoming-stays testUpcomingStays
+pull testPullFromTheName 60
+row-edges testRowsAtTheEdges 80"
 # The longest first, each to the part that has least to do so far: a new test joins one by itself.
 fifth() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v fifth="$1" '

@@ -231,10 +231,10 @@ nonisolated extension TourTests {
   /// The trial's: pulled down with the finger on the name, for the video.
   @MainActor func testPullFromTheName() {
     let app = XCUIApplication()
-    app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "account"]
+    app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "privacy"]
     app.start()
     let title = app.staticTexts.matching(identifier: "page title")
-      .matching(NSPredicate(format: "label == 'Account'")).firstMatch
+      .matching(NSPredicate(format: "label == 'Privacy & security'")).firstMatch
     XCTAssert(title.waitForExistence(timeout: 20), "the page's name")
     Thread.sleep(forTimeInterval: 2)
     let name = app.coordinate(withNormalizedOffset: .zero)
