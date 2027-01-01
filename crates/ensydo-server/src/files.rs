@@ -370,15 +370,15 @@ async fn known_records(
 /// cleanup). The row names `item` when `takes`, or when the record it named is gone or never
 /// came; the others stay in `also_for` until they're deleted for good, so the file stays while any
 /// of them is there. True when the row names `item` now, false when it goes on for the record it
-/// had, or there's no such file. In the caller's transaction, with the row locked: the cleanup
-/// either sees what's written here or ran before.
+/// had; `None` when there's no such file, and so nothing that stands for `item`. In the caller's
+/// transaction, with the row locked: the cleanup either sees what's written here or ran before.
 async fn claim(
     tx: &impl GenericClient,
     space: Uuid,
     id: Uuid,
     item: Uuid,
     takes: bool,
-) -> Result<bool, ApiError> {
+) -> Result<Option<bool>, ApiError> {
     let Some(row) = tx
         .query_opt(
             "select item_id, also_for from files where space_id = $1 and id = $2 for update",
@@ -386,7 +386,7 @@ async fn claim(
         )
         .await?
     else {
-        return Ok(false);
+        return Ok(None);
     };
     let named: Uuid = row.try_get("item_id")?;
     let mut others: Vec<Uuid> = row.try_get("also_for")?;
@@ -407,7 +407,7 @@ async fn claim(
         &[&space, &id, &names, &others],
     )
     .await?;
-    Ok(takes)
+    Ok(Some(takes))
 }
 
 /// `recordStored`: records a stored file (`add_row`). When it can't be, the stored file goes
@@ -515,10 +515,10 @@ async fn may_put(pool: &Pool, files: &Files, req: &Upload, size: u64) -> Result<
     if exists(&**db, req.space, req.id).await? {
         // There already, perhaps for another record: it stands for this one too, as after a copy.
         let tx = db.transaction().await?;
-        claim(&*tx, req.space, req.id, req.item, false).await?;
+        let claimed = claim(&*tx, req.space, req.id, req.item, false).await?;
         tx.commit().await?;
         // Unless it was being deleted, which `claim` waited for: then it's stored anew.
-        if exists(&**db, req.space, req.id).await? {
+        if claimed.is_some() {
             return Err(refused(StatusCode::CONFLICT, "exists"));
         }
     }
@@ -776,8 +776,12 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
     // list under the same file ID (only a move back does that) always takes the row; otherwise a
     // row whose item is still there goes on naming that one.
     let back = req.from != req.space && req.source == req.id;
-    let moved = take_row(&mut db, files, &req, size, back).await?;
-    if moved {
+    let mut taken = take_row(&mut db, files, &req, size, back).await?;
+    if taken.is_none() && exists(&**db, req.space, req.id).await? {
+        // Another copy brought it just now: it stands for this item too.
+        taken = take_row(&mut db, files, &req, size, back).await?;
+    }
+    if taken == Some(true) {
         drop(db);
         // The cleanup may have deleted the file and not got to its row (a stop, a lost answer):
         // copied again, the row never points at a file that isn't there. A source that's gone
@@ -805,7 +809,7 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
         }
         return Ok(());
     }
-    if exists(&**db, req.space, req.id).await? {
+    if taken.is_some() {
         return Ok(());
     }
     let holder = quota_holder(&**db, req.space, req.user).await?;
@@ -831,16 +835,15 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
     Ok(())
 }
 
-/// Gives the row a copy finds in the target list to its item (see [`copy_file_to`]); false when
-/// there's none to take. The row counts at least the `size` it now stands for, within the list
-/// owner's quota.
+/// Gives the row a copy finds in the target list to its item (see [`copy_file_to`]), as [`claim`]
+/// answers. The row counts at least the `size` it now stands for, within the list owner's quota.
 async fn take_row(
     db: &mut Object,
     files: &Files,
     req: &Copy,
     size: u64,
     back: bool,
-) -> Result<bool, ApiError> {
+) -> Result<Option<bool>, ApiError> {
     let size = i64::try_from(size).unwrap_or(i64::MAX);
     let tx = db.transaction().await?;
     // A row's size never goes down, so one that's large enough now stays so.
@@ -857,8 +860,8 @@ async fn take_row(
         tx.execute("select 1 from users where id = $1 for update", &[&holder])
             .await?;
     }
-    let moved = claim(&*tx, req.space, req.id, req.item, back).await?;
-    if moved && grows {
+    let taken = claim(&*tx, req.space, req.id, req.item, back).await?;
+    if taken == Some(true) && grows {
         tx.execute(
             "update files set size = greatest(size, $3) where space_id = $1 and id = $2",
             &[&req.space, &req.id, &size],
@@ -867,7 +870,7 @@ async fn take_row(
         check_quota(&*tx, files, holder, 0).await?;
     }
     tx.commit().await?;
-    Ok(moved)
+    Ok(taken)
 }
 
 /// The file `f` stands for no record that's there. Record by record: with `= any(…)` the database
