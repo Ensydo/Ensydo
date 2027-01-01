@@ -359,6 +359,10 @@ object WatchLink {
         edit.commit()
     }
 
+    /** Whether a task added on the watch is still to be handed on ([later]). */
+    @Synchronized
+    fun waits(c: Context): Boolean = laterOf(c).isNotEmpty()
+
     private fun laterOf(c: Context): List<String> = strings(c, LATER)
 
     private fun done(c: Context, m: WatchMessage, at: Long): Boolean {

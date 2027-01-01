@@ -25,6 +25,7 @@ import type { Launch } from './launch.svelte';
 import { routeLaunch } from './launch-route';
 import { LOCAL_FILES } from './local-mode.svelte';
 import { ACCOUNT_KEY, keepMe, knownMe } from './records';
+import { takeRefused } from '../write-gate';
 import { startError } from './start-error';
 import type { SyncedSettings } from './synced-settings.svelte';
 
@@ -48,6 +49,7 @@ export interface BootHost {
   bootStep: string;
   demo: boolean;
   loggedOut: boolean;
+  changeLost: boolean;
   accountDeleted: boolean;
   readonly joinToken: string | null;
   readonly moving: boolean;
@@ -130,6 +132,8 @@ export class Boot {
       this.restartedExpired = ended === 'expired';
       if (ended === 'expired') this.app.message = m.session_expired();
     }
+    // (Still logged in, after an update say: it's done again then, kept-edits.ts.)
+    this.app.changeLost = takeRefused() && !knownMe();
     const route = routeLaunch(location.href, { bundled: isBundled, extension: isExtension });
     // Out of the address bar and the history (an email still has its link).
     if (route.address !== null) history.replaceState(null, '', route.address);
@@ -212,7 +216,7 @@ export class Boot {
           localStorage.setItem(ACCOUNT_KEY, '1');
           // Signed in: an invitation link is of no more use here.
           this.app.keepJoinToken(null);
-          this.app.loggedOut = false;
+          this.app.loggedOut = this.app.changeLost = false;
         }
       } catch (err) {
         if (!(err instanceof api.NetworkError)) throw err;

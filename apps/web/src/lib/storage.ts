@@ -15,8 +15,9 @@ import {
   type SealedRow,
   type StorageAdapter,
 } from '@ensydo/kernel';
-import Dexie, { type EntityTable } from 'dexie';
+import Dexie, { type EntityTable, type Table } from 'dexie';
 import { AT_REST, keyring, LATER_TAGGED, PLAIN_META, type Keyring, type Sealer } from './local-key';
+import { writing } from './write-gate';
 import { sealed as sealedStores } from './sealed-store';
 import { diskFull, endWhenClosed } from './storage-full';
 
@@ -869,13 +870,17 @@ export class DexieStorage implements StorageAdapter {
     const s = await this.sealer();
     return this.readAll(s, await this.db.records.where('p').equals(1).toArray());
   }
+  /** A transaction on `table`, never while a logout closes the database (write-gate.ts) */
+  private write<T>(table: Table, run: () => Promise<T>): Promise<T> {
+    return writing(this.db, () => this.db.transaction('rw', table, run));
+  }
   async modify(
     ids: string[],
     fn: (cur: LocalRecord | undefined, id: string) => LocalRecord | undefined,
   ) {
     const s = await this.sealer();
     // Sealing is synchronous, so the read, `fn` and the write stay one transaction.
-    await this.db.transaction('rw', this.db.records, async () => {
+    await this.write(this.db.records, async () => {
       const current = this.readSome(s, await this.db.records.bulkGet(ids));
       const next: SealedRow[] = [];
       ids.forEach((id, i) => {
@@ -913,7 +918,7 @@ export class DexieStorage implements StorageAdapter {
         while (next.length < part.length && performance.now() < until);
         if (next.length < part.length) await pause();
       }
-      await this.db.transaction('rw', this.db.records, async () => {
+      await this.write(this.db.records, async () => {
         const now = await this.db.records.bulkGet(part);
         const put: SealedRow[] = [];
         part.forEach((id, i) => {
@@ -925,10 +930,10 @@ export class DexieStorage implements StorageAdapter {
     }
   }
   remove(ids: string[]) {
-    return this.db.records.bulkDelete(ids);
+    return writing(this.db, () => this.db.records.bulkDelete(ids));
   }
   removeUnchanged(revs: Map<string, number>) {
-    return this.db.transaction('rw', this.db.records, async () => {
+    return this.write(this.db.records, async () => {
       const ids = [...revs.keys()];
       const current = await this.db.records.bulkGet(ids);
       const changed = ids.filter((id, i) => current[i] && current[i].rev !== revs.get(id));
@@ -950,14 +955,15 @@ export class DexieStorage implements StorageAdapter {
     return this.readMeta(await this.sealer(), key, value);
   }
   async setMeta(key: string, value: string) {
-    await this.db.meta.put(
-      PLAIN_META.has(key) ? { key, value } : this.writeMeta(await this.sealer(), key, value),
-    );
+    const row = PLAIN_META.has(key)
+      ? { key, value }
+      : this.writeMeta(await this.sealer(), key, value);
+    await writing(this.db, () => this.db.meta.put(row));
   }
   async updateMeta(key: string, fn: (current: string | undefined) => string | undefined) {
     const s = await this.sealer();
     // IndexedDB runs overlapping rw transactions one at a time, across tabs too.
-    await this.db.transaction('rw', this.db.meta, async () => {
+    await this.write(this.db.meta, async () => {
       const next = fn(this.readMeta(s, key, (await this.db.meta.get(key))?.value));
       if (next !== undefined) await this.db.meta.put(this.writeMeta(s, key, next));
     });

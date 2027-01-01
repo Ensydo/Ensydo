@@ -57,11 +57,15 @@ class StartScreenTest : NotesComposeTest() {
     @Test
     fun itSaysHowTheAccountLeftUnlessSomethingIsWrong() {
         var left by mutableStateOf<LeftAccount?>(null)
+        var unsaved by mutableStateOf(false)
         var error by mutableStateOf<String?>(null)
-        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = error, actions = actions, left = left) } }
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = error, actions = actions, left = left, unsaved = unsaved) } }
         rule.onNodeWithTag("start-left").assertDoesNotExist()
         left = LeftAccount.LoggedOut
         rule.onNodeWithText("You're logged out. The copy of your data on this device was removed.").assertExists()
+        unsaved = true
+        rule.onNodeWithText("You're logged out. The copy of your data on this device was removed. Your last change wasn't saved.").assertExists()
+        unsaved = false
         left = LeftAccount.Deleted
         rule.onNodeWithText("Your account was deleted.").assertExists()
         error = "local_keys"
