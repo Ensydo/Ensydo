@@ -204,7 +204,7 @@ class WhenGrowTest : NotesComposeTest() {
     @Test
     fun inAMenuDoneClosesTheMenuToo() {
         var back = 0
-        show(full = true, nav = SheetNav({ back++ }, { back++ }) { closed++ })
+        show(full = true, nav = SheetNav({ back++ }, { back++ }, close = { closed++ }))
         rule.onNodeWithTag("when-done").performClick()
         assertEquals(0 to 1, back to closed)
     }
