@@ -303,6 +303,15 @@ pub(super) fn own_person(
     )
 }
 
+/// What the account button calls the user (`Profiles.nameOf` of themselves): their `own` profile's
+/// name, else their address's. `None` with neither (no account).
+pub(super) fn own_name(own: Option<&OwnProfile>, email: Option<&str>) -> Option<String> {
+    own.map(|p| p.name.as_str())
+        .filter(|n| !n.is_empty())
+        .or_else(|| Some(members::display_name(email)).filter(|n| !n.is_empty()))
+        .map(str::to_owned)
+}
+
 /// Share requests, or requests to join a group, as rows.
 fn request_rows(view: &ViewData, requests: &[sharing::Request]) -> Vec<RequestRow> {
     requests

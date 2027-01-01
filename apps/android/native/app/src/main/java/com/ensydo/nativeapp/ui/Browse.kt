@@ -319,8 +319,8 @@ private fun BrowseHead(state: UiState, reminders: Boolean, onAccount: () -> Unit
                         }
                     }
                     Spacer(Modifier.width(10.dp))
-                    val name = if (state.session?.local == true) stringResource(R.string.local_this_device) else email.substringBefore("@").ifEmpty { stringResource(R.string.browse_signed_out) }
-                    Txt(name, Type.rowSemibold, c.foreground, Modifier.weight(1f, fill = false))
+                    val name = if (state.session?.local == true) stringResource(R.string.local_this_device) else accountName(state.browse?.meName, email).ifEmpty { stringResource(R.string.browse_signed_out) }
+                    Txt(name, Type.rowSemibold, c.foreground, Modifier.weight(1f, fill = false).testTag("account-name"))
                     Spacer(Modifier.width(4.dp))
                     Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
                 }
