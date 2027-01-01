@@ -85,6 +85,8 @@ class PickRow(
     val dot: Boolean = false,
     /** It opens a page: an arrow after it. */
     val opens: Boolean = false,
+    /** Its label in the accent colour: what was typed reads as this. */
+    val lit: Boolean = false,
     /** False: greyed out, in its place. */
     val enabled: Boolean = true,
     /** What stands before the label, 22 dp wide. */
@@ -111,7 +113,7 @@ internal val PICK_GAP = 2.dp
 
 /** One row on its own surface (for a lazy list; else [PickGroup]). */
 @Composable
-fun PickRowView(r: PickRow, shape: Shape) {
+fun PickRowView(r: PickRow, shape: Shape, modifier: Modifier = Modifier) {
     val c = LocalColors.current
     // No room for the value beside the label (large text): under it, whole.
     val narrow = LocalConfiguration.current.screenWidthDp < NARROW * LocalDensity.current.fontScale
@@ -121,7 +123,7 @@ fun PickRowView(r: PickRow, shape: Shape) {
     }
     ItemRow(
         shape,
-        Modifier.testTag(r.tag).semantics {
+        modifier.testTag(r.tag).semantics {
             if (r.state != null) toggleableState = r.state else if (r.checked || r.choice) selected = r.checked
             if (r.choice) role = Role.RadioButton
             if (!r.enabled) disabled()
@@ -131,7 +133,7 @@ fun PickRowView(r: PickRow, shape: Shape) {
     ) {
         r.icon?.let { Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { it() } }
         Column(Modifier.weight(1f)) {
-            Txt(r.label, Type.rowTitle, c.foreground, maxLines = lines)
+            Txt(r.label, Type.rowTitle, if (r.lit) c.primaryText else c.foreground, maxLines = lines)
             if (narrow) value(Modifier)
             if (!r.note.isNullOrEmpty()) Txt(r.note, Type.rowMeta, c.mutedForeground, if (r.noteTag != null) Modifier.testTag(r.noteTag) else Modifier, maxLines = lines)
         }
