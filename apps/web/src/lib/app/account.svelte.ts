@@ -1046,7 +1046,7 @@ export class Account {
     this.binding = binding;
     try {
       const bound = await binding;
-      // (Not after a logout meanwhile: the next login binds anew.)
+      // (Not after a logout or an expired session meanwhile: the next login binds anew.)
       if (bound && this.binding === binding) this.needsBind = false;
     } finally {
       if (this.binding === binding) this.binding = null;
@@ -1088,6 +1088,8 @@ export class Account {
   /** The app stops (session expired, locked again): the master key leaves memory. */
   stop() {
     this.masterKey = null;
+    // (One still running was the old session's: the next login makes its own.)
+    this.binding = null;
   }
 
   /** Logout: forget everything. */
@@ -1099,7 +1101,6 @@ export class Account {
     this.move = null;
     this.passkeyKey = null;
     this.needsBind = false;
-    this.binding = null;
     this.unsavedKey = null;
     this.recoveryUnsaved = false;
   }
