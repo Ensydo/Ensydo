@@ -1140,6 +1140,31 @@ async fn the_file_of_a_task_moved_twice_stays_while_either_copy_is_there() {
     db.finish().await;
 }
 
+/// Two devices move a task at the same moment: whichever answer comes when, the file the server
+/// says it has stands for both copies.
+#[tokio::test]
+async fn copies_at_the_same_moment_all_count() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    for round in 0..300 {
+        let items = [new_id(), new_id(), new_id(), new_id()];
+        let copies = items.map(|item| copy_file_to(&db.pool, &files, m.to(item)));
+        for copied in futures_util::future::join_all(copies).await {
+            copied.unwrap();
+        }
+        let (names, mut stands) = db.stands_for(m.list, m.file).await;
+        stands.push(names);
+        for item in items {
+            assert!(stands.contains(&item), "round {round}: one doesn't count");
+        }
+        db.exec("delete from files where space_id = $1", &[&m.list])
+            .await;
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
 #[tokio::test]
 async fn a_file_goes_with_the_last_of_its_records() {
     let Some(db) = Db::new().await else { return };
