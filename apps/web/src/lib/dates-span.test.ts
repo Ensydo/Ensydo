@@ -29,6 +29,10 @@ describe('several days as a title', () => {
     ['de', '2027-01-01', 3, '1.–3. Jan.'],
     ['en-GB', '2027-01-01', 3, '1–3 Jan'],
     ['en-US', '2027-01-01', 3, 'Jan 1 – 3'],
+    // One day
+    ['de', '2027-01-04', 1, '4. Jan.'],
+    ['en-GB', '2027-01-04', 1, '4 Jan'],
+    ['en-US', '2027-01-04', 1, 'Jan 4'],
   ])('%s, %s and %i days: %s', (locale, from, count, text) => {
     language.current = locale;
     expect(bare(daysSpan(from, addDays(from, count - 1)))).toBe(bare(text));

@@ -5,7 +5,7 @@
 
   /**
    * The calendar's own buttons. `title`: a phone's month, which opens its menu; `title-days`: the
-   * same with several days in it, one size whatever they are, so that the longest ("28. Dez. – 3.
+   * same with one or several days in it, one size whatever they are, so that the longest ("28. Dez. – 3.
    * Jan.") has room beside the header's buttons (on the narrowest phones on two lines); `plan`: the
    * toolbar's main button, tinted while `on`; `habit`: a row in a day's habits; `task`: a row in a
    * phone's Plan sheet; `deadline` in a day's all-day row and `deadline-touch` in a phone's list,
