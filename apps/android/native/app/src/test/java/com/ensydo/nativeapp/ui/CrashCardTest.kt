@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -76,15 +78,36 @@ class CrashCardTest : NotesComposeTest() {
         show()
         card.performTouchInput {
             down(center)
-            moveBy(androidx.compose.ui.geometry.Offset(40f, 0f))
+            moveBy(Offset(40f, 0f))
             advanceEventTime(400)
-            moveBy(androidx.compose.ui.geometry.Offset(1f, 0f))
+            moveBy(Offset(1f, 0f))
             advanceEventTime(400)
             up()
         }
         rule.waitForIdle()
         assertEquals(0, gone)
         card.assertIsDisplayed()
+    }
+
+    /** The system takes the touch far into a swipe: no one let go of it, so it goes back home. */
+    // @feature:updates.card-swipe-away
+    @Test
+    fun aCancelledSwipeLetsItGoBackHome() {
+        show()
+        // (From its left end, so that the finger stays on the screen.)
+        fun swipeFar(end: TouchInjectionScope.() -> Unit) = card.performTouchInput {
+            down(Offset(width * 0.1f, centerY))
+            repeat(4) { moveBy(Offset(width / 6f, 0f)) }
+            end()
+        }
+        swipeFar { cancel() }
+        rule.waitForIdle()
+        assertEquals(0, gone)
+        card.assertIsDisplayed()
+        // The same swipe let go takes it away.
+        swipeFar { up() }
+        rule.waitForIdle()
+        assertEquals(1, gone)
     }
 
     // @feature:updates.card-swipe-away
