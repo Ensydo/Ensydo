@@ -150,6 +150,14 @@ extension SessionTests {
     s.recents.searched(Recents.Search([], "rent"))
     await until { keys.read(Recents.name) != nil }
     s.close()
+    // The database closes a little later, and SQLite then deletes its two files beside it itself:
+    // deleting the folder at the same moment fails on one that has just gone.
+    func beside() throws -> [String] {
+      try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        .filter { $0.hasSuffix("-wal") || $0.hasSuffix("-shm") }
+    }
+    await until { (try? beside()) == [] }
+    try #require(try beside() == [], "the database is still open")
     try FileManager.default.removeItem(at: folder)
 
     let again = session()
