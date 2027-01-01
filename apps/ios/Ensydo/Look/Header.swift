@@ -159,7 +159,7 @@ private struct Header: ViewModifier {
       VStack(alignment: .leading, spacing: 0) {
         if root, finds, !fixed { TopNotices() }
         if let below { below }
-        Color.clear.frame(height: below == nil ? 6 : 0)
+        Color.clear.frame(height: below == nil ? 6 : 0).allowsHitTesting(underBar < 1)
       }
       .modifier(Going(slide: slide))
     }
@@ -178,6 +178,7 @@ private struct Header: ViewModifier {
       }
     }
     .animation(.snappy, value: below == nil)
+    .allowsHitTesting(underBar < 2)
   }
 
   /// In the name's place, and there while what's found scrolls.
@@ -217,10 +218,13 @@ private struct Header: ViewModifier {
   }
 }
 
+/// The trial's: 1 lets taps through the head's empty room, 2 through all of it.
+private let underBar = UserDefaults.standard.integer(forKey: "under-bar")
+
 /// Room for the name, which is drawn over everything.
 private struct Row: View {
   let slide: Slide
-  var body: some View { Color.clear.frame(height: slide.row) }
+  var body: some View { Color.clear.frame(height: slide.row).allowsHitTesting(underBar < 1) }
 }
 
 /// The page's name on its way. Once for VoiceOver, wherever it is.

@@ -103,9 +103,12 @@ nonisolated extension TourTests {
 
   /// A row that has scrolled to where the page's name was, directly under the bar, opens as any
   /// other: the room the name has left there takes no taps.
-  @MainActor func testRowUnderTheBar() {
+  @MainActor func testUnderBarRoom() { underTheBar(1) }
+  @MainActor func testUnderBarAll() { underTheBar(2) }
+
+  @MainActor private func underTheBar(_ trial: Int) {
     let app = XCUIApplication()
-    app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "all"]
+    app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "all", "-under-bar", "\(trial)"]
     app.start()
     let row = app.buttons["settings notifications"]
     XCTAssert(row.waitForExistence(timeout: 20), "Notifications")
