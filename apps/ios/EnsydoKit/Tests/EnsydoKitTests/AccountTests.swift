@@ -902,7 +902,8 @@ struct AccountTests {
     let s = Session(keys: phone.keys, folder: phone.folder, widget: shared)
     await s.start()
     #expect(await s.signUp(server: server, email: email, password: password) == .signedIn)
-    await s.add("Water the plants today", from: .today)
+    try await wait("the Inbox") { s.browse.shown.model?.inbox != nil }
+    _ = try #require(await s.add("Water the plants today", from: .today))
     #expect(await s.sync())
     let book = GlanceBook(shared)
     func row() -> (Glance.Tick, String)? {
