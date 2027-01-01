@@ -429,6 +429,12 @@ try {
   await expect.poll(() => signin2.isClosed(), { timeout: 20_000 }).toBe(true);
   await expect.poll(() => setup.isClosed(), { timeout: 20_000 }).toBe(true);
   console.log('setup tab: closes itself once logged in');
+  // Only once this device stays unlocked: the next page asks for no password again.
+  await app.goto(url('app.html'));
+  const again = app.getByLabel('Password', { exact: true });
+  await expect(inbox.or(again)).toBeVisible({ timeout: 20_000 });
+  await expect(again).toHaveCount(0);
+  console.log('setup tab: the app stays unlocked after it');
 
   if (errors.length) console.log('console errors:\n' + errors.join('\n'));
   console.log('smoke test passed');

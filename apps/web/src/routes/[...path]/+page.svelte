@@ -188,7 +188,7 @@
   );
   // Over the app, which stays as it is behind them.
   // The extension's login tab closes itself once logged in (3MPPhQi0).
-  $effect(() => setupScreen(app.screen));
+  $effect(() => setupScreen(app.screen, app.keepsUnlocked));
   // A screen before the app (the start screen, the login, an unlock): its start is through (the
   // app's own ends with its first sync, sync-loop.svelte.ts).
   $effect(() => {
