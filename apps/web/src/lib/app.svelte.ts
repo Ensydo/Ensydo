@@ -206,6 +206,10 @@ class App {
   }
   loggedIn = (keys: LoginKeys, login?: { password: string; params: LoginParams }) =>
     this.account.loggedIn(keys, login);
+  /** Whether this device opens unlocked next time (not yet right after a login). */
+  get keepsUnlocked(): boolean {
+    return this.account.keepsUnlocked;
+  }
   handedOver = (masterKey: Uint8Array) => this.account.handedOver(masterKey);
   passkeyLoggedIn = (unlock: PasskeyUnlock) => this.account.passkeyLoggedIn(unlock);
   unlockWithKey = (masterKey: Uint8Array) => this.account.unlockWithKey(masterKey);
