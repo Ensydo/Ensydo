@@ -184,8 +184,23 @@ class Phone:
     def high(self):
         return self.size[0 if self.sideways else 1]
 
+    def note_touch(self, line):
+        """Each touch and key with its time, and what the last look had at that place and on the card's bottom row."""
+        said = [time.strftime("%H:%M:%S", time.gmtime()) + f"{time.time() % 1:.3f}"[1:], line]
+        if self.last:
+            said.append(f"keyboard {self.last.keyboard} keys {self.last.keys}")
+            at = re.match(r"(?:tap|hold) (\d+) (\d+)", line)
+            x, y = map(int, at.groups()) if at else (-1, -1)
+            for n in self.last.nodes:
+                if n.tag and (n.left <= x < n.right and n.top <= y < n.bottom or n.tag in ("card-band", "subtask-add", "checklist-toggle", "when-open", "card-title")):
+                    said.append(f"{n.tag} {n.left},{n.top},{n.right},{n.bottom}")
+        with open(f"{OUT}/touches.txt", "a") as f:
+            print(" | ".join(said), file=f)
+
     def ask(self, line):
         """One command to Hand.java, started when it isn't there (adb's connection takes it along when it drops)."""
+        if not line.startswith(("tree", "text")):
+            self.note_touch(line)
         for attempt in range(3):
             if self.hand is None or self.hand.poll() is not None:
                 self.hand = subprocess.Popen(
