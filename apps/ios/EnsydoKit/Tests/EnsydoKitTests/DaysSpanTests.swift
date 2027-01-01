@@ -20,8 +20,12 @@ import Testing
   ("de_DE", "2027-01-01", "2027-01-03", "1.–3. Jan."),
   ("en_GB", "2027-01-01", "2027-01-03", "1–3 Jan"),
   ("en_US", "2027-01-01", "2027-01-03", "Jan 1 – 3"),
+  // One day.
+  ("de_DE", "2027-01-04", "2027-01-04", "4. Jan."),
+  ("en_GB", "2027-01-04", "2027-01-04", "4 Jan"),
+  ("en_US", "2027-01-04", "2027-01-04", "Jan 4"),
 ])
-func severalDaysAreNamedByThemselves(_ locale: String, from: String, to: String, said: String) {
+func daysAreNamedByThemselves(_ locale: String, from: String, to: String, said: String) {
   // Unicode's data changed the spaces around the dash from one version to the next.
   func bare(_ text: String) -> String {
     text.replacing(/\s*–\s*/, with: "–").replacing(/\s/, with: " ")
