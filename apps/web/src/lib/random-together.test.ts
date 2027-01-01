@@ -2,6 +2,7 @@
 // real devices are left with.
 import {
   changeChecklist,
+  completeItem,
   createItem,
   createList,
   generateKey,
@@ -14,7 +15,7 @@ import {
 } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { FAKE_USER_ID, FakeServer } from '../../../../packages/test-support/src/fake-server';
-import { Ledger, wrong } from '../../e2e/random-together';
+import { DAILY, Ledger, wrong } from '../../e2e/random-together';
 
 async function devices(n: number) {
   const server = new FakeServer();
@@ -186,5 +187,80 @@ describe('a line two devices bring over to a moved task (2YpxOSV5)', () => {
     await setChecklistMode(engines[0]!, copy, { on: false });
     await settle();
     expect(await says(round(['ann 1'], ['ann 2']))).toEqual(twice);
+  });
+});
+
+describe('a done copy of the repeating task made "Not done" again', () => {
+  async function ticked() {
+    const all = await devices(2);
+    const [a] = all.engines as [SyncEngine];
+    const id = await createItem(a, all.home, {
+      title: DAILY,
+      order: 'a0',
+      start: { date: '2026-06-01', time: null },
+      repeat: { freq: 'daily', interval: 1 },
+    });
+    await all.settle();
+    const copy = (await completeItem(a, id, new Date('2026-06-01T08:00:00Z')))!;
+    await all.settle();
+    const open = async (...ids: string[]) => {
+      for (const i of ids) await updateItem(a, i, { completedAt: null });
+      await all.settle();
+    };
+    const ledger = new Ledger();
+    return { ...all, a, id, copy, open, ledger };
+  }
+  const two = [expect.stringMatching(/^TWICE: 2 tasks Water, 0 copies made/)];
+
+  it('is right: open beside the one that goes on', async () => {
+    const { copy, open, ledger, says } = await ticked();
+    expect(await says(ledger)).toEqual([]);
+    await open(copy);
+    ledger.reopened.add(copy);
+    expect(await says(ledger)).toEqual([]);
+    // In later rounds as well.
+    ledger.nextRound();
+    expect(await says(ledger)).toEqual([]);
+  });
+
+  it('is right moved to another list, where it has a new ID', async () => {
+    const { a, attic, copy, open, settle, ledger, says } = await ticked();
+    await open(copy);
+    ledger.reopened.add(copy);
+    await moveTree(a, copy, attic);
+    await settle();
+    expect(await says(ledger)).toEqual([]);
+  });
+
+  it('is wrong where nobody did, or it was ticked again since', async () => {
+    const { copy, open, ledger, says } = await ticked();
+    await open(copy);
+    expect(await says(ledger)).toEqual(two);
+    ledger.reopened.add(copy);
+    ledger.reopened.delete(copy);
+    expect(await says(ledger)).toEqual(two);
+  });
+
+  it('is wrong where it was another copy', async () => {
+    const { a, id, copy, open, settle, ledger, says } = await ticked();
+    const other = (await completeItem(a, id, new Date('2026-06-02T08:00:00Z')))!;
+    await settle();
+    await open(copy);
+    ledger.reopened.add(other);
+    expect(await says(ledger)).toEqual(two);
+  });
+
+  it('is wrong where two that both repeat are open, whatever was noted', async () => {
+    const { a, home, copy, settle, ledger, says } = await ticked();
+    const second = await createItem(a, home, {
+      title: DAILY,
+      order: 'a1',
+      start: { date: '2026-06-02', time: null },
+      repeat: { freq: 'daily', interval: 1 },
+    });
+    await settle();
+    ledger.reopened.add(copy);
+    ledger.reopened.add(second);
+    expect(await says(ledger)).toEqual(two);
   });
 });
