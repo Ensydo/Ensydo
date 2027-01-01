@@ -138,6 +138,11 @@ xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate '
   (process == "backboardd" AND eventMessage CONTAINS "canceling paths contacts")' \
   </dev/null >"$out/ios-says.txt" 2>&1 &
 listener=$!
+# For the count at the end, of green tests too (scripts/tally.py).
+note_test() {
+  local test=${1#*Tests }
+  python3 scripts/tally.py note "${test%%]*}" "$out/tally.txt" || true
+}
 # As each test fails: when its field had the focus and lost it, and how long the app stood still. The
 # next test starts new logs.
 watch_tests() {
@@ -145,7 +150,9 @@ watch_tests() {
   while IFS= read -r line; do
     case $line in
     *"Test Case "*" started"*) rm -f /tmp/ensydo-touches.json /tmp/ensydo-focus.json /tmp/ensydo-still.json ;;
+    *"Test Case "*" passed ("*) note_test "$line" ;;
     *"Test Case "*" failed ("*)
+      note_test "$line"
       python3 scripts/focus.py login || true
       python3 scripts/still.py login || true
       cp /tmp/ensydo-still.json "$out/login-still.json" 2>/dev/null || true
@@ -176,6 +183,7 @@ crashes() {
 }
 kill "$listener" 2>/dev/null || true
 wait "$listener" 2>/dev/null || true
+python3 scripts/tally.py tell inspection "$out/tally.txt" "$out/ios-says.txt" || true
 if [ "$status" != 0 ]; then
   xcrun simctl spawn "$sim" log show --last 10m --style compact \
     --predicate 'process == "Ensydo" AND (messageType == error OR messageType == fault)' \
