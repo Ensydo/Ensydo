@@ -521,7 +521,9 @@ export class Oracle {
           )
             continue;
           const gone = (id: string) => !had.has(id) && !records.has(id);
-          if (this.#broughtOver(r, is, name, gone)) continue;
+          // (The kernel's note of an earlier one goes with the value: compared whole there, too.)
+          const of = /^broughtAt\/([^/]+)\/(?:at|over)$/.exec(name)?.[1] ?? name;
+          if (this.#broughtOver(r, is, of, gone)) continue;
           this.problems.push(
             `${when}, ${device.name}: ${describe(r)}: ${name} was ${value} (${stamp}), and is ${newer ? `${now} (${newer})` : 'gone'}` +
               this.#otherCopies(view, r, name) +
