@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -327,7 +329,7 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit, toAd
     LaunchedEffect(ids) { if (dragged == null && dragIds != null) dragIds = null }
     val shown = dragIds?.let { d -> d.mapNotNull { id -> open.find { it.id == id } } + open.filter { it.id !in d } } ?: open
     // (A lifted line goes over "Add an item" and the done lines below too.)
-    Column(if (dragged == null) Modifier else Modifier.zIndex(1f)) {
+    Column((if (dragged == null) Modifier else Modifier.zIndex(1f)).staysPut { dragged != null }) {
         shown.forEach { line -> key(line.id) {
             val lifted = dragged == line.id
             // A place up or down without a drag (TalkBack, a keyboard's Alt and an arrow).
@@ -366,9 +368,9 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit, toAd
                 lifted = lifted,
                 drag = HoldDrag(
                     onStart = {
+                        dragged = line.id
                         // (Over the line typed in, this one or another, it would go along or cover the lines.)
                         fields.values.toList().forEach { it.closeMenu() }
-                        dragged = line.id
                         dragIds = ids
                         startSpans = spans.toMap()
                         dy = 0f
@@ -520,11 +522,16 @@ private fun Line(
     // Its ✕ was tapped: what's typed in it since isn't kept, nor is it deleted again as it's left.
     var gone by remember(line.id) { mutableStateOf(false) }
     // Its text field's menu closes only as the field is left: the focus goes to [aside] and straight back, which
-    // leaves the keyboard open. What's typed isn't left by that: nothing is kept or deleted.
+    // leaves the keyboard open. What's typed isn't left by that: nothing is kept or deleted. Only for a menu that's
+    // there: coming back, the field scrolls to itself and opens a keyboard that was closed.
     val aside = remember { FocusRequester() }
     var steppedAside by remember { mutableStateOf(false) }
-    fun closeMenu() {
-        if (!focused) return
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    fun closeMenu(lifting: Boolean) {
+        if (!focused || !TextMenu.open) return
+        // A keyboard closed before stays closed: the field is left then. (Not an emptied one, which that would delete.)
+        if (lifting && ime.getBottom(density) == 0 && typed.text.isNotBlank()) return focus.clearFocus()
         steppedAside = true
         runCatching {
             aside.requestFocus()
@@ -534,7 +541,7 @@ private fun Line(
     }
     SideEffect {
         field.toEnd = { typed = typed.copy(selection = TextRange(typed.text.length)) }
-        field.closeMenu = ::closeMenu
+        field.closeMenu = { closeMenu(lifting = true) }
     }
     val own = remember { OwnHold() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -693,7 +700,7 @@ private fun Line(
                         onTap = { at ->
                             val to = laidOut?.takeIf { it.lineCount <= MAX_ROWS }?.getOffsetForPosition(at + from() - Offset(0f, pad.toPx()))
                             // (What was selected isn't any more, so its menu goes, as with a tap on the words.)
-                            closeMenu()
+                            closeMenu(lifting = false)
                             typed = typed.copy(selection = TextRange(to ?: typed.text.length))
                             runCatching { field.focus.requestFocus() }
                             keyboard?.show()

@@ -19,6 +19,8 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -648,9 +650,96 @@ class CardChecklistTest {
         init {
             val was = window.callback
             window.callback = object : android.view.Window.Callback by was {
-                override fun onActionModeStarted(mode: android.view.ActionMode) = was.onActionModeStarted(mode).also { open++ }
-                override fun onActionModeFinished(mode: android.view.ActionMode) = was.onActionModeFinished(mode).also { open-- }
+                override fun onActionModeStarted(mode: android.view.ActionMode) = was.onActionModeStarted(mode).also { open++; TextMenu.started(mode) }
+                override fun onActionModeFinished(mode: android.view.ActionMode) = was.onActionModeFinished(mode).also { open--; TextMenu.finished(mode) }
             }
+        }
+    }
+
+    private lateinit var menus: Menus
+    private lateinit var view: android.view.View
+
+    private fun showWithMenus(checklist: CardChecklist = on) {
+        show(checklist) { content ->
+            compose.setContent {
+                view = androidx.compose.ui.platform.LocalView.current
+                androidx.compose.runtime.remember { Menus((view.context as android.app.Activity).window).also { menus = it } }
+                content()
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    /** Said above the page, so that the window's own layouts don't say again that there's none. */
+    private fun keyboard(px: Int) {
+        compose.runOnUiThread {
+            val content = (view.context as android.app.Activity).findViewById<android.view.View>(android.R.id.content)
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content) { _, was ->
+                androidx.core.view.WindowInsetsCompat.Builder(was)
+                    .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, px)).build()
+            }
+            content.requestApplyInsets()
+        }
+        compose.waitForIdle()
+    }
+
+    private fun lift(tag: String) {
+        compose.onNodeWithTag(tag).performTouchInput { down(center); advanceEventTime(700); moveBy(Offset(0f, 3f)) }
+        compose.waitForIdle()
+    }
+
+    private fun letGo(tag: String) {
+        compose.onNodeWithTag(tag).performTouchInput { moveBy(Offset(0f, -3f)); up() }
+        compose.waitForIdle()
+    }
+
+    // The line typed in is out of sight above, a menu over it or not: the lines stay under the finger.
+    // @feature:tasks.checklist
+    @Test
+    fun liftingALineDoesntScrollToTheOneTypedIn() {
+        showWithMenus(on.copy(open = (1..40).map { CheckLine("c$it", "Line $it", false) }))
+        keyboard(900)
+        val first = compose.onNodeWithTag("checklist-text-c1")
+        first.performClick()
+        for (menu in listOf(false, true)) {
+            if (menu) first.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 3, false) }
+            compose.waitForIdle()
+            compose.onNodeWithTag("checklist-text-c30").performScrollTo()
+            val at = { compose.onNodeWithTag("checklist-text-c29").getUnclippedBoundsInRoot().top }
+            compose.waitForIdle()
+            val was = at()
+            lift("checklist-check-c30")
+            assertEquals("menu: $menu", was, at())
+            letGo("checklist-check-c30")
+            assertEquals("menu: $menu, let go", was, at())
+            assertEquals(0, menus.open)
+            assertTrue(focused("checklist-text-c1"))
+        }
+    }
+
+    // Closed with Back, the field still has the focus: a line lifted opened the keyboard again.
+    // @feature:tasks.checklist
+    @Test
+    fun liftingALineLeavesAClosedKeyboardClosed() {
+        showWithMenus()
+        val imm = org.robolectric.Shadows.shadowOf(view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java))
+        fun close() = compose.runOnUiThread {
+            val m = view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            m.hideSoftInputFromWindow(view.windowToken, 0)
+        }
+        val text = compose.onNodeWithTag("checklist-text-c1")
+        text.performClick()
+        compose.waitForIdle()
+        assertTrue("open as it's typed in", imm.isSoftInputVisible)
+        for (menu in listOf(false, true)) {
+            if (menu) text.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 3, false) }
+            compose.waitForIdle()
+            close()
+            assertFalse(imm.isSoftInputVisible)
+            lift("checklist-check-c2")
+            assertFalse("menu: $menu", imm.isSoftInputVisible)
+            assertEquals(0, menus.open)
+            letGo("checklist-check-c2")
         }
     }
 
@@ -659,15 +748,8 @@ class CardChecklistTest {
     // @feature:tasks.checklist
     @Test
     fun theMenuOverALinesTextClosesAsALineLiftsAndWithATapBesideItsWords() {
-        lateinit var menus: Menus
-        show { content ->
-            compose.setContent {
-                val view = androidx.compose.ui.platform.LocalView.current
-                androidx.compose.runtime.remember { Menus((view.context as android.app.Activity).window).also { menus = it } }
-                content()
-            }
-        }
-        compose.waitForIdle()
+        showWithMenus()
+        keyboard(900)
         val text = compose.onNodeWithTag("checklist-text-c1")
         fun selectAWord() {
             // (As a held word is: with its menu.)
