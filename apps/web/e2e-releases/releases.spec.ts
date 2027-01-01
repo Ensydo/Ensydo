@@ -226,6 +226,8 @@ test('a release arriving while someone types: the page stays, takes every letter
 test('a release arriving on a page without its worker: a part whose file is gone brings the new version, and what was being typed is there (LvfQ3dSJ)', async ({
   browser,
 }) => {
+  // (Those load again for a file that failed while it was only being loaded ahead, too.)
+  test.skip(oldUpTo(728), 'up to 0.728 the page loads again before the calendar is asked for');
   await start('old');
   // The calendar isn't there yet at the deploy. The page loads it ahead when it's idle, and has all
   // its parts within seconds: then no file is missing, and nothing has to load again.
@@ -235,12 +237,19 @@ test('a release arriving on a page without its worker: a part whose file is gone
   const before = await running(page);
   let loads = 0;
   page.on('load', () => loads++);
+  /** What the server answered for the calendar's script */
+  const answers = new Set<number>();
+  page.on('response', (r) => {
+    if (calendar.some((file) => r.url().endsWith(`/${file}`))) answers.add(r.status());
+  });
   const card = await openCard(page, 'Kept');
   await card.getByLabel('Description').click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' and typed');
   await deploy('new');
   await page.keyboard.type(' on the way');
+  expect([...answers], 'the calendar is not there yet').toEqual([]);
+  expect(loads, 'nothing was asked for yet').toBe(0);
   await page.unrouteAll();
   // A part it has to load now: the old version's files for it are gone from the server. Only the one
   // click: a second one right after it takes the page elsewhere before the calendar is asked for.
@@ -251,6 +260,7 @@ test('a release arriving on a page without its worker: a part whose file is gone
   // (Counted from before the deploy; a red run says the count and the version.)
   const now = async () => ({ loads, version: await running(page).catch(() => before) });
   await expect.poll(now, { timeout: 30_000 }).not.toEqual({ loads: 0, version: before });
+  expect([...answers], "the calendar's file is gone").toEqual([404]);
   await appShown(page);
   expect(await running(page)).not.toBe(before);
   // (It opens where it was last, and the calendar's sidebar has no lists.)
