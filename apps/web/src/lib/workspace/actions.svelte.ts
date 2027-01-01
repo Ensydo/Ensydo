@@ -78,7 +78,7 @@ import { keptDrafts } from '#lib/kept-draft.svelte.js';
 import { keptEdits } from '#lib/kept-edits.js';
 import { reportAddLoss } from '#lib/add-trail.js';
 import type { NewTask } from '#lib/new-task.js';
-import { completeBack, putBack, undoItems } from './put-back.js';
+import { completeBack, putBack, undoItems, writeLeft } from './put-back.js';
 import { NOTE_PREFIX } from './views.js';
 import type { Workspace } from './workspace.svelte.js';
 
@@ -368,12 +368,24 @@ function letGo(els: HTMLElement[]) {
   );
 }
 
-/** Undo for trashing: the tasks come back, their rows unfolding, and are lit once they're there. */
-export async function restore(data: Workspace['data'], tasks: Task[]) {
+/**
+ * Undo for trashing: the tasks come back, their rows unfolding, and are lit once they're there.
+ * Without those deleted for good since; `first`: not without the first, whose subtasks the others
+ * are.
+ */
+export async function restore(
+  data: Pick<Workspace['data'], 'updateItems'>,
+  tasks: Task[],
+  first = false,
+) {
   for (const t of tasks) markMoving(t.id, QUICK_MARK_MS);
   // One write for all of them (a batch's Undo too), not one edit per task.
-  await data.updateItems(tasks.map((t) => ({ id: t.id, changes: { deletedAt: null } })));
-  if (tasks[0]) revealTask(tasks[0].id, MOTION.move);
+  const updates = tasks.map((t) => ({ id: t.id, changes: { deletedAt: null } }));
+  let back: { id: string }[] = tasks;
+  await data.updateItems(updates, async (engine) => {
+    back = await writeLeft(engine, updates, (u) => updateItems(engine, u), first);
+  });
+  if (back[0]) revealTask(back[0].id, MOTION.move);
 }
 
 /** What can be done to tasks: add, complete, change, move, delete. */
@@ -914,9 +926,10 @@ export class TaskActions {
     if (all.some((t) => t.id === this.#ws.sel.selectedId)) this.#ws.sel.selectedId = null;
     undoable(
       as?.message ?? m.toast_task_trashed(),
-      () => {
+      async () => {
+        // The tasks first: if they can't come back, what was made of them stays.
+        await restore(this.#ws.data, all, !!as);
         as?.undo();
-        return restore(this.#ws.data, all);
       },
       as ? {} : { short: m.undo_trashed() },
     );

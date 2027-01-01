@@ -118,6 +118,35 @@ export async function undoItems(
 }
 
 /**
+ * Writes `updates` (`write`, all of them or none) without those to tasks deleted for good since,
+ * which are looked for only once it has failed; returns what it wrote. With none left, or when it
+ * failed for another reason (one that can't be read isn't gone), the error is the write's. So it is
+ * with `first` when the first one's task is gone: the others are its subtasks.
+ */
+export async function writeLeft(
+  engine: Stored,
+  updates: Update[],
+  write: (updates: Update[]) => Promise<unknown>,
+  first = false,
+): Promise<Update[]> {
+  for (;;) {
+    try {
+      await write(updates);
+      return updates;
+    } catch (e) {
+      const ids = updates.map((u) => u.id);
+      const found = await engine.storage.getMany(ids);
+      // (One moved to another list since is there under its new ID, which the write looks for.)
+      const moved = await stored(engine, ids);
+      const left = updates.filter((u, i) => found[i] || moved.has(u.id));
+      const none = !left.length || (first && left[0] !== updates[0]);
+      if (none || left.length === updates.length) throw e;
+      updates = left;
+    }
+  }
+}
+
+/**
  * Puts lists (and a saved filter) back with `write`, the Undo of something done to several at once.
  * One deleted for good since is passed over: the others' Undo goes on, and the IDs it brought back
  * are returned. With none left it fails, which shows as any edit that failed.

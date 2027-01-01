@@ -38,10 +38,12 @@ import {
   generateKey,
   MemoryStorage,
   moveTree,
+  purgeItems,
   SyncEngine,
   type Task,
   updateItem,
   updateItems,
+  ViewBuilder,
 } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../../../packages/test-support/src/fake-server';
 import { TaskActions } from './actions.svelte.js';
@@ -105,6 +107,11 @@ async function screen(engine: Engine) {
       view: { lists: [], tasks, subtasks },
       engine: () => engine,
       edit: <T>(fn: () => Promise<T>) => fn(),
+      keepAct: () => () => false,
+      updateItems: (
+        updates: Parameters<typeof updateItems>[1],
+        store: (e: Engine) => Promise<unknown> = (e) => updateItems(e, updates),
+      ) => store(engine),
     },
     act: undefined as unknown as TaskActions,
   };
@@ -267,4 +274,94 @@ it('a selection’s date and its Undo leave the dates a note had as a task', asy
   await offered.undo!();
   expect(await fields(note)).toMatchObject(had);
   expect((await fields(task)).start ?? null).toBeNull();
+});
+
+// @feature:tasks.delete @feature:tasks.batch-actions
+describe('Undo of a delete, some deleted for good on another device since', () => {
+  const all = ['x', 'sub', 'y', 'z'];
+
+  /** `x` with its subtask alone, or all of them, in the trash: then `gone` go for good */
+  async function trashed(
+    gone: string[],
+    alone = false,
+    as: Parameters<TaskActions['remove']>[1] = null,
+  ) {
+    const { a, b, shared } = await devices();
+    const x = await createItem(a, shared, { title: 'x', order: 'a0' });
+    await createItem(a, shared, { title: 'sub', order: 'a0', parent: x });
+    for (const title of ['y', 'z']) await createItem(a, shared, { title, order: 'a1' });
+    const { ws, shown, batch } = await screen(a);
+    if (alone) await ws.act.remove(shown('x'), as);
+    else {
+      ws.sel.pickedTasks = ['x', 'y', 'z'].map(shown);
+      await batch.actions.ondelete();
+    }
+    await a.sync();
+    await b.sync();
+    await purgeItems(
+      b,
+      gone.map((title) => shown(title).id),
+    );
+    await b.sync();
+    await a.sync();
+    return { a, id: (title: string) => shown(title).id };
+  }
+  /** What's there, and what of it is in the trash */
+  const now = async (a: Engine) => {
+    const there = (await a.storage.all()).flatMap((r) =>
+      r.payload?.type === 'item' ? [r.payload.fields] : [],
+    );
+    const titles = (of: typeof there) => of.map((f) => f.title).sort();
+    return { there: titles(there), away: titles(there.filter((f) => f.deletedAt)) };
+  };
+
+  it.each(all)('several at once: the others come back without %s', async (gone) => {
+    const { a } = await trashed([gone]);
+    const left = all.filter((t) => t !== gone).sort();
+    expect(await now(a)).toEqual({ there: left, away: left });
+    await offered.undo!();
+    expect(await now(a)).toEqual({ there: left, away: [] });
+  });
+
+  it('a task comes back without its subtask', async () => {
+    const { a } = await trashed(['sub'], true);
+    await offered.undo!();
+    expect(await now(a)).toEqual({ there: ['x', 'y', 'z'], away: [] });
+  });
+
+  it('what was made of a task stays when the task is gone for good', async () => {
+    const made = vi.fn();
+    const { a } = await trashed(['x'], true, { message: 'made', undo: made });
+    await expect(offered.undo!()).rejects.toThrow('No item');
+    expect(made).not.toHaveBeenCalled();
+    expect((await now(a)).away).toEqual(['sub']);
+  });
+
+  it('what was made of a task goes when only its subtask is gone for good', async () => {
+    const made = vi.fn();
+    const { a } = await trashed(['sub'], true, { message: 'made', undo: made });
+    await offered.undo!();
+    expect(made).toHaveBeenCalledOnce();
+    expect((await now(a)).away).toEqual([]);
+  });
+
+  it('a subtask whose task is gone for good shows at the top of its list', async () => {
+    const { a, id } = await trashed(['x']);
+    await offered.undo!();
+    const { tasks } = new ViewBuilder().reset(await a.storage.all());
+    expect(tasks.get(id('sub'))).toMatchObject({ title: 'sub', parent: null, deletedAt: null });
+  });
+
+  it('fails when none is left', async () => {
+    await trashed(all);
+    await expect(offered.undo!()).rejects.toThrow('No item');
+  });
+
+  it("brings back none when one can't be written", async () => {
+    const { a, id } = await trashed(['x']);
+    // There, but it can't be read: not gone for good.
+    await a.storage.modify([id('y')], (y) => y && { ...y, payload: null });
+    await expect(offered.undo!()).rejects.toThrow();
+    expect(await now(a)).toEqual({ there: ['sub', 'z'], away: ['sub', 'z'] });
+  });
 });

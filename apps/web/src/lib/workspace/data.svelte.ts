@@ -1384,13 +1384,18 @@ export class LocalData {
     if (app.db) elsewhere = keptEdits.noteAct(app.db.name, { id, op: 'mode', mode, since }, write);
     return write;
   };
-  /** Several tasks' fields in one write (core's updateItems) */
-  updateItems = (updates: { id: string; changes: Partial<ItemValues> }[]) => {
+  /**
+   * Several tasks' fields in one write (core's updateItems); `store`: another write of
+   * them, which may leave some out
+   */
+  updateItems = (
+    updates: { id: string; changes: Partial<ItemValues> }[],
+    store: (engine: SyncEngine) => Promise<unknown> = (e) => updateItems(e, updates),
+  ) => {
     let elsewhere = () => false;
-    const write = this.edit(
-      async () => (elsewhere() ? undefined : updateItems(this.engine(), updates)),
-      { shows: this.shownAlong(updates) },
-    );
+    const write = this.edit(async () => (elsewhere() ? undefined : store(this.engine())), {
+      shows: this.shownAlong(updates),
+    });
     elsewhere = this.#keepFields(updates, write);
     return write;
   };

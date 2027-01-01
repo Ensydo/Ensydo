@@ -3506,7 +3506,7 @@ async fn undo(
             put_back(engine, fields, wrote).await?;
             complete_back(engine, tasks, wrote).await
         }
-        Back::Trash(ids) => untrash(engine, ids, wrote).await,
+        Back::Trash(ids) => untrash(engine, ids, false, wrote).await,
         Back::Restored(ids) => {
             // Its subtasks too, as Delete's: one that came along out of the trash was hidden with
             // the deleted list, and would be left loose in the Inbox. Those in the trash stay.
@@ -3517,8 +3517,9 @@ async fn undo(
             Ok(())
         }
         Back::Routine(routine, ids) => {
-            // The task first: if the rest fails, nothing is missing.
-            untrash(engine, ids, wrote).await?;
+            // The task first: if the rest fails, nothing is missing. Gone for good itself, its
+            // routine is all that's left of it and stays.
+            untrash(engine, ids, true, wrote).await?;
             trash_routine(engine, &routine, now).await?;
             wrote.push(routine);
             Ok(())
@@ -3552,13 +3553,40 @@ async fn undo(
     }
 }
 
-/// Takes tasks out of the trash again.
-async fn untrash(engine: &Engine, ids: Vec<String>, wrote: &mut Vec<String>) -> Result<(), String> {
-    let restore = ids
-        .into_iter()
-        .map(|id| (id, one("deletedAt", Value::Null)))
-        .collect();
-    put_back(engine, restore, wrote).await
+/// Takes tasks out of the trash again, in one write: all or none of them. Those deleted for good
+/// since are left out, which is looked for only once the write has failed; with none left, or when
+/// it failed for another reason, the error is the write's. So it is with `first` when the first of
+/// them is gone: the others are its subtasks.
+async fn untrash(
+    engine: &Engine,
+    mut ids: Vec<String>,
+    first: bool,
+    wrote: &mut Vec<String>,
+) -> Result<(), String> {
+    loop {
+        let restore = ids
+            .iter()
+            .map(|id| (id.clone(), one("deletedAt", Value::Null)))
+            .collect();
+        let Err(failed) = put_back(engine, restore, wrote).await else {
+            return Ok(());
+        };
+        ids_here(engine, &mut ids)
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut left = Vec::with_capacity(ids.len());
+        for id in &ids {
+            let there = engine.storage.get(id).await.map_err(|e| e.to_string())?;
+            if there.is_some() {
+                left.push(id.clone());
+            }
+        }
+        let none = left.is_empty() || first && left.first() != ids.first();
+        if none || left.len() == ids.len() {
+            return Err(failed);
+        }
+        ids = left;
+    }
 }
 
 /// Undoes a Done (or a Won't do closed as one): the plain ones reopened, in one write, then
