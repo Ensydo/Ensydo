@@ -51,7 +51,7 @@ internal class Connected(val label: String, val on: Boolean, val tag: String, va
 
 /**
  * A row of connected buttons over the whole width, in equal parts: one of them picked, or with
- * [many] any number. Their words are never cut (as [SegmentRow]'s). [onPick] gets the index; the
+ * [many] any number. Their words are never cut (as [Choice]'s). [onPick] gets the index; the
  * one already picked sends nothing, unless [many].
  */
 @Composable
