@@ -433,58 +433,87 @@ fn a_report_answered_after_a_sign_out_brings_nothing_back() {
     assert_eq!(w.meta.get(KEY), None);
 }
 
-/// A sync that began while a sign-out was on, at each of its steps, and whose page comes only
-/// after the store was cleared: nothing of the account is written again.
-#[test]
-fn a_sync_answered_after_a_sign_out_writes_nothing() {
-    let mut late = 0;
-    for steps in 0..60 {
-        let mut w = World::new(true);
-        w.signing_out = true;
-        w.event(Event::Account(AccountEvent::SignOut {
-            now: NOON,
-            force: false,
-        }));
-        for _ in 0..steps {
-            if w.open.is_empty() {
-                break;
-            }
-            let r = w.open.remove(0);
-            let answer = match &r.effect {
-                Effect::Storage(op) => w.store(op),
-                Effect::Server(op) => w.serve(op),
-                other => panic!("not a storage or server request: {other:?}"),
-            };
-            let more = w.core.resolve_at(r.id.unwrap(), NOON, answer).unwrap();
-            w.take(more);
-        }
-        w.hold = vec!["/sync/pull"];
-        // The sync gets as far as its pull while the sign-out's own next steps still wait, however
-        // much either of them reads.
-        let mut signing_out = std::mem::take(&mut w.open);
-        w.event(Event::Sync(SyncEvent::Sync { now: NOON }));
-        w.settle();
-        w.open.append(&mut signing_out);
-        w.settle();
-        if w.held.is_empty() || !w.meta.is_empty() {
-            continue;
-        }
-        late += 1;
-        for r in std::mem::take(&mut w.held) {
-            let page = json!({"spaces": [{"id": "u1", "kind": "personal", "role": "owner", "members": 1}], "records": [], "purged": [],
-                "cursors": {"u1": 5}, "more": false, "epoch": "e1"});
-            let answer = Answer::Response {
-                status: 200,
-                body: ensydo_types::wire::encode_wire(&page).unwrap(),
-            };
-            let more = w.core.resolve_at(r.id.unwrap(), NOON, answer).unwrap();
-            w.take(more);
-        }
-        w.hold.clear();
-        w.settle();
-        assert_eq!(w.meta, BTreeMap::new(), "after {steps} steps");
+/// Answers the pulls that wait with a page whose cursor a sync keeps, and holds nothing from now on.
+fn answer_pulls(w: &mut World) {
+    w.hold.clear();
+    for r in std::mem::take(&mut w.held) {
+        let page = json!({"spaces": [{"id": "u1", "kind": "personal", "role": "owner", "members": 1}], "records": [], "purged": [],
+            "cursors": {"u1": 5}, "more": false, "epoch": "e1"});
+        let answer = Answer::Response {
+            status: 200,
+            body: ensydo_types::wire::encode_wire(&page).unwrap(),
+        };
+        let more = w.core.resolve_at(r.id.unwrap(), NOON, answer).unwrap();
+        w.take(more);
     }
-    assert!(late > 0, "no sync was answered late");
+    w.settle();
+}
+
+/// A sync that begins while a sign-out is on, at each of its steps: the sign-out waits for it, or
+/// it's turned away before it asks for anything. Nothing of the account is left, and the server
+/// isn't asked for more once the session is over.
+#[test]
+fn a_sync_begun_during_a_sign_out_leaves_nothing_behind() {
+    for (force, hold) in [(false, false), (true, false), (false, true), (true, true)] {
+        for steps in 0..60 {
+            let at = format!("after {steps} steps, force {force}, hold {hold}");
+            let mut w = World::new(true);
+            w.signing_out = true;
+            w.event(Event::Account(AccountEvent::SignOut { now: NOON, force }));
+            for _ in 0..steps {
+                if w.open.is_empty() {
+                    break;
+                }
+                let r = w.open.remove(0);
+                let answer = match &r.effect {
+                    Effect::Storage(op) => w.store(op),
+                    Effect::Server(op) => w.serve(op),
+                    other => panic!("not a storage or server request: {other:?}"),
+                };
+                let more = w.core.resolve_at(r.id.unwrap(), NOON, answer).unwrap();
+                w.take(more);
+            }
+            if hold {
+                w.hold = vec!["/sync/pull"];
+            }
+            // The sync gets as far as it can while the sign-out's own next steps still wait,
+            // however much either of them reads.
+            let mut signing_out = std::mem::take(&mut w.open);
+            w.event(Event::Sync(SyncEvent::Sync { now: NOON }));
+            w.settle();
+            w.open.append(&mut signing_out);
+            w.settle();
+            if !w.held.is_empty() {
+                assert!(!w.meta.is_empty(), "cleared under a running sync, {at}");
+                answer_pulls(&mut w);
+            }
+            assert_eq!(w.meta, BTreeMap::new(), "{at}");
+            let over = w.sent.iter().position(|s| s.path == "/auth/logout");
+            let over = over.unwrap_or_else(|| panic!("no logout, {at}"));
+            let later: Vec<_> = w.sent[over + 1..].iter().map(|s| &s.path).collect();
+            assert!(later.is_empty(), "asked after the logout: {later:?}, {at}");
+        }
+    }
+}
+
+/// A sync whose page comes only after the store was cleared writes nothing of the account again.
+/// Deleting the data on this device doesn't wait for a running sync, as a sign-out does.
+#[test]
+fn a_sync_answered_after_the_store_was_cleared_writes_nothing() {
+    let mut w = World::new(true);
+    w.hold = vec!["/sync/pull"];
+    w.event(Event::Sync(SyncEvent::Sync { now: NOON }));
+    w.settle();
+    assert_eq!(w.held.len(), 1, "the sync waits for its page");
+    assert!(!w.meta.is_empty());
+    // Whatever else would be asked from here on gets no answer.
+    w.signing_out = true;
+    w.event(Event::Account(AccountEvent::DeleteLocal { now: NOON }));
+    w.settle();
+    assert_eq!(w.meta, BTreeMap::new(), "the store is cleared");
+    assert_eq!(w.held.len(), 1, "and the page still on its way");
+    answer_pulls(&mut w);
+    assert_eq!(w.meta, BTreeMap::new());
 }
 
 #[test]
