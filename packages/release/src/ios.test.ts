@@ -299,3 +299,12 @@ test("the iOS workflow builds once, and its other jobs run that build and no oth
     /uses: \.\/\.github\/workflows\/ios\.yml\n {4}with:\n {6}what: inspection\n$/,
   );
 });
+
+test('a held row’s menu has only the app’s own pictures', () => {
+  // iOS reads its symbols from the disk as the menu is made; a hold it waits for too long opens nothing.
+  const menu = readFileSync(join(root, 'apps/ios/Ensydo/Screens/TaskMenu.swift'), 'utf8');
+  const parts = readFileSync(join(root, 'apps/ios/Ensydo/Look/CardParts.swift'), 'utf8');
+  const priorities = /struct Priorities: View \{[\s\S]*?\n\}/.exec(parts)?.[0];
+  expect(priorities).toContain('ForEach');
+  expect(menu + priorities).not.toMatch(/systemImage|systemName/);
+});
