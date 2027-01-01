@@ -17,7 +17,7 @@ import { markLeaving, markMoving, markRegrouping, QUICK_MARK_MS } from '#lib/mot
 import { feedback } from '#lib/feedback.svelte.js';
 import { undoable } from '#lib/undo.js';
 import { restore, type Place } from './actions.svelte.js';
-import { putBack, undoItems } from './put-back.js';
+import { leftOf, putBack, undoItems, writeLeft } from './put-back.js';
 import type { Workspace } from './workspace.svelte.js';
 
 /** What the batch bar does to the tasks selected. */
@@ -318,6 +318,7 @@ export class BatchActions {
         }),
         () =>
           this.#edit(async () => {
+            let others = false;
             for (const { from, id } of moved) {
               if (from.listId === listId) {
                 markRegrouping(id);
@@ -325,10 +326,14 @@ export class BatchActions {
               }
               // A list the user isn't in any more: that one stays, the others still go back.
               const list = was.get(id)?.listId;
-              if (list && (await engine().storage.get(list))) await this.#ws.act.moveBack(id, was);
+              if (list && (await engine().storage.get(list)))
+                others = !!(await this.#ws.act.moveBack(id, was)) || others;
             }
-            const within = backs.flatMap((back) => back());
-            if (within.length) await updateItems(engine(), within, { along: false });
+            // Without those deleted for good since; with nothing put back at all, it says so.
+            const all = backs.flatMap((back) => back());
+            const within = others ? await leftOf(engine(), all) : all;
+            if (within.length)
+              await writeLeft(engine(), within, (u) => updateItems(engine(), u, { along: false }));
           }),
         {
           short: roots.length === 1 ? m.undo_moved() : m.undo_n_moved({ count: roots.length }),

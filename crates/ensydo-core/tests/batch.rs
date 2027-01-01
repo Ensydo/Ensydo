@@ -992,6 +992,63 @@ fn restored_together_a_parent_takes_its_subtasks_along_once() {
     assert_eq!(in_list(&w, "l2").len(), 1);
 }
 
+/// Three tasks restored into the Inbox from a deleted list, the Undo of it, and their IDs there.
+fn three_in_the_inbox() -> (World, Undoable, [String; 3]) {
+    let gone = json!({ "deletedAt": GONE });
+    let mut w = list_in_the_trash(&["a", "b", "c"].map(|id| item(id, "l1", &gone)));
+    let u = undoable(&w.batch(restore(&["a", "b", "c"])));
+    let ids = ["a", "b", "c"].map(|title| {
+        let there = w.records.values().find(|r| {
+            r.space_id == "in" && r.payload.as_ref().unwrap()["fields"]["title"] == title
+        });
+        there.unwrap().id.clone()
+    });
+    (w, u, ids)
+}
+
+#[test]
+fn undo_of_a_restore_to_the_inbox_takes_back_those_that_are_left() {
+    for gone in 0..3 {
+        let (mut w, u, ids) = three_in_the_inbox();
+        // Deleted for good on another device since.
+        w.records.remove(&ids[gone]);
+        done_well(&undo(&mut w, &u));
+        for (i, id) in ids.iter().enumerate() {
+            if i == gone {
+                assert!(!w.records.contains_key(id));
+            } else {
+                assert!(field(&w, id, "deletedAt").is_string(), "{i} without {gone}");
+            }
+        }
+    }
+}
+
+#[test]
+fn undo_of_a_restore_to_the_inbox_says_so_when_none_is_left() {
+    let (mut w, u, ids) = three_in_the_inbox();
+    for id in &ids {
+        w.records.remove(id);
+    }
+    let (_, error) = ended(&undo(&mut w, &u));
+    assert!(error.is_some_and(|e| e.starts_with("No item")));
+}
+
+#[test]
+fn undo_of_a_restore_to_the_inbox_stops_at_one_that_cant_be_written() {
+    let (mut w, u, ids) = three_in_the_inbox();
+    w.records.remove(&ids[0]);
+    // There but it can't be read, which isn't gone for good.
+    let kept = w.records[&ids[1]].clone();
+    w.records.get_mut(&ids[1]).unwrap().payload = None;
+    assert!(ended(&undo(&mut w, &u)).1.is_some());
+    // Once it can be read again, a second tap does the rest.
+    w.records.insert(ids[1].clone(), kept);
+    done_well(&undo(&mut w, &u));
+    for id in &ids[1..] {
+        assert!(field(&w, id, "deletedAt").is_string(), "{id}");
+    }
+}
+
 #[test]
 fn a_subtask_restored_alone_from_a_deleted_list_is_a_task_of_the_inbox() {
     let mut w = list_in_the_trash(&[
@@ -2410,6 +2467,59 @@ fn undo_of_a_delete_puts_back_none_when_one_cant_be_written() {
     done_well(&undo(&mut w, &u));
     for id in ["a1", "b", "c"] {
         assert!(field(&w, id, "deletedAt").is_null(), "{id}");
+    }
+}
+
+// @feature:tasks.complete
+#[test]
+fn undo_of_done_puts_back_the_repeating_ones_that_are_left() {
+    let day = json!({ "date": "2026-12-16", "time": null });
+    let repeating = json!({ "start": day, "repeat": { "freq": "daily", "interval": 1 } });
+    let ids = ["a", "b", "c"];
+    for gone in ids {
+        let mut tasks = vec![list("l1")];
+        tasks.extend(ids.map(|id| item(id, "l1", &repeating)));
+        let mut w = world(&tasks, &json!("unset"));
+        let u = undoable(&w.batch(BatchEvent::Complete {
+            now: NOON,
+            ids: ids.map(str::to_owned).to_vec(),
+        }));
+        w.records.remove(gone);
+        done_well(&undo(&mut w, &u));
+        for id in ids.into_iter().filter(|id| *id != gone) {
+            assert_eq!(field(&w, id, "start"), day, "{id} without {gone}");
+        }
+    }
+}
+
+// @feature:tasks.batch-actions
+#[test]
+fn undo_of_dates_puts_back_those_that_are_left() {
+    let day = json!({ "date": "2026-12-10", "time": null });
+    let ids = ["a", "b", "c"];
+    let events = [
+        BatchEvent::Date {
+            now: NOON,
+            ids: ids.map(str::to_owned).to_vec(),
+            start: Some(json!({ "date": "2027-01-05", "time": null })),
+        },
+        BatchEvent::Reschedule {
+            now: NOON,
+            to: RescheduleTo::Tomorrow,
+        },
+    ];
+    for event in events {
+        for gone in ids {
+            let mut tasks = vec![list("l1")];
+            tasks.extend(ids.map(|id| item(id, "l1", &json!({ "start": day }))));
+            let mut w = world(&tasks, &json!("unset"));
+            let u = undoable(&w.batch(event.clone()));
+            w.records.remove(gone);
+            done_well(&undo(&mut w, &u));
+            for id in ids.into_iter().filter(|id| *id != gone) {
+                assert_eq!(field(&w, id, "start"), day, "{id} without {gone}");
+            }
+        }
     }
 }
 

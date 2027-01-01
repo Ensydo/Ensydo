@@ -3510,11 +3510,22 @@ async fn undo(
         Back::Restored(ids) => {
             // Its subtasks too, as Delete's: one that came along out of the trash was hidden with
             // the deleted list, and would be left loose in the Inbox. Those in the trash stay.
+            // One deleted for good since is passed over; with none left, its error is the answer.
+            let (mut any, mut gone) = (false, None);
             for id in ids {
-                let gone = trash_tree(engine, &id, now).await;
-                wrote.extend(gone.map_err(|e| e.to_string())?);
+                match trash_tree(engine, &id, now).await {
+                    Ok(trashed) => {
+                        wrote.extend(trashed);
+                        any = true;
+                    }
+                    Err(e) if is_there(engine, &id).await? => return Err(e.to_string()),
+                    Err(e) => gone = gone.or(Some(e.to_string())),
+                }
             }
-            Ok(())
+            match gone {
+                Some(e) if !any => Err(e),
+                _ => Ok(()),
+            }
         }
         Back::Routine(routine, ids) => {
             // The task first: if the rest fails, nothing is missing. Gone for good itself, its
@@ -3553,6 +3564,14 @@ async fn undo(
     }
 }
 
+/// Whether a task is still there, in another list say, and not deleted for good. One that can't be
+/// read is there.
+async fn is_there(engine: &Engine, id: &str) -> Result<bool, String> {
+    let id = id_here(engine, id).await.map_err(|e| e.to_string())?;
+    let found = engine.storage.get(&id).await;
+    Ok(found.map_err(|e| e.to_string())?.is_some())
+}
+
 /// Takes tasks out of the trash again, in one write: all or none of them. Those deleted for good
 /// since are left out, which is looked for only once the write has failed; with none left, or when
 /// it failed for another reason, the error is the write's. So it is with `first` when the first of
@@ -3571,13 +3590,9 @@ async fn untrash(
         let Err(failed) = put_back(engine, restore, wrote).await else {
             return Ok(());
         };
-        ids_here(engine, &mut ids)
-            .await
-            .map_err(|e| e.to_string())?;
         let mut left = Vec::with_capacity(ids.len());
         for id in &ids {
-            let there = engine.storage.get(id).await.map_err(|e| e.to_string())?;
-            if there.is_some() {
+            if is_there(engine, id).await? {
                 left.push(id.clone());
             }
         }
