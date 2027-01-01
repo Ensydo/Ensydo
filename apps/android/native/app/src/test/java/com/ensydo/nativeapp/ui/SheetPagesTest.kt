@@ -22,6 +22,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.ui.dates.SheetGrow
+import com.ensydo.nativeapp.ui.dates.rememberSheetGrow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,6 +128,31 @@ class SheetPagesTest : NotesComposeTest() {
         assertEquals(0f, left(P.One))
         rule.onNodeWithTag("Two").assertDoesNotExist()
         assertEquals(400, height())
+    }
+
+    /** A back gesture uncovers the first page, which fills the sheet: let go of, the page on top still pulls as far as it can grow. */
+    @Test
+    fun aGestureLetGoOfLeavesHowFarThePageOnTopCanGrow() {
+        stack = listOf(P.One, P.Two)
+        lateinit var grow: SheetGrow
+        rule.setContent {
+            backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            grow = rememberSheetGrow(full = false)
+            SheetPages(stack, { stack = stack.dropLast(1) }) { p ->
+                GrowingSheet(grow) { Box(Modifier.fillMaxWidth().height(if (p == P.One) 915.dp else 200.dp).testTag(p.name)) }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(715f, grow.way)
+        pull()
+        rule.onNodeWithTag("One").assertExists()
+        assertEquals(715f, grow.way)
+        rule.runOnUiThread { backs.dispatchOnBackCancelled() }
+        rule.waitForIdle()
+        assertEquals(715f, grow.way)
+        rule.runOnUiThread { backs.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(0f, grow.way)
     }
 
     @Test

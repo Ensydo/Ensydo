@@ -184,7 +184,8 @@ export const FEATURES: Feature[] = [
   // habits.check-in: on the iPhone an amount typed isn't counted yet by Done or a tap beside the sheet (its part of 9Y3J7A58 is ready).
   { id: 'habits.check-in', title: 'Tap to check in, hold to add an amount, undo', web: 'done', android: 'done', ios: 'partial:9Y3J7A58' },
   { id: 'habits.chores', title: 'Chores: due and overdue, whose turn, who did it', web: 'done', android: 'done', ios: 'done' },
-  { id: 'habits.create', title: 'Create a routine with name, icon, colour, goal and reminders', web: 'done', android: 'done', ios: 'done' },
+  // habits.create: the iPhone's sheet still has the kind in a box of its own and a switch that doesn't slide.
+  { id: 'habits.create', title: 'Create a routine with name, icon, colour, goal and reminders', web: 'done', android: 'done', ios: 'partial:XpzqG1dE' },
   { id: 'habits.description', title: 'Give a routine a description', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.details', title: 'Routine details with year grid, statistics and month calendar', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.goals', title: 'Goals: once a day, times a day, times a week, on days', web: 'done', android: 'done', ios: 'done' },

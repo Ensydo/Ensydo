@@ -2,7 +2,9 @@ package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -13,16 +15,21 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.await
@@ -31,6 +38,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** What the editor's controls send: the change's name and value only; the core applies it. */
 class RoutineEditorComposeTest : NotesComposeTest() {
@@ -237,8 +245,9 @@ class RoutineEditorComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("routine-editor-list").performScrollTo().performClick()
         rule.onNodeWithTag("routine-editor-list-me").assertIsDisplayed()
         rule.onNodeWithTag("routine-editor-list-l2").performClick()
-        // Back on the routine once it's picked.
-        rule.onNodeWithTag("routine-editor-name").assertIsDisplayed()
+        // Back on the routine once it's picked, scrolled as it was.
+        rule.onNodeWithTag("routine-editor-list-me").assertDoesNotExist()
+        rule.onNodeWithTag("routine-editor-list").assertIsDisplayed()
         assertEquals(
             listOf(
                 """ {"change":"mode","mode":"each"}""",
@@ -271,5 +280,103 @@ class RoutineEditorComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("routine-editor-who").performScrollTo().performClick()
         rule.onNodeWithTag("routine-editor-turn-u2").assertIsNotEnabled()
         rule.onNodeWithTag("routine-editor-turn-me").assertIsEnabled()
+    }
+
+    // @feature:habits.create
+    @Test
+    fun what_was_typed_stays_through_the_pages_and_a_rotation() {
+        val restore = StateRestorationTester(rule)
+        restore.setContent {
+            EnsydoTheme {
+                RoutineEditor(RoutineEditorModel.parse(editors.getJSONObject(3)), { name, d, ch -> changes += "$name/$d ${ch()}" }, { n, d -> saved += n to d })
+            }
+        }
+        rule.onNodeWithTag("routine-editor-name").performTextInput("Stretch")
+        rule.onNodeWithTag("routine-editor-description").performTextInput("Ten minutes")
+        rule.onNodeWithTag("routine-editor-often").performScrollTo().performClick()
+        rule.onNodeWithTag("routine-editor-preset-weekdays").performClick()
+        restore.emulateSavedInstanceStateRestore()
+        // Still on How often.
+        rule.onNodeWithTag("routine-editor-preset-weekdays").assertExists()
+        rule.onNodeWithTag("page-back").performClick()
+        rule.onNodeWithTag("routine-editor-preset-weekdays").assertDoesNotExist()
+        rule.onNodeWithTag("routine-editor-name").assertTextContains("Stretch")
+        rule.onNodeWithTag("routine-editor-save").performClick()
+        assertEquals(listOf("""Stretch/Ten minutes {"change":"preset","id":"weekdays"}"""), changes)
+        assertEquals(listOf("Stretch" to "Ten minutes"), saved)
+    }
+
+    /** As a task's menu: one slides in over the other, and back (XpzqG1dE). */
+    // @feature:habits.create
+    @Test
+    fun the_pages_slide() {
+        open(0)
+        val name = { rule.onAllNodesWithTag("routine-editor-name").fetchSemanticsNodes().size }
+        val often = { rule.onAllNodesWithTag("routine-editor-preset-weekdays").fetchSemanticsNodes().firstOrNull()?.positionInRoot?.x }
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("routine-editor-often").performClick()
+        rule.runOnUiThread { Snapshot.sendApplyNotifications() }
+        rule.mainClock.advanceTimeBy(100)
+        val going = often()!!
+        assertEquals(1, name())
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue("came from the right: $going, ${often()}", going > often()!!)
+        assertEquals(0, name())
+    }
+
+    /** A second row tapped while the first one's page slides in opens nothing on top of it. */
+    // @feature:habits.create
+    @Test
+    fun two_quick_taps_open_one_page() {
+        open(0)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("routine-editor-often").performClick()
+        rule.runOnUiThread { Snapshot.sendApplyNotifications() }
+        rule.mainClock.advanceTimeBy(50)
+        rule.onNodeWithTag("routine-editor-reminders").performSemanticsAction(SemanticsActions.OnClick)
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithTag("routine-editor-preset-weekdays").assertExists()
+        rule.onNodeWithTag("routine-editor-name").assertDoesNotExist()
+    }
+
+    /** A number typed and left with the page's back arrow counts, as soon as the page goes. */
+    // @feature:habits.goals
+    @Test
+    fun a_number_typed_is_sent_as_its_page_goes_back() {
+        open(0)
+        rule.onNodeWithTag("routine-editor-amount").performClick()
+        rule.onNodeWithTag("routine-editor-target").performTextReplacement("30")
+        rule.onNodeWithTag("page-back").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("""Pages {"change":"target","target":30}"""), changes)
+    }
+
+    /** Pulled up it's as high as the window leaves, on every page; pulled down as it opened (XpzqG1dE). */
+    // @feature:habits.create
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun pulled_up_the_sheet_takes_the_whole_height_and_down_it_is_small_again() {
+        rule.setContent {
+            EnsydoTheme {
+                Box(Modifier.height(800.dp).testTag("room")) {
+                    RoutineEditor(RoutineEditorModel.parse(editors.getJSONObject(0)), { _, _, _ -> }, { _, _ -> })
+                }
+            }
+        }
+        val end = { rule.onNodeWithTag("routine-editor-save").fetchSemanticsNode().let { it.positionInRoot.y + it.size.height } }
+        val pull = { by: Float -> rule.onNodeWithTag("routine-editor-often").performTouchInput { swipe(center, center + Offset(0f, by), 300) }; rule.waitForIdle() }
+        val small = end()
+        val room = rule.onNodeWithTag("room").fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue("$small of $room", small < room - 300)
+        pull(-1500f)
+        assertEquals(room, end(), 120f)
+        // Another page is as high, and back it still is.
+        rule.onNodeWithTag("routine-editor-often").performClick()
+        rule.onNodeWithTag("page-back").performClick()
+        rule.waitForIdle()
+        assertEquals(room, end(), 120f)
+        pull(1500f)
+        assertEquals(small, end(), 1f)
     }
 }
