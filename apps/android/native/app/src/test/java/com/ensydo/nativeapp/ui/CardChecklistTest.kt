@@ -19,6 +19,8 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +34,7 @@ import com.ensydo.nativeapp.TaskRow
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -229,6 +232,7 @@ class CardChecklistTest {
         compose.mainClock.advanceTimeByFrame()
         assertEquals(emptyList<String>(), heard)
         compose.runOnIdle { there = false }
+        compose.waitForIdle()
         compose.mainClock.advanceTimeBy(100)
         compose.onNodeWithTag("checklist").assertDoesNotExist()
         assertEquals(listOf("t1:Edit(line=c1, text=Oat milk, two)"), heard)
@@ -510,8 +514,8 @@ class CardChecklistTest {
         val actions = open[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
         assertEquals(listOf("Move down", "Delete item"), actions.map { it.label })
         compose.runOnUiThread { actions[0].action() }
-        val last = compose.onNodeWithTag("checklist-grip-c2").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
-        assertEquals(listOf("Move up"), last.map { it.label })
+        val last = compose.onNodeWithTag("checklist-check-c2").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+        assertEquals(listOf("Move up", "Delete item"), last.map { it.label })
         compose.runOnUiThread { actions[1].action() }
         assertEquals(listOf("t1:Move(line=c1, to=1)", "t1:Delete(line=c1)"), heard)
     }
@@ -519,14 +523,19 @@ class CardChecklistTest {
     // @feature:tasks.checklist
     @Test
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
-    fun theArrowsMoveALineAndTabLeavesItsField() {
+    fun altAndAnArrowMoveALineAndTabLeavesItsField() {
         show()
         compose.waitForIdle()
-        compose.onNodeWithTag("checklist-grip-c1").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-        compose.onNodeWithTag("checklist-grip-c1").performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performKeyInput { withKeyDown(Key.AltLeft) { pressKey(Key.DirectionDown) } }
         compose.waitForIdle()
         assertEquals(listOf("t1:Move(line=c1, to=1)"), heard)
+        // The first has no place above it, and an arrow alone moves the cursor.
+        compose.onNodeWithTag("checklist-text-c1").performKeyInput { withKeyDown(Key.AltLeft) { pressKey(Key.DirectionUp) } }
+        compose.onNodeWithTag("checklist-text-c1").performKeyInput { pressKey(Key.DirectionDown) }
         compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Move(line=c1, to=1)"), heard)
         compose.onNodeWithTag("checklist-text-c1").performKeyInput { pressKey(Key.Tab) }
         compose.waitForIdle()
         assertEquals(0, compose.onAllNodes(hasTestTag("checklist-text-c1") and isFocused()).fetchSemanticsNodes().size)
@@ -546,20 +555,334 @@ class CardChecklistTest {
         assertFalse(named())
     }
 
-    // Dragging a line's grip below the next sends the core where it went, not an order (gohxtBNy).
-    // @feature:tasks.checklist
-    @Test
-    fun aGripDragMovesALine() {
-        show()
-        compose.waitForIdle()
-        compose.onNodeWithTag("checklist-grip-c1").performTouchInput {
+    /** Held still until it lifts, then moved by [by] px in steps. */
+    private fun holdAndDrag(tag: String, by: Float) {
+        compose.onNodeWithTag(tag).performTouchInput {
             down(center)
-            moveBy(androidx.compose.ui.geometry.Offset(0f, 20f))
-            moveBy(androidx.compose.ui.geometry.Offset(0f, 200f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(5) { moveBy(Offset(0f, by / 5)) }
             up()
         }
         compose.waitForIdle()
+    }
+
+    private fun focused(tag: String) = compose.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1
+
+    // Held anywhere, a line is dragged, and the core hears where it went, not an order (gohxtBNy, 7LkRk0aN).
+    // @feature:tasks.checklist
+    @Test
+    fun holdingALineAnywhereDragsIt() {
+        show()
+        compose.waitForIdle()
+        holdAndDrag("checklist-text-c1", 220f)
+        holdAndDrag("checklist-check-c2", -220f)
+        // Neither edited nor ticked by it.
+        assertEquals(listOf("t1:Move(line=c1, to=1)", "t1:Move(line=c2, to=0)"), heard)
+        assertFalse(focused("checklist-text-c1"))
+    }
+
+    // @feature:tasks.checklist
+    @Test
+    fun aHoldWithoutAMoveAndAQuickMoveDragNothing() {
+        show()
+        compose.waitForIdle()
+        holdAndDrag("checklist-text-c1", 0f)
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput {
+            down(center)
+            repeat(5) { moveBy(Offset(0f, 44f)) }
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), heard)
+        assertFalse(focused("checklist-text-c1"))
+    }
+
+    // The phone locked with a line held: it goes back, as no one dropped it.
+    // @feature:tasks.checklist
+    @Test
+    fun aCancelledDragMovesNothing() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(5) { moveBy(Offset(0f, 44f)) }
+            cancel()
+        }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), heard)
+        // And it can be dragged again.
+        holdAndDrag("checklist-text-c1", 220f)
         assertEquals(listOf("t1:Move(line=c1, to=1)"), heard)
+    }
+
+    // @feature:tasks.checklist
+    @Test
+    fun aDoneLineIsntDragged() {
+        show()
+        compose.waitForIdle()
+        holdAndDrag("checklist-text-c3", -220f)
+        assertEquals(emptyList<String>(), heard.filter { "Move" in it })
+    }
+
+    // The line being typed in too: by its box and by the empty space beside its words, whose hold selects them
+    // (not held here: Robolectric can't draw the magnifier over a held text). It's typed in further.
+    // @feature:tasks.checklist
+    @Test
+    fun theLineBeingTypedInIsDraggedByItsBoxAndBesideItsWords() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.waitForIdle()
+        holdAndDrag("checklist-check-c1", 220f)
+        holdAndDrag("checklist-text-c1", 220f)
+        assertEquals(listOf("t1:Move(line=c1, to=1)", "t1:Move(line=c1, to=1)"), heard)
+        assertTrue(focused("checklist-text-c1"))
+        // Its ✕ held is still a button.
+        holdAndDrag("checklist-remove-c1", 0f)
+        assertEquals("t1:Delete(line=c1)", heard.last())
+    }
+
+    /** How many menus are over a text ("Select all", Copy …): they're the window's, not the composition's. */
+    private class Menus(window: android.view.Window) {
+        var open = 0
+
+        init {
+            val was = window.callback
+            window.callback = object : android.view.Window.Callback by was {
+                override fun onActionModeStarted(mode: android.view.ActionMode) = was.onActionModeStarted(mode).also { open++; TextMenu.started(mode) }
+                override fun onActionModeFinished(mode: android.view.ActionMode) = was.onActionModeFinished(mode).also { open--; TextMenu.finished(mode) }
+            }
+        }
+    }
+
+    private lateinit var menus: Menus
+    private lateinit var view: android.view.View
+
+    private fun showWithMenus(checklist: CardChecklist = on) {
+        show(checklist) { content ->
+            compose.setContent {
+                view = androidx.compose.ui.platform.LocalView.current
+                androidx.compose.runtime.remember { Menus((view.context as android.app.Activity).window).also { menus = it } }
+                content()
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    /** Said above the page, so that the window's own layouts don't say again that there's none. */
+    private fun keyboard(px: Int) {
+        compose.runOnUiThread {
+            val content = (view.context as android.app.Activity).findViewById<android.view.View>(android.R.id.content)
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content) { _, was ->
+                androidx.core.view.WindowInsetsCompat.Builder(was)
+                    .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, px)).build()
+            }
+            content.requestApplyInsets()
+        }
+        compose.waitForIdle()
+    }
+
+    private fun lift(tag: String) {
+        compose.onNodeWithTag(tag).performTouchInput { down(center); advanceEventTime(700); moveBy(Offset(0f, 3f)) }
+        compose.waitForIdle()
+    }
+
+    private fun letGo(tag: String) {
+        compose.onNodeWithTag(tag).performTouchInput { moveBy(Offset(0f, -3f)); up() }
+        compose.waitForIdle()
+    }
+
+    // The line typed in is out of sight above, a menu over it or not: the lines stay under the finger.
+    // @feature:tasks.checklist
+    @Test
+    fun liftingALineDoesntScrollToTheOneTypedIn() {
+        showWithMenus(on.copy(open = (1..40).map { CheckLine("c$it", "Line $it", false) }))
+        keyboard(900)
+        val first = compose.onNodeWithTag("checklist-text-c1")
+        first.performClick()
+        for (menu in listOf(false, true)) {
+            if (menu) first.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 3, false) }
+            compose.waitForIdle()
+            compose.onNodeWithTag("checklist-text-c30").performScrollTo()
+            val at = { compose.onNodeWithTag("checklist-text-c29").getUnclippedBoundsInRoot().top }
+            compose.waitForIdle()
+            val was = at()
+            lift("checklist-check-c30")
+            assertEquals("menu: $menu", was, at())
+            letGo("checklist-check-c30")
+            assertEquals("menu: $menu, let go", was, at())
+            assertEquals(0, menus.open)
+            assertTrue(focused("checklist-text-c1"))
+        }
+    }
+
+    // Closed with Back, the field still has the focus: a line lifted opened the keyboard again.
+    // @feature:tasks.checklist
+    @Test
+    fun liftingALineLeavesAClosedKeyboardClosed() {
+        showWithMenus()
+        val imm = org.robolectric.Shadows.shadowOf(view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java))
+        fun close() = compose.runOnUiThread {
+            val m = view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            m.hideSoftInputFromWindow(view.windowToken, 0)
+        }
+        val text = compose.onNodeWithTag("checklist-text-c1")
+        text.performClick()
+        compose.waitForIdle()
+        assertTrue("open as it's typed in", imm.isSoftInputVisible)
+        for (menu in listOf(false, true)) {
+            if (menu) text.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 3, false) }
+            compose.waitForIdle()
+            close()
+            assertFalse(imm.isSoftInputVisible)
+            lift("checklist-check-c2")
+            assertFalse("menu: $menu", imm.isSoftInputVisible)
+            assertEquals(0, menus.open)
+            letGo("checklist-check-c2")
+        }
+    }
+
+    // The menu over a selected word went along with the dragged line, and stayed after a tap beside the words (7LkRk0aN).
+    // The line is typed in all along: the keyboard stays, and nothing is kept or deleted by it.
+    // @feature:tasks.checklist
+    @Test
+    fun theMenuOverALinesTextClosesAsALineLiftsAndWithATapBesideItsWords() {
+        showWithMenus()
+        keyboard(900)
+        val text = compose.onNodeWithTag("checklist-text-c1")
+        fun selectAWord() {
+            // (As a held word is: with its menu.)
+            text.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 3, false) }
+            compose.waitForIdle()
+            assertEquals("a menu over the selected word", 1, menus.open)
+        }
+        text.performClick()
+        selectAWord()
+        compose.onNodeWithTag("checklist-check-c1").performTouchInput { down(center); advanceEventTime(700); moveBy(Offset(0f, 30f)) }
+        compose.waitForIdle()
+        assertEquals("dragged", 0, menus.open)
+        compose.onNodeWithTag("checklist-check-c1").performTouchInput { moveBy(Offset(0f, -30f)); up() }
+        compose.waitForIdle()
+        assertEquals("dropped", 0, menus.open)
+        assertTrue(focused("checklist-text-c1"))
+        // Another line is dragged.
+        selectAWord()
+        compose.onNodeWithTag("checklist-text-c2").performTouchInput { down(center); advanceEventTime(700); moveBy(Offset(0f, 30f)) }
+        compose.waitForIdle()
+        assertEquals("the other line dragged", 0, menus.open)
+        compose.onNodeWithTag("checklist-text-c2").performTouchInput { moveBy(Offset(0f, -30f)); up() }
+        compose.waitForIdle()
+        selectAWord()
+        text.performTouchInput { click(centerRight - Offset(2f, 0f)) }
+        compose.waitForIdle()
+        assertEquals("tapped beside its words", 0, menus.open)
+        assertEquals(TextRange("Oat milk".length), text.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        assertTrue(focused("checklist-text-c1"))
+        assertEquals(emptyList<String>(), heard)
+        // Emptied, it's not deleted by that either.
+        text.performTextReplacement("")
+        compose.waitForIdle()
+        holdAndDrag("checklist-check-c1", 0f)
+        assertTrue(focused("checklist-text-c1"))
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    // @feature:tasks.checklist
+    @Test
+    fun aTapBesideTheWordsOfTheLineBeingTypedInPutsTheCursorAtItsEnd() {
+        show()
+        compose.waitForIdle()
+        val caret = { compose.onNodeWithTag("checklist-text-c1").fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange] }
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput { click(Offset(1f, centerY)) }
+        compose.waitForIdle()
+        assertEquals(TextRange(0), caret())
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput { click(centerRight - Offset(2f, 0f)) }
+        compose.waitForIdle()
+        assertEquals(TextRange("Oat milk".length), caret())
+    }
+
+    // Line after line goes without the keyboard closing: the cursor goes up, from the first line to the add field (7LkRk0aN).
+    // @feature:tasks.checklist
+    @Test
+    fun theXPutsTheCursorInTheLineAbove() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c2").performClick()
+        compose.onNodeWithTag("checklist-remove-c2").performClick()
+        compose.waitForIdle()
+        assertTrue(focused("checklist-text-c1"))
+        val above = compose.onNodeWithTag("checklist-text-c1").fetchSemanticsNode().config
+        assertEquals(TextRange("Oat milk".length), above[SemanticsProperties.TextSelectionRange])
+        compose.onNodeWithTag("checklist-remove-c1").performClick()
+        compose.waitForIdle()
+        assertTrue(focused("checklist-add"))
+        assertEquals(listOf("t1:Delete(line=c2)", "t1:Delete(line=c1)"), heard)
+    }
+
+    // @feature:tasks.checklist
+    @Test
+    fun aTapPutsTheCursorWhereItLanded() {
+        show()
+        compose.waitForIdle()
+        val caret = { compose.onNodeWithTag("checklist-text-c1").fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange] }
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput { click(Offset(1f, centerY)) }
+        compose.waitForIdle()
+        assertTrue(focused("checklist-text-c1"))
+        assertEquals(TextRange(0), caret())
+        compose.onNodeWithTag("checklist-text-c2").performTouchInput { click(centerRight - Offset(2f, 0f)) }
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput { click(centerRight - Offset(2f, 0f)) }
+        compose.waitForIdle()
+        assertEquals(TextRange("Oat milk".length), caret())
+    }
+
+    // The red x is there while a line is typed in. What was typed goes with it: neither kept before nor after (7LkRk0aN).
+    // @feature:tasks.checklist
+    @Test
+    fun theXOfTheLineBeingTypedInDeletesIt() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-remove-c1").assertDoesNotExist()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Soy milk")
+        compose.onNodeWithTag("checklist-remove-c2").assertDoesNotExist()
+        compose.onNodeWithTag("checklist-remove-c1").performClick()
+        compose.mainClock.advanceTimeBy(TITLE_SAVE_MS + 100)
+        compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Delete(line=c1)"), heard)
+        assertFalse(focused("checklist-text-c1"))
+    }
+
+    // @feature:tasks.checklist
+    @Test
+    fun theXOfAnEmptiedLineDeletesItOnce() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c3").performClick()
+        compose.onNodeWithTag("checklist-text-c3").performTextReplacement("")
+        compose.onNodeWithTag("checklist-remove-c3").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Delete(line=c3)"), heard)
+    }
+
+    // A line that's still there, as its delete didn't go through, can be typed in and kept again.
+    // @feature:tasks.checklist
+    @Test
+    fun aLineTheXCouldntDeleteIsAsStoredAndCanBeEdited() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Soy")
+        compose.onNodeWithTag("checklist-remove-c1").performClick()
+        compose.mainClock.advanceTimeBy(3000)
+        compose.waitForIdle()
+        assertEquals("Oat milk", compose.onNodeWithTag("checklist-text-c1").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Rice milk")
+        compose.onNodeWithTag("checklist-text-c1").performImeAction()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Delete(line=c1)", "t1:Edit(line=c1, text=Rice milk)"), heard)
     }
 
     @Test
@@ -577,10 +900,62 @@ class CardChecklistTest {
         captureScreenRoboImage("screenshots/task-card-checklist-dark.png")
     }
 
-    /** Every box and grip has a finger's room, none of it another line's; the box's reaches over the card's edge (NpTdkIHp). */
+    private val long = on.copy(
+        open = listOf(CheckLine("c1", "Skadis (behind the desk, or to the left of the window)", false), CheckLine("c2", "Bread", false), CheckLine("c4", "Butter", false)),
+    )
+
+    @Test
+    fun screenshotTyping() {
+        show(long)
+        compose.awaitNotes()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/task-card-checklist-typing-light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun screenshotLifted() {
+        show(long)
+        compose.awaitNotes()
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset(0f, 90f))
+        }
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/task-card-checklist-lifted-dark.png")
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput { up() }
+    }
+
+    /** Dragged past the last open line it goes over "Add an item", not under it (7LkRk0aN). */
+    @Test
+    fun screenshotLiftedPastTheLast() {
+        show(long)
+        compose.awaitNotes()
+        val add = compose.onNodeWithTag("checklist-add").fetchSemanticsNode().boundsInRoot
+        val line = compose.onNodeWithTag("checklist-text-c1").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset(0f, add.center.y - line.center.y))
+        }
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/task-card-checklist-lifted-past-light.png")
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput { up() }
+    }
+
+    @Test
+    fun screenshotLargeText() {
+        show(long, text = 2f)
+        compose.awaitNotes()
+        captureScreenRoboImage("screenshots/task-card-checklist-large-light.png")
+    }
+
+    /** Every box has its whole line's height, none of it another line's; the box's reaches over the card's edge (NpTdkIHp). */
     // @feature:tasks.checklist
     @Test
-    fun aBoxAndAGripHaveAFingersRoom() {
+    fun aBoxHasItsLinesRoom() {
         show()
         lineRoom()
         // Its corners: the first line's lowest, left of the drawn box, and the second's highest.
@@ -591,16 +966,25 @@ class CardChecklistTest {
     }
 
     @Test
-    fun aBoxAndAGripHaveAFingersRoomWithSmallText() {
+    fun aBoxHasItsLinesRoomWithSmallText() {
         show(text = 0.85f)
         lineRoom()
     }
 
-    /** The boxes and grips take a finger. (A box reaches the card's edge, 43 dp from the text.) */
-    private fun lineRoom() {
+    @Test
+    fun aBoxHasItsLinesRoomWithTwiceTheText() {
+        show(on.copy(done = emptyList()), text = 2f)
+        lineRoom(listOf("c1", "c2"))
+    }
+
+    /** The boxes and the red x take a finger. (A box reaches the card's edge, 43 dp from the text.) */
+    private fun lineRoom(ids: List<String> = listOf("c1", "c2", "c3")) {
         compose.waitForIdle()
-        fun nodes(vararg tags: String) = tags.map { compose.onNodeWithTag(it).fetchSemanticsNode() }
-        assertTapRoom(nodes("checklist-check-c1", "checklist-check-c2", "checklist-check-c3"), wide = 43f)
-        assertTapRoom(nodes("checklist-grip-c1", "checklist-grip-c2"))
+        fun nodes(vararg tags: String) = (tags.toList() + ids.map { "checklist-check-$it" }).map { compose.onNodeWithTag(it).fetchSemanticsNode() }
+        assertTapRoom(nodes(), wide = 43f, tall = 36f)
+        compose.onNodeWithTag("checklist-text-c2").performClick()
+        compose.waitForIdle()
+        assertTapRoom(nodes("checklist-remove-c2"), wide = 43f, tall = 36f)
+        compose.onNodeWithTag("checklist-text-c2").performImeAction()
     }
 }
