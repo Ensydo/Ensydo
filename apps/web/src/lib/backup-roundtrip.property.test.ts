@@ -76,6 +76,7 @@ const SEEDS: number[] = [
   961522412, // A routine deleted for good whose reminders were changed first: they stay as changed
   1915674098, // A routine each of us does, moved to one's own list: who joined came back into it
   641538878, // A comment changed since, and its task deleted for good, unsent: the change stays
+  274271671, // A routine of each in a list, moved as Together: nobody joins it by a restore
 ];
 
 /** …those of them about a backup that nothing was changed after */

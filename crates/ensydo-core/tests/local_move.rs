@@ -1006,6 +1006,48 @@ fn a_routines_history_is_found_under_its_id_in_the_account() {
     assert_eq!((synced, skipped), (true, 0));
 }
 
+/// Whoever took part in an Each-of-us routine on this device still does in the account.
+// @feature:sync.local-tasks-choice
+#[test]
+fn a_routine_of_a_list_keeps_who_takes_part_in_the_account() {
+    let mut p = local();
+    p.event(json!({"feature": "lists", "event": "ensureInbox"}));
+    p.event(json!({"feature": "lists", "event": "create", "name": "Garden"}));
+    let garden = p.list("Garden");
+    p.write(LOCAL, "t1", json!({"title": "Water", "order": "a0"}));
+    p.event(json!({"feature": "batch", "event": "move", "ids": ["t1"], "listId": garden}));
+    // The moved task's record becomes the routine.
+    let of = |r: &&mut LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == "item");
+    let payload = p.records.values_mut().find(of).unwrap();
+    let payload = payload.payload.as_mut().unwrap();
+    let t = payload["t"].clone();
+    payload.insert("type".into(), json!("habit"));
+    payload.insert(
+        "fields".into(),
+        json!({
+            "name": "Water", "goal": { "per": "day", "count": 1 }, "order": "a0",
+            "startDate": "2026-10-01", "mode": "each",
+            "joined": { LOCAL: { "t": t, "fields": { "on": true } } },
+        }),
+    );
+    let joined = |d: &Device| {
+        let of = |r: &&LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == "habit");
+        let r = d.records.values().find(of).unwrap();
+        r.payload.as_ref().unwrap()["fields"]["joined"].clone()
+    };
+    let was = joined(&p);
+    assert_eq!(was[LOCAL]["fields"]["on"], json!(true));
+    let Outcome::LocalPacked { bundle, .. } = p.account(json!({"event": "packLocal"})) else {
+        panic!("not packed")
+    };
+    let mut d = Device::open(ACCOUNT, 0x22, 2);
+    d.sync();
+    let add = json!({"event": "addLocal", "bundle": bundle.expose(), "join": true});
+    let (synced, skipped, _) = added(d.account(add));
+    assert_eq!((synced, skipped), (true, 0));
+    assert_eq!(joined(&d), json!({ ACCOUNT: was[LOCAL] }));
+}
+
 /// A task moved to another list after an Add, whose copy the server then says was deleted for
 /// good: missing, as the task itself would be.
 // @feature:sync.local-tasks-choice

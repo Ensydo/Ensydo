@@ -20,7 +20,7 @@ use crate::encoding::{from_base64, to_base64};
 use crate::js::truthy;
 use crate::keys::{derive_id_key, generate_key, list_id_key_for, record_ids};
 use crate::legacy_labels::{derive_old_id_key, old_personal_area_ids};
-use crate::merge::{Obj, max_t, normalize, out_of_trash};
+use crate::merge::{Obj, max_t, merge_entry, normalize, out_of_trash};
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::schema::is_personal_only;
 use crate::sorted::CollectSorted as _;
@@ -189,6 +189,27 @@ pub(super) fn swap(x: &Value, map: &IndexMap<String, String>) -> Value {
         }
         other => other.clone(),
     }
+}
+
+/// Gives `to` the place of the user `from` among those who take part in a routine (`joined`, whose
+/// keys are user IDs, which [`swap`] leaves alone), with its times: the newer of the two where
+/// `to` has one already.
+fn take_over_joined(habit: &mut Obj, from: &str, to: &str) -> Result<()> {
+    let joined = habit
+        .get_mut("fields")
+        .and_then(|f| f.get_mut("joined"))
+        .and_then(Value::as_object_mut);
+    let Some(joined) = joined else {
+        return Ok(());
+    };
+    if let Some(theirs) = joined.shift_remove(from) {
+        let both = match (joined.get(to).and_then(Value::as_object), &theirs) {
+            (Some(own), Value::Object(theirs)) => Value::Object(merge_entry(own, theirs)?),
+            _ => theirs,
+        };
+        joined.insert(to.to_owned(), both);
+    }
+    Ok(())
 }
 
 /// `firstArea`: of these lists' records, the first of `ids` that is an area that isn't deleted.
@@ -1489,9 +1510,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
     /// `moveRecord`: a record of a backup made under another user ID, as this user's
     /// (`restoreBackup`): values equal to the old user or space IDs (assignee, createdBy, a
-    /// list's parent, a placement's list, a key's space, ...) become the new ones; a list's
-    /// record takes its space's new ID, and records whose ID is derived (keys, settings,
-    /// placements, ...) get theirs from the new values. Ones about the old server's users
+    /// list's parent, a placement's list, a key's space, ...) become the new ones, and so does
+    /// the old user among those who take part in a routine; a list's record takes its space's new
+    /// ID, and records whose ID is derived (keys, settings, placements, ...) get theirs from the
+    /// new values. Ones about the old server's users
     /// (contacts, agents, other users' lists and who's in a shared list), sync positions (seen)
     /// and devices are dropped (`None`).
     pub(crate) async fn move_record(
@@ -1502,8 +1524,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         spaces: &IndexMap<String, String>,
     ) -> Result<Option<(String, Obj)>> {
         let me = self.personal_space();
-        let p = obj(swap(&Value::Object(payload.clone()), spaces));
+        let mut p = obj(swap(&Value::Object(payload.clone()), spaces));
         let kind = type_of(&p).to_owned();
+        if kind == "habit" {
+            take_over_joined(&mut p, from, me)?;
+        }
         // A habit's log, in any space: its ID is derived from the user's, which rekey works out
         // once it's in (in a list, with the list's ID key).
         if kind == "habitLog" {
@@ -1589,6 +1614,31 @@ mod tests {
         assert!(!is_personal_only("member"));
         // `PERSONAL_ONLY[type] ?? false`.
         assert!(!is_personal_only("somethingNewer"));
+    }
+
+    #[test]
+    fn the_newer_of_two_who_become_one_person_counts() {
+        let at = |t: &str, on: bool| json!({ "t": t, "fields": { "on": on } });
+        let after = |joined: Value| {
+            let mut p = obj(json!({ "type": "habit", "fields": { "joined": joined } }));
+            take_over_joined(&mut p, "old", "me").unwrap();
+            p["fields"]["joined"].clone()
+        };
+        // (The account was in the old user's list itself.)
+        assert_eq!(
+            after(json!({ "old": at("t2", true), "me": at("t1", false), "bob": at("t1", true) })),
+            json!({ "me": at("t2", true), "bob": at("t1", true) })
+        );
+        assert_eq!(
+            after(json!({ "old": at("t1", true), "me": at("t2", false) })),
+            json!({ "me": at("t2", false) })
+        );
+        let others = json!({ "bob": at("t1", true) });
+        assert_eq!(after(others.clone()), others);
+        let mut own = obj(json!({ "type": "habit", "fields": { "name": "Run" } }));
+        let was = own.clone();
+        take_over_joined(&mut own, "old", "me").unwrap();
+        assert_eq!(own, was);
     }
 
     #[test]
