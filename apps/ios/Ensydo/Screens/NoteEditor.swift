@@ -471,9 +471,11 @@ final class NoteField: UIView, UITextViewDelegate {
 
   fileprivate func paste(_ words: String, html: String?) {
     settle()
-    guard let note, let shown else { return }
+    guard let note, let shown else { return FocusLog.paste(.nowhere) }
+    let before = note.markdown
     note.paste(words, html: html, over: Range(text.selectedRange) ?? 0..<0, in: shown)
     took()
+    FocusLog.paste(note.markdown == before ? .nothing : .done)
   }
 
   fileprivate func toggle(_ mark: NoteText.Mark) {
@@ -611,8 +613,18 @@ final class NoteTextView: UITextView {
   override func paste(_ sender: Any?) {
     let board = UIPasteboard.general
     let html = board.data(forPasteboardType: "public.html").map { String(decoding: $0, as: UTF8.self) }
-    guard let words = board.string ?? board.url?.absoluteString else { return super.paste(sender) }
+    guard let words = board.string ?? board.url?.absoluteString else {
+      FocusLog.paste(.empty)
+      return super.paste(sender)
+    }
+    FocusLog.paste(.words)
     owner?.paste(words, html: html)
+  }
+
+  override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+    let can = super.canPerformAction(action, withSender: sender)
+    if action == #selector(paste(_:)) { FocusLog.paste(can ? .offered : .refused) }
+    return can
   }
 
   /// Where the words at a place stand, whose font it is for the empty line at the end.
