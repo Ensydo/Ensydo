@@ -141,7 +141,8 @@ export const FEATURES: Feature[] = [
   { id: 'calendar.drag-move', title: 'Drag a task to another hour or day, resize it', web: 'done', android: 'done', ios: 'done' },
   { id: 'calendar.events', title: 'See event details from other calendars in a card or sheet', web: 'done', android: 'done', ios: 'done' },
   { id: 'calendar.go-to-date', title: 'Go to a date and back to today', web: 'done', android: 'done', ios: 'done' },
-  { id: 'calendar.layers', title: 'Choose which lists, deadlines, routines and calendars show', web: 'done', android: 'done', ios: 'done' },
+  // calendar.layers: the iPhone's sheet has no Done yet (its part of 9Y3J7A58 is ready).
+  { id: 'calendar.layers', title: 'Choose which lists, deadlines, routines and calendars show', web: 'done', android: 'done', ios: 'partial:9Y3J7A58' },
   { id: 'calendar.pinch-zoom', title: 'Pinch to zoom the calendar\'s hours (Ctrl+scroll on a trackpad)', web: 'done', android: 'done', ios: 'done' },
   { id: 'calendar.plan-hours', title: 'Set the planning hours Plan looks within', web: 'done', android: 'done', ios: 'done' },
   { id: 'calendar.plan-mode', title: 'Plan mode: To schedule list, booked hours and free stretches, drag or tap to place', web: 'done', android: 'done', ios: 'done' },
@@ -180,7 +181,8 @@ export const FEATURES: Feature[] = [
   { id: 'groups.manage', title: 'Create, rename, end and leave groups; invite and remove members', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.archive-delete', title: 'Archive, restore or delete a routine', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.categories', title: 'Group routines in own categories; drag between them; delete a category', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'habits.check-in', title: 'Tap to check in, hold to add an amount, undo', web: 'done', android: 'done', ios: 'done' },
+  // habits.check-in: on the iPhone an amount typed isn't counted yet by Done or a tap beside the sheet (its part of 9Y3J7A58 is ready).
+  { id: 'habits.check-in', title: 'Tap to check in, hold to add an amount, undo', web: 'done', android: 'done', ios: 'partial:9Y3J7A58' },
   { id: 'habits.chores', title: 'Chores: due and overdue, whose turn, who did it', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.create', title: 'Create a routine with name, icon, colour, goal and reminders', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.description', title: 'Give a routine a description', web: 'done', android: 'done', ios: 'done' },
@@ -193,7 +195,8 @@ export const FEATURES: Feature[] = [
   { id: 'habits.past-days', title: 'Change a past day\'s check-in', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.reminders', title: 'Routine reminders at chosen times on due days', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.share', title: 'Share a routine with people or put it in a list, with Together or Each of us', web: 'done', android: 'done', ios: 'done' },
-  { id: 'habits.sidebar', title: 'Routines sidebar filters by kind, today and category; show and hide rows', web: 'done', android: 'done', ios: 'done' },
+  // habits.sidebar: the iPhone's sheet has no Done yet (its part of 9Y3J7A58 is ready).
+  { id: 'habits.sidebar', title: 'Routines sidebar filters by kind, today and category; show and hide rows', web: 'done', android: 'done', ios: 'partial:9Y3J7A58' },
   { id: 'habits.skip', title: 'Skip a day without breaking the streak', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.slips', title: 'Avoid routines: log a slip and undo it', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.streaks', title: 'Streaks and statistics for a routine', web: 'done', android: 'done', ios: 'done' },
@@ -354,15 +357,18 @@ export const FEATURES: Feature[] = [
   // Android: no newer version can wait installed in the background (the web's serverRefused() takes one first), so its Update opens the site's download.
   // iOS: says so without a button; there's no App Store page to open yet.
   { id: 'sync.update-required', title: 'Prompt to update the app when the server needs a newer version', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'tags.add', title: 'Add tags to a task in the details or with #tag in the title; tags are shared across lists', web: 'done', android: 'done', ios: 'done' },
-  { id: 'tags.filter', title: 'Filter by one or more tags in the filter bar', web: 'done', android: 'done', ios: 'done' },
+  // tags.add: the iPhone's sheet has no Done yet (its part of 9Y3J7A58 is ready).
+  { id: 'tags.add', title: 'Add tags to a task in the details or with #tag in the title; tags are shared across lists', web: 'done', android: 'done', ios: 'partial:9Y3J7A58' },
+  // tags.filter: the iPhone's sheet has no Done yet (its part of 9Y3J7A58 is ready).
+  { id: 'tags.filter', title: 'Filter by one or more tags in the filter bar', web: 'done', android: 'done', ios: 'partial:9Y3J7A58' },
   { id: 'tags.nested', title: 'Nest tags with a slash (work/meeting); opening work includes its children', web: 'done', android: 'done', ios: 'done' },
   { id: 'tags.settings', title: 'Rename, recolour, merge or remove tags in Settings', web: 'done', android: 'done', ios: 'done' },
   { id: 'tags.view', title: 'Open a tag to list every task that has it', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.activity', title: 'See a task\'s own activity history', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.add', title: 'Add a task to a list, Inbox or view with the add row, header + or phone +', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.add-again', title: 'Keep adding tasks one after another (Shift+Enter) in order', web: 'done', android: 'done', ios: 'done' },
-  { id: 'tasks.add-card-picks', title: 'Set a new task\'s date, tags, priority, assignee and files on its card before adding it', web: 'done', android: 'done', ios: 'done' },
+  // tasks.add-card-picks: on the iPhone When still closes a new task's keyboard (its part of cCs95fCa is ready).
+  { id: 'tasks.add-card-picks', title: 'Set a new task\'s date, tags, priority, assignee and files on its card before adding it', web: 'done', android: 'done', ios: 'partial:cCs95fCa' },
   { id: 'tasks.add-drag-plus', title: 'Drag + into a list, section, board column, day, pinned group or calendar slot to add exactly there; among routines, a routine', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.add-hold-menu', title: 'Hold + to choose Task, Note, Routine, Section', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.add-to-calendar', title: 'Add a task to another calendar app or download it as .ics', web: 'done', android: 'done', ios: 'done' },
@@ -378,7 +384,8 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.convert-note', title: 'Turn a task into a note and back', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.copy-link', title: 'Copy a link to a task and open it later', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.date-picker-swipe', title: 'Swipe the date picker sideways to change the month', web: 'done', android: 'done', ios: 'done' },
-  { id: 'tasks.date-picker-type', title: 'Type a date in words in the When picker', web: 'done', android: 'done', ios: 'done' },
+  // tasks.date-picker-type: on the iPhone a date typed in When isn't set yet by a tap beside the sheet or by going on (its part of cCs95fCa is ready).
+  { id: 'tasks.date-picker-type', title: 'Type a date in words in the When picker', web: 'done', android: 'done', ios: 'partial:cCs95fCa' },
   { id: 'tasks.deadline', title: 'Set a deadline with optional time; list shows days left', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.delete', title: 'Delete a task to the trash with Undo', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.description', title: 'Write a Markdown description (headings, bold, lists, links, tables, tick boxes)', web: 'done', android: 'done', ios: 'done' },
@@ -386,7 +393,8 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.detail-actions', title: 'Choose which action buttons the task details show; the rest sit in the more menu', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.draft-kept', title: 'A new task thrown away or interrupted is kept as a draft for the next one', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.drag-reorder', title: 'Drag tasks to reorder them, between sections, or onto sidebar lists and Today', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'tasks.due-date', title: 'Set a start date (and time) so the task shows in Today on that day', web: 'done', android: 'done', ios: 'done' },
+  // tasks.due-date: When doesn't open small on the iPhone yet, nor has it Done (its part of cCs95fCa is ready).
+  { id: 'tasks.due-date', title: 'Set a start date (and time) so the task shows in Today on that day', web: 'done', android: 'done', ios: 'partial:cCs95fCa' },
   { id: 'tasks.duplicate', title: 'Duplicate a task', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.duration', title: 'Give a timed task a duration shown as a block in the calendar', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.emoji-icons', title: 'Pick an emoji or icon and colour for lists, areas and routines', web: 'done', android: 'done', ios: 'done' },
@@ -436,7 +444,8 @@ export const FEATURES: Feature[] = [
   { id: 'views.completed-toggle', title: 'Show completed tasks in place, at the end, or hide them, per list or view', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.jump-menu', title: 'Jump menu: scroll to top, bottom, a section or a board column', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.jump-to-recent', title: 'Recent lists and tasks in Go to', web: 'done', android: 'done', ios: 'done' },
-  { id: 'views.kind-filter', title: 'Filter a view by type: tasks, notes, routines', web: 'done', android: 'done', ios: 'done' },
+  // views.kind-filter: the iPhone's sheet has no Done yet (its part of 9Y3J7A58 is ready).
+  { id: 'views.kind-filter', title: 'Filter a view by type: tasks, notes, routines', web: 'done', android: 'done', ios: 'partial:9Y3J7A58' },
   { id: 'views.layout-switch', title: 'Switch a list between list, board and notebook layouts (keys L and B)', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.layout-sync', title: 'A list\'s view type (list, board or notebook) follows you to your other devices; each member of a shared list keeps their own', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.options', title: 'View options: sort, order, group, widths, title lines, description, completed, overdue placement, reset or use for new lists', web: 'done', android: 'done', ios: 'done' }, // Android: widths, alignment and a board's details placement are the web's desktop ones; a task opens as the card that grows from its row (Android's own), so there's no phone "Tasks open" choice
