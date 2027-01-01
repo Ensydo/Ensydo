@@ -134,6 +134,57 @@ class BarComposeTest : NotesComposeTest() {
         assertEquals(1, tasks)
     }
 
+    /** The system takes the touch (its back gesture, a call, the screen locked): the + does nothing, pressed or held. */
+    // @feature:tasks.add @feature:tasks.add-hold-menu
+    @Test
+    fun aCancelledPressOnThePlusAddsAndPicksNothing() {
+        show()
+        val plus = rule.onNodeWithTag("new-task")
+        plus.performTouchInput { down(center) }
+        plus.performTouchInput { cancel() }
+        rule.waitForIdle()
+        assertEquals(0, tasks)
+        plus.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+        val row = ui.picks.rects.getValue("add:routine")
+        val origin = bounds("new-task").topLeft
+        plus.performTouchInput { moveTo(Offset(row.center.x, row.center.y) - origin) }
+        rule.waitForIdle()
+        assertEquals("add:routine", ui.picks.lit)
+        plus.performTouchInput { cancel() }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), picked)
+        assertNull(ui.picks.lit)
+        assertEquals(0, tasks)
+    }
+
+    /** The same on the bar's buttons: no place opens, nor what the finger is over in Browse. */
+    // @feature:views.phone-bar
+    @Test
+    fun aCancelledPressOnTheBarOpensNothing() {
+        show()
+        for (tag in listOf("nav-slot-1", "nav-browse")) {
+            rule.onNodeWithTag(tag).performTouchInput { down(center) }
+            rule.onNodeWithTag(tag).performTouchInput { cancel() }
+        }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), opened)
+        assertNull(ui.barCard)
+        // Browse held, the finger on one of its rows.
+        ui.onPick = { picked += it }
+        val browse = rule.onNodeWithTag("nav-browse")
+        browse.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+        assertEquals(BarCard.Browse, ui.barCard)
+        rule.runOnIdle { ui.picks.lit = "row" }
+        browse.performTouchInput { cancel() }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), picked)
+        assertNull(ui.picks.lit)
+    }
+
     /**
      * With TalkBack a finger finds the page's rows through the bar's layer, which is as large as the
      * screen: until 2026-12-23 it found nothing outside the bar (1GSQVFon).
