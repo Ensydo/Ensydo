@@ -94,40 +94,43 @@ struct RoutineEditorSheet: View {
     let ink = RoutineInk(draft.color)
     return ScrollView {
       VStack(alignment: .leading, spacing: 16) {
-        HStack(spacing: 8) {
-          Button { go(.look) } label: {
-            RoutineTile(icon: .init(stored: draft.icon), ink: ink, side: 48).contentShape(.rect)
+        // What it is, as one: its name, what it's about and its kind.
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(spacing: 8) {
+            Button { go(.look) } label: {
+              RoutineTile(icon: .init(stored: draft.icon), ink: ink, side: 48).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Icon and colour")
+            .accessibilityIdentifier("routine look")
+            TextField("Name", text: $editor.name, prompt: .quiet("e.g. Read 20 pages"))
+              .type(Typography.titleInput)
+              .focused($naming)
+              .submitLabel(.done)
+              .padding(.horizontal, 12)
+              .frame(minHeight: 48)
+              .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+              .accessibilityIdentifier("routine name")
           }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Icon and colour")
-          .accessibilityIdentifier("routine look")
-          TextField("Name", text: $editor.name, prompt: .quiet("e.g. Read 20 pages"))
-            .type(Typography.titleInput)
-            .focused($naming)
-            .submitLabel(.done)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 48)
-            .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-            .accessibilityIdentifier("routine name")
+          TextField(
+            "Description", text: $editor.details, prompt: .quiet("Description (optional)"),
+            axis: .vertical
+          )
+          .focused($describing)
+          .type(Typography.input)
+          .lineLimit(1...6)
+          .padding(.horizontal, 12).padding(.vertical, 8)
+          .frame(minHeight: 44)
+          .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+          .onChange(of: editor.details) { old, new in
+            // One line; a longer one from elsewhere is kept, it only can't grow.
+            let line = new.replacing("\n", with: " ")
+            let most = max(page.descriptionMax, old.count)
+            let kept = line.count > most ? String(line.prefix(most)) : line
+            if kept != new { editor.details = kept }
+          }
+          kinds(draft.kind)
         }
-        TextField(
-          "Description", text: $editor.details, prompt: .quiet("Description (optional)"),
-          axis: .vertical
-        )
-        .focused($describing)
-        .type(Typography.input)
-        .lineLimit(1...6)
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .frame(minHeight: 44)
-        .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-        .onChange(of: editor.details) { old, new in
-          // One line; a longer one from elsewhere is kept, it only can't grow.
-          let line = new.replacing("\n", with: " ")
-          let most = max(page.descriptionMax, old.count)
-          let kept = line.count > most ? String(line.prefix(most)) : line
-          if kept != new { editor.details = kept }
-        }
-        kinds(draft.kind)
         VStack(spacing: 0) {
           row(.often, .routines, page.limit ? "Limit" : "How often", Words.often(page.often))
           if page.showAmount {
@@ -188,7 +191,8 @@ struct RoutineEditorSheet: View {
   private func go(_ part: Part) {
     naming = false
     describing = false
-    path.append(part)
+    // Not one more: a second tap while it slides in opens it once.
+    path = [part]
   }
 
   private func save() {
@@ -200,9 +204,11 @@ struct RoutineEditorSheet: View {
     }
   }
 
+  /// What's chosen stands on one tile, which slides to the next, as in iOS' own switcher.
   private func kinds(_ kind: RoutineKind) -> some View {
-    HStack(spacing: 0) {
-      ForEach([RoutineKind.build, .avoid, .chore], id: \.self) { one in
+    let all = [RoutineKind.build, .avoid, .chore]
+    return HStack(spacing: 0) {
+      ForEach(all, id: \.self) { one in
         let on = one == kind
         Button { withAnimation(.snappy(duration: 0.2)) { editor.change(.kind(one)) } } label: {
           HStack(spacing: 8) {
@@ -212,12 +218,19 @@ struct RoutineEditorSheet: View {
               .lineLimit(1).minimumScaleFactor(0.7)
           }
           .frame(maxWidth: .infinity, minHeight: 40)
-          .background { if on { Capsule().fill(Tone.card).shadow(color: .black.opacity(0.06), radius: 3, y: 1) } }
           .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("kind \(one.rawValue)")
+      }
+    }
+    .background {
+      GeometryReader { room in
+        let wide = room.size.width / CGFloat(all.count)
+        Capsule().fill(Tone.segmentOn).shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+          .frame(width: wide)
+          .offset(x: wide * CGFloat(all.firstIndex(of: kind) ?? 0))
       }
     }
     .padding(3)
