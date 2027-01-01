@@ -366,8 +366,9 @@ jobs:
           export RANDOM_SEED
           pnpm test:e2e "$RANDOM_USER" --retries=0 --trace off
 
-      # The browser extension in Chromium (apps/extension/dev/smoke.ts): here, where the server,
-      # Mailpit and Chromium are. After a red random user too, which says nothing about it.
+      # The browser extension in Chromium and in the runner's own Firefox (apps/extension/dev/smoke.ts,
+      # smoke-firefox.ts): here, where the server, Mailpit and the browsers are. After a red random
+      # user too, which says nothing about it. One browser red doesn't keep the other from running.
       - name: Use the browser extension
         timeout-minutes: 15
         if: ${{ !cancelled() && matrix.user == 'random-user' && steps.built.outcome == 'success' }}
@@ -388,7 +389,12 @@ jobs:
             sleep 1
           done
           grep 'e2e servers on' "$log" || { cat "$log"; exit 1; }
-          pnpm --filter @ensydo/extension exec tsx dev/smoke.ts
+          failed=0
+          timeout 300 pnpm --filter @ensydo/extension exec tsx dev/smoke.ts || failed=1
+          # The binary itself: `firefox` on the PATH is a script around it.
+          FIREFOX=/usr/lib/firefox/firefox timeout 300 \
+            pnpm --filter @ensydo/extension exec tsx dev/smoke-firefox.ts || failed=1
+          exit $failed
 
       # The account is a throwaway one: nothing private in its screens.
       - name: Upload what it saw
