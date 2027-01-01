@@ -220,10 +220,12 @@ export class LocalMode {
     // (Moved already, only attachments left: nothing to go back to.)
     if (!move || move.filesInto) return;
     if (this.app.me && !this.app.local) await this.app.logout(true, false);
-    await forgetMove(false);
-    this.app.moving = false;
+    // The profile is the one to open from here on. The move's backup is deleted behind the app,
+    // however long that takes.
     profileStays(move.me.id);
     keepMe(move.me);
+    void forgetMove(false).catch((err: unknown) => reportError('forget move', err));
+    this.app.moving = false;
     this.app.screen = 'loading';
     await this.boot.bootLocal(move.me);
   }
