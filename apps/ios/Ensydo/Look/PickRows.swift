@@ -45,6 +45,8 @@ struct PickRow: View {
   var opens = false
   /// It pulls the sheet up.
   var up = false
+  /// What was typed reads as this: in the accent colour, and as tall as the quick days it stands for.
+  var lit = false
   let id: String
   let tap: () -> Void
   @Environment(\.isEnabled) private var enabled
@@ -69,7 +71,7 @@ struct PickRow: View {
   init(
     verbatim name: String, _ icon: Icon? = nil, dot: Color? = nil, note: String? = nil,
     late: Bool = false, value: String? = nil, checked: Bool = false, out: Bool = false, count: Int? = nil,
-    some: String? = nil, id: String,
+    some: String? = nil, lit: Bool = false, id: String,
     tap: @escaping () -> Void
   ) {
     self.name = Text(verbatim: name)
@@ -82,6 +84,7 @@ struct PickRow: View {
     self.out = out
     self.count = count
     self.some = some
+    self.lit = lit
     self.id = id
     self.tap = tap
   }
@@ -92,13 +95,13 @@ struct PickRow: View {
     Button(action: tap) {
       HStack(spacing: 14) {
         if let icon {
-          Glyph(icon, 20).foregroundStyle(Tone.mutedForeground).frame(width: 22)
+          Glyph(icon, 20).foregroundStyle(lit ? Tone.primaryText : Tone.mutedForeground).frame(width: 22)
         } else if let dot {
           Circle().fill(dot).frame(width: 10, height: 10).frame(width: 22)
         }
         VStack(alignment: .leading, spacing: 0) {
           name.strikethrough(out).type(Typography.rowTitle)
-            .foregroundStyle(out ? Tone.mutedForeground : Tone.foreground)
+            .foregroundStyle(out ? Tone.mutedForeground : lit ? Tone.primaryText : Tone.foreground)
           if narrow, let value { quiet(value, Typography.body) }
           if let note { quiet(note, Typography.rowMeta, late ? Tone.destructive : nil) }
         }
@@ -118,7 +121,7 @@ struct PickRow: View {
       }
       .padding(.horizontal, 16)
       .padding(.vertical, 6)
-      .frame(minHeight: 52)
+      .frame(minHeight: lit ? 56 : 52)
       .opacity(enabled ? 1 : 0.38)
       .contentShape(.rect)
     }
