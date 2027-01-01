@@ -679,6 +679,11 @@ fn a_refused_sign_out_leaves_everything_on_the_device() {
 
     assert_eq!(phone.store.get(TASK).unwrap(), before);
     assert_eq!(phone.sync(&server), None, "signed in and syncing");
+    // It takes changes again.
+    let other = "00000000-0000-4000-8000-000000000002";
+    let more = json!({ "title": "y", "order": "b" });
+    assert_eq!(phone.write(&server, other, more), None);
+    assert_eq!(phone.title(other), Some(json!("y")));
     phone.reboot();
     phone.offline = true;
     let now = phone.now();
@@ -727,6 +732,63 @@ fn sign_out_takes_a_write_along_that_comes_in_meanwhile() {
         }
     }
     panic!("the sign-out never ended");
+}
+
+/// A change that comes in while the user signs out, a reminder's Done say, goes along or says that
+/// it wasn't saved, whichever request of the sign-out it comes in at.
+#[test]
+fn a_change_during_the_sign_out_goes_along_or_is_refused() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut one, email) = signed_up(&server, &clock, "one", true);
+    let (mut along, mut refused) = (0, 0);
+    // The last ones come in while it ends the session and clears the store, or once it's over.
+    for at in 0..200 {
+        // So many log-ins in a row are more than the server lets through.
+        server.exec("delete from rate_limits");
+        let mut phone = Phone::new(&clock, "two");
+        phone.sign_in(&server, &email, &PW);
+        assert_eq!(phone.open(&server), None);
+        assert_eq!(phone.sync(&server), None);
+        let title = format!("changed at {at}");
+        phone.meanwhile = Some((at, titled(&phone, &title)));
+        let before = phone.done.len();
+        let now = phone.now();
+        let out = phone.account(&server, AccountEvent::SignOut { now, force: false });
+        assert_eq!(out, Outcome::SignedOut, "a change at request {at}");
+        assert_eq!(one.sync(&server), None);
+        if one.title(TASK) == Some(json!(title)) {
+            along += 1;
+        } else {
+            let said = phone.done[before..]
+                .iter()
+                .any(|(_, error)| error.is_some());
+            assert!(said, "the change at request {at} was lost without a word");
+            refused += 1;
+        }
+        if refused == 8 {
+            break;
+        }
+    }
+    assert!(
+        along > 0 && refused == 8,
+        "{along} along, {refused} refused"
+    );
+}
+
+/// The task gets the title `title`.
+fn titled(phone: &Phone, title: &str) -> Event {
+    Event::Sync(SyncEvent::Write {
+        now: phone.now(),
+        record: RecordRef {
+            space_id: phone.user_id.clone(),
+            id: TASK.to_owned(),
+            key_id: "master".to_owned(),
+        },
+        fields: serde_json::Map::from_iter([("title".to_owned(), json!(title))]),
+    })
 }
 
 /// A change in a list leaves activity history waiting on the device (`history_hold_ms`): signing

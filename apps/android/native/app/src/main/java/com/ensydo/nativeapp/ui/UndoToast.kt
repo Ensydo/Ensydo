@@ -125,7 +125,8 @@ fun undoText(t: UndoToast): String? {
         "noInboxYet" -> stringResource(R.string.add_no_inbox_yet)
         // A new task whose add failed: what was written is kept ([com.ensydo.nativeapp.NotAdded]).
         "notAdded" -> stringResource(R.string.task_not_saved, t.name) + " " + stringResource(R.string.task_not_saved_detail)
-        // A comment's edit or delete that failed ([com.ensydo.nativeapp.CommentChanges]).
+        // A comment's edit or delete that failed ([com.ensydo.nativeapp.CommentChanges]), or an edit made
+        // while a log-out was tried, which the closed core didn't take.
         "notSaved" -> stringResource(R.string.change_not_saved)
         // Any other edit the full device didn't take ([com.ensydo.nativeapp.editDidNotFit]).
         "notSavedFull" -> stringResource(R.string.change_not_saved) + " " + stringResource(R.string.change_not_saved_full)

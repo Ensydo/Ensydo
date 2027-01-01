@@ -1437,6 +1437,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 restore = !state.localMoving,
                 lost = lost.stores.isNotEmpty(),
                 left = state.leftAccount,
+                unsaved = state.changeNotSaved,
                 keptAside = lost.kept,
             )
         }

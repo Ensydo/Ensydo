@@ -18,8 +18,10 @@ import com.ensydo.nativeapp.NewCard
 import com.ensydo.nativeapp.NewTaskDraft
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.backup.BackupHold
+import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.movein.OldCopy
 import com.ensydo.nativeapp.reminders.AlarmBook
+import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.nativeapp.screens.ScreenState
@@ -43,6 +45,7 @@ import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -636,6 +639,73 @@ class AccountInboxTest {
         assertEquals("tok2", vm.states.value.session?.token)
         assertEquals(false, offMain { DeviceKeys(app).session() }?.ended)
     }
+
+    // @feature:account.logout @feature:capture.quick-add-over-apps
+    /** Kept and not written yet as the log-out begins: it goes up first, and one typed from then on isn't taken. */
+    @Test
+    fun aTaskTypedOverOtherAppsGoesUpBeforeTheLogOut() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        until("synced") { vm.states.value.browse?.inbox != null && vm.states.value.syncStatus == "idle" }
+        settle()
+        val pushed = server.pushed
+        assertEquals(QuickAdds.Kept.Kept, quickAdd("Buy milk"))
+        vm.logout()
+        until("on its way") { QuickAdds.leaving() || vm.states.value.phase == Phase.SignedOut }
+        assertNotEquals(QuickAdds.Kept.Kept, quickAdd("Too late"))
+        until("logged out") { vm.states.value.phase == Phase.SignedOut }
+        settle()
+        assertTrue(server.pushed > pushed)
+        assertFalse(vm.states.value.changeNotSaved)
+        assertFalse(QuickAdds.leaving())
+    }
+
+    // @feature:account.logout @feature:capture.quick-add-over-apps
+    /** Asked and called off: what's typed over other apps is taken and written again. */
+    @Test
+    fun aLogOutCalledOffTakesTasksFromOutsideAgain() {
+        assumeTrue(RealCore.available)
+        val vm = withAnUnsyncedTask()
+        vm.logout()
+        until("asked") { vm.states.value.logoutUnsynced != null }
+        assertFalse(vm.states.value.loggingOut)
+        vm.keepLoggedIn()
+        assertEquals(QuickAdds.Kept.Kept, quickAdd("Buy bread"))
+        offMain { QuickAdds.write(app) }
+        until("written") { !offMain { QuickAdds.any(app) } }
+        assertTrue(vm.addTask("Buy eggs today", inbox = true))
+        until("both of today") { vm.states.value.browse?.smart?.any { it.view == "today" && it.today == 2 } == true }
+        server.down = false
+        val pushed = server.pushed
+        vm.sync()
+        until("synced") { server.pushed > pushed && vm.states.value.syncStatus == "idle" }
+    }
+
+    // @feature:account.logout @feature:reminders.snooze
+    /** Tapped or changed too late for the core: it goes with the account, and the start screen says so. */
+    @Test
+    fun aChangeTooLateForTheLogOutIsSaid() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        settle()
+        offMain { PendingActions.add(app, JSONObject().put("feature", "reminder").put("event", "done").put("id", "t").put("occ", "2030-01-10").put("now", 1)) }
+        vm.forgetHere(gone = OldCopy.What.Data)
+        until("said") { vm.states.value.changeNotSaved }
+        settle()
+        assertTrue(offMain { PendingActions.all(app) }.isEmpty())
+
+        vm.signIn(server.url, "a@example.org", "a long enough password")
+        until("logged in") { vm.states.value.phase == Phase.Ready }
+        assertFalse(vm.states.value.changeNotSaved)
+        vm.forgetHere(gone = OldCopy.What.Data)
+        settle()
+        assertFalse(vm.states.value.changeNotSaved)
+        // An edit still on its way as the core closed.
+        vm.listener.onSync(SyncNote.Failed("batch", "the engine was stopped"))
+        until("said") { vm.states.value.changeNotSaved }
+    }
+
+    private fun quickAdd(title: String) = offMain { QuickAdds.add(app, title, "", "", System.currentTimeMillis()) }
 
     // @feature:account.logout @feature:account.delete @feature:account.login-two-step
     /** The start screen says what was done, until the next log-in, which says how many backup codes are left. */

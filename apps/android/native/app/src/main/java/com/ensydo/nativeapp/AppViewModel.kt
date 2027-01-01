@@ -168,6 +168,7 @@ import com.ensydo.nativeapp.ui.account.RecoveryUnsaved
 import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.BackgroundSync
 import com.ensydo.nativeapp.reminders.Notices
+import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.reminders.SyncNotice
 import com.ensydo.nativeapp.reminders.SyncWork
@@ -320,6 +321,8 @@ data class UiState(
     val signInError: String? = null,
     /** What was just done to the account that was here: the start screen says it, until the next way in. */
     val leftAccount: LeftAccount? = null,
+    /** A change made while logging out came too late to be saved: the start screen says so with [leftAccount]. */
+    val changeNotSaved: Boolean = false,
     /**
      * Signed out although this device keeps a local profile (its start failed: the core or the
      * keystore). The start screen then only offers to open it again: a log-in would bind the store
@@ -1243,7 +1246,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             }
             unlockedAs = session
             // (An invitation put aside for it doesn't come back by itself.)
-            state = state.copy(phase = Phase.Ready, leftAccount = null, session = session, spaceId = userId, signingIn = false, localMoving = false, keptLocal = false, keptMove = null, join = null)
+            state = state.copy(phase = Phase.Ready, leftAccount = null, changeNotSaved = false, session = session, spaceId = userId, signingIn = false, localMoving = false, keptLocal = false, keptMove = null, join = null)
             driver?.let { startScreens(session, it) }
             // Its Inbox only once its own records are in ([ownAdded]): made before, it would be a second one.
             startLocal(userId, inbox = false)
@@ -1740,7 +1743,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val inbox = named ?: kept.inbox
         reopen(kept, inbox)
         flow = Flow.Unlock(session)
-        state = state.copy(phase = Phase.Ready, leftAccount = null, session = session, inboxId = inbox, spaceId = kept.lastSpace ?: inbox ?: session.userId, keptLocal = false)
+        state = state.copy(phase = Phase.Ready, leftAccount = null, changeNotSaved = false, session = session, inboxId = inbox, spaceId = kept.lastSpace ?: inbox ?: session.userId, keptLocal = false)
         StartMarks.mark("ready")
         // @feature:sync.status
         if (!session.local) {
@@ -2691,7 +2694,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 return@launch
             }
             unlockedAs = session
-            state = state.copy(phase = Phase.Ready, leftAccount = null, session = session, spaceId = session.userId, signingIn = false)
+            state = state.copy(phase = Phase.Ready, leftAccount = null, changeNotSaved = false, session = session, spaceId = session.userId, signingIn = false)
             driver?.let { startScreens(session, it) }
             startSync(session.userId)
             keepWayBack()
@@ -2875,6 +2878,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val unsynced = (note as? AccountNote.Failed)?.takeIf { it.code == "unsynced" }?.let { it.count ?: 0 }
         if (unsynced == null) everything = false
         state = state.copy(loggingOut = false, logoutUnsynced = unsynced)
+        stayedLoggedIn()
+        if (refusedMeanwhile) _undo.value = UndoToast(undo = 0, kind = "notSaved", count = 0, call = "account", note = true)
+        refusedMeanwhile = false
         poll().run()
     }
 
@@ -2956,6 +2962,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 runCatching { keptShares.clear(theirs.takeIf { aside == null || aside.isNotEmpty() }) }
             }
             // A local profile's goes with its store (above), after it.
+            // (Whose a quick add is can only be told while the session is here.)
+            val typed = gone != null && !local && runCatching { QuickAdds.any(app) }.getOrDefault(false)
             if (!local) {
                 oldCopyGoes()
                 runCatching { keys.forget(data = gone != null) }
@@ -2964,6 +2972,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             }
             // The account logged out or the profile deleted: nothing left to lock (a session the server ended keeps it).
             if (local || gone != null) runCatching { AppLock.of(app).forget() }
+            // Without a session nothing is taken any more. What was tapped or typed outside the app since
+            // [logout] handed on the rest goes with the account: said, never left as if it were saved.
+            // (A profile leaving its store still holds them.)
+            if (gone != null && !local) {
+                QuickAdds.release()
+                if (typed || runCatching { PendingActions.all(app).isNotEmpty() || WatchLink.waits(app) }.getOrDefault(false)) viewModelScope.launch(Dispatchers.Main) { lostMeanwhile() }
+            }
             signedOutHere(app, prefs, who)
             lost.look()
         }
@@ -2977,7 +2992,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             OldCopy.What.Account -> LeftAccount.Deleted
             else -> null
         }
-        state = UiState(phase = Phase.SignedOut, signingIn = local, localMoving = localMove.pending != null, localMoveBusy = state.localMoveBusy, startWays = state.startWays, startWay = way, leftAccount = left)
+        state = UiState(phase = Phase.SignedOut, signingIn = local, localMoving = localMove.pending != null, localMoveBusy = state.localMoveBusy, startWays = state.startWays, startWay = way, leftAccount = left, changeNotSaved = refusedMeanwhile && left == LeftAccount.LoggedOut)
+        refusedMeanwhile = false
         return forgotten
     }
 
@@ -3139,10 +3155,40 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         stopSync()
         pushSoon?.cancel()
         flow = Flow.SignOut
-        val at = now()
-        // The server stops waking this phone while the session still holds (it drops the subscription with the session too).
-        state.session?.let { s -> viewModelScope.launch(Dispatchers.IO) { runCatching { Wake.unsubscribe(getApplication(), s) } } }
-        d.send { event("account", "signOut").put("now", at).put("force", force) }
+        refusedMeanwhile = false
+        viewModelScope.launch {
+            // What was tapped in a notification or typed over other apps goes into the store first, and from
+            // here on nothing more is taken there: it would be told as added and go with the store.
+            val app = getApplication<Application>()
+            val waits = withContext(Dispatchers.IO) { if (QuickAdds.handOver(app, if (force) 0 else QuickAdds.HAND_OVER_MS)) 0 else runCatching { notWritten(app) }.getOrDefault(1) }
+            // Gone meanwhile, by another way out.
+            if (driver !== d || flow != Flow.SignOut) return@launch QuickAdds.release()
+            if (waits > 0 && !force) {
+                flow = null
+                return@launch signedOut(AccountNote.Failed("unsynced", count = waits))
+            }
+            // The server stops waking this phone while the session still holds (it drops the subscription with the session too).
+            state.session?.let { s -> launch(Dispatchers.IO) { runCatching { Wake.unsubscribe(app, s) } } }
+            val at = now()
+            d.send { event("account", "signOut").put("now", at).put("force", force) }
+        }
+    }
+
+    /** How many taps in notifications and tasks typed outside the app no core has written yet. */
+    private fun notWritten(app: Application): Int = PendingActions.all(app).size + QuickAdds.waiting(app).size.let { if (it == 0 && QuickAdds.any(app)) 1 else it }
+
+    /** The log-out ended without one: what's tapped and typed outside the app is taken again, and what wasn't written yet is. */
+    private fun stayedLoggedIn() {
+        QuickAdds.release()
+        viewModelScope.launch(Dispatchers.IO) { runCatching { if (notWritten(getApplication()) > 0) QuickAdds.write(getApplication()) } }
+    }
+
+    /** The core refused an edit made while it logs out (it takes none once it has counted what isn't synced); main thread only. */
+    private var refusedMeanwhile = false
+
+    /** The start screen says it, if it's still the log-out's. */
+    private fun lostMeanwhile() {
+        if (state.leftAccount == LeftAccount.LoggedOut) state = state.copy(changeNotSaved = true)
     }
 
     /**
@@ -4126,7 +4172,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 return@launch
             }
             unlockedAs = session
-            state = state.copy(phase = Phase.Ready, leftAccount = null, session = session, spaceId = session.userId, signingIn = false, keptLocal = false)
+            state = state.copy(phase = Phase.Ready, leftAccount = null, changeNotSaved = false, session = session, spaceId = session.userId, signingIn = false, keptLocal = false)
             if (!screens.on(d)) startScreens(session, d)
             val at = now()
             // As a local start's, with the backup's records before the Inbox is made (`restoreLocal`).
@@ -4531,6 +4577,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                             commentFailed(note.comment, note.error)
                         } else if (editDidNotFit(note.call, note.error)) {
                             _undo.value = UndoToast(undo = 0, kind = "notSavedFull", count = 0, call = note.call, note = true)
+                        } else if (editCameTooLate(note.call, note.error)) {
+                            if (state.loggingOut) refusedMeanwhile = true else lostMeanwhile()
                         }
                         if (note.call == "sync") {
                             syncDone(false)

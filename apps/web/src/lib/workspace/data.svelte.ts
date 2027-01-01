@@ -57,6 +57,7 @@ import { spanSinkOn } from '#lib/telemetry-span.js';
 import { readLater, showLater } from './later-pass.js';
 import { inboxName } from '#lib/tasks.js';
 import { saving } from '#lib/saving.js';
+import { noteRefused } from '#lib/write-gate.js';
 import { keptEdits, stampsOf, type Act } from '#lib/kept-edits.js';
 import { PendingChanges, type ForBuilder, type PendingEdit } from './pending.js';
 
@@ -1140,12 +1141,15 @@ export class LocalData {
   reader = (): SyncEngine | null => app.engine;
 
   /** Says that a change wasn't stored, and what to do: free up space, else reload. */
-  notSaved = (err: unknown) =>
+  notSaved = (err: unknown) => {
+    // Logged out meanwhile, in this tab or another: the page starts over, and says it then.
+    if (!app.db || app.db.hasBeenClosed()) noteRefused();
     feedback.warn({
       key: 'save',
       message: m.change_not_saved(),
       detail: storageFull(err) ? m.change_not_saved_full() : m.change_not_saved_retry(),
     });
+  };
 
   /**
    * Every write of a screen or dialog goes through here (a lint rule keeps components off
