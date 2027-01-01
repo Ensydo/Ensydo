@@ -117,6 +117,30 @@ export async function undoItems(
   await data.updateItems(updates);
 }
 
+/**
+ * Puts lists (and a saved filter) back with `write`, the Undo of something done to several at once.
+ * One deleted for good since is passed over: the others' Undo goes on, and the IDs it brought back
+ * are returned. With none left it fails, which shows as any edit that failed.
+ */
+export async function undoLists(
+  engine: Stored,
+  ids: string[],
+  write: (id: string) => Promise<unknown>,
+): Promise<string[]> {
+  const back: string[] = [];
+  let gone: unknown;
+  for (const id of ids)
+    try {
+      await write(id);
+      back.push(id);
+    } catch (e) {
+      if (await engine.storage.get(id)) throw e;
+      gone ??= e;
+    }
+  if (gone && !back.length) throw gone;
+  return back;
+}
+
 /** The Undos one change gives, once it's done. */
 export type Undos = Promise<(() => Promise<void>)[]>;
 
