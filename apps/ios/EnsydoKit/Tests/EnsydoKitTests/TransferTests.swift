@@ -379,6 +379,8 @@ struct FilesTests {
     // Undone to nothing when the app ended.
     let two = s.files.draft(of: Self.original, on: "t1", from: try opened(s))
     two.keep(Self.drawn(1))
+    // The original is there before its edits: an app that ended writes nothing after the next one looked.
+    await has(["original", "edits"])
     two.keep(nil)
     await has(["original"])
     let again = await next()
