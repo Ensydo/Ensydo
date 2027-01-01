@@ -1,4 +1,4 @@
-import { MERGE_STRATEGIES } from '@ensydo/kernel';
+import { formatHlc, maxT, MERGE_STRATEGIES, parseHlc, type FieldPayload } from '@ensydo/kernel';
 
 import {
   checklist,
@@ -70,6 +70,14 @@ const eachEntry = (value: unknown): unknown =>
       )
     : value;
 
+/** What a move sets for the copy, so that changes to it in the original stay there (moved.rs) */
+const SET_BY_MOVE = new Set(['section', 'parent', 'order', 'formerIds', 'assignee', 'assignedBy']);
+/** One step after a time, by the device that wrote at `by` (moved.rs, `brought_at`) */
+const oneAfter = (time: string, by: string) => {
+  const { wall, counter } = parseHlc(time);
+  return formatHlc({ wall, counter: counter + 1, device: parseHlc(by).device });
+};
+
 /** Values as text, whatever the order of their keys */
 export function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
@@ -98,6 +106,8 @@ export interface Held {
 export class Oracle {
   /** The newest value of each field of each record, by `id field` */
   readonly #fields = new Map<string, Seen>();
+  /** The same as it was before the first backup was restored: nothing a restore wrote itself */
+  #beforeBackups: ReadonlyMap<string, Seen> | null = null;
   /** Lines of notes and checklists and comments, by their token */
   readonly #lines = new Map<string, Seen & { key: string }>();
   /** The records each task was, a move making another */
@@ -211,6 +221,11 @@ export class Oracle {
       this.seen++;
       this.#remember(d, r, p);
     }
+  }
+
+  /** Backups are restored from here on: what they may bring is what was seen until now */
+  backupsComeBack() {
+    this.#beforeBackups = new Map(this.#fields);
   }
 
   /** What's wrong with the Inbox it shows, with what it had before and after (its own copy) */
@@ -364,7 +379,8 @@ export class Oracle {
   /**
    * Each device has what it had, as it was: nobody changed anything since. (A backup may bring a
    * task back that was deleted for good. It comes under a new ID, and a subtask or a comment that
-   * outlived it goes back to it: `name_revived` in the kernel's revived.rs.)
+   * outlived it goes back to it: `name_revived` in the kernel's revived.rs. Or it brings a change to
+   * a task that was moved on two devices, which only one of the copies had: #broughtOver.)
    */
   unchanged(when: string, before: Held[], after: Held[]) {
     for (const { device, view } of before) {
@@ -397,6 +413,8 @@ export class Oracle {
             (owner === 'parent' || records.get(to as string)?.spaceId === is.spaceId)
           )
             continue;
+          const gone = (id: string) => !had.has(id) && !records.has(id);
+          if (this.#broughtOver(r, is, name, gone)) continue;
           this.problems.push(
             `${when}, ${device.name}: ${describe(r)}: ${name} was ${value} (${stamp}), and is ${newer ? `${now} (${newer})` : 'gone'}` +
               this.#otherCopies(view, r, name),
@@ -404,6 +422,37 @@ export class Oracle {
         }
       }
     }
+  }
+
+  /**
+   * Whether a task's value is a newer one that, before the backups, was last seen under the ID of an
+   * original that's gone (nightly seed 964894): a backup still had that, and what was changed in it goes to where it
+   * moved (moved.rs, `merge_into_moved`). Written over one, a value gets a new time even if it's the
+   * older, so this goes by when it was written there, and by the kernel's own note of that.
+   */
+  #broughtOver(r: Rec, is: Rec, name: string, gone: (id: string) => boolean) {
+    const strategies: Record<string, string> = MERGE_STRATEGIES.item;
+    if (!isOf('item')(r) || strategies[name] !== 'lww' || SET_BY_MOVE.has(name)) return false;
+    const was = timeOf(r.payload!, name);
+    const now = timeOf(is.payload!, name);
+    const former: unknown = field(is, 'formerIds');
+    const had: unknown = field(r, 'formerIds');
+    const newest = maxT(r.payload as unknown as FieldPayload);
+    return (
+      Array.isArray(had) &&
+      Array.isArray(former) &&
+      had.some((id: string) => {
+        const seen = this.#beforeBackups?.get(`${id} ${name}`);
+        if (!former.includes(id) || this.#keys.get(id) !== keyOf(r)) return false;
+        if (!gone(id) || seen?.value !== text(field(is, name)) || seen.stamp <= was) return false;
+        const note = { t: now, fields: { at: seen.stamp } };
+        return (
+          now === oneAfter(seen.stamp > newest ? seen.stamp : newest, seen.stamp) &&
+          text((field(is, 'broughtAt') as Record<string, unknown> | undefined)?.[name]) ===
+            text(note)
+        );
+      })
+    );
   }
 
   /**
