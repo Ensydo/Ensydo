@@ -22,6 +22,13 @@ nonisolated struct Touch: Decodable {
   /// All of it reached the app only once the finger was gone: a list doesn't take that for a drag.
   var afterUp: Bool { up.map { reached > $0 } ?? false }
 
+  /// The app was seen to go on all the while the finger was down, and had nothing of it by then. Its
+  /// watch is good to 0.02 s: that much more on both sides.
+  func missed(whileFree free: [Free]) -> Bool {
+    guard let up, afterUp else { return false }
+    return free.contains { $0.from <= down - 0.02 && up + 0.02 <= $0.to }
+  }
+
   /// All since the app started.
   static var all: [Touch] {
     guard let log = try? Data(contentsOf: URL(filePath: "/tmp/ensydo-touches.json")) else { return [] }
@@ -66,12 +73,34 @@ extension XCUICoordinate {
   }
 }
 
+/// A stretch in which the app's main thread went on all the time, as its watch saw it
+/// (Ensydo/StillLog.swift), by the same clock as the touches. Between two of them it stood still for
+/// 0.08 s or more, or nobody watched.
+nonisolated struct Free: Decodable {
+  let from: Double
+  let to: Double
+
+  static var all: [Free] {
+    guard let log = try? Data(contentsOf: URL(filePath: "/tmp/ensydo-free.json")) else { return [] }
+    return (try? JSONDecoder().decode([Free].self, from: log)) ?? []
+  }
+
+  /// What lies between them and reaches into a time, in seconds from its start.
+  static func gaps(in free: [Free], from start: Double, to end: Double) -> String {
+    let gaps = zip(free, free.dropFirst()).filter { $0.to < end && $1.from > start }
+      .map { String(format: "%.3f to %.3f s", $0.to - start, $1.from - start) }
+    return gaps.isEmpty ? "none" : gaps.joined(separator: ", ")
+  }
+}
+
 extension XCUIApplication {
-  /// Swipes up, slowly. In run 53120446988 the whole swipe reached an idle app 0.55 s after the finger
-  /// had gone, and the page stood still; why iOS was late with it isn't known. Only that is done over,
-  /// at most twice: the app has the touch, it came after its own end, and `mark`, which scrolling
-  /// moves, is where it was. A swipe that never reached the app, or came in time and moved nothing,
-  /// isn't: the test's own checks say so then. Only for testUpcomingStays' first swipe.
+  /// Swipes up, slowly. In run 53120446988 the finger was down for 0.27 s, the main thread free all
+  /// that time, and the app got the swipe only 0.82 s after it began; a standstill noted from 0.72 s
+  /// on came after the finger had gone. The page stood still. Why iOS was late isn't known. Only that
+  /// is done over, at most twice: the app has the touch, it came after its own end, the watch proves
+  /// that the main thread was free from its start to its end, and `mark`, which scrolling moves, is
+  /// where it was. Anything else isn't: the test's own checks say what's wrong then. Only for
+  /// testUpcomingStays' first swipe.
   @MainActor func swipeUpUnlessLate(_ what: String, moving mark: XCUIElement) {
     let place = mark.frame
     for turn in 1...3 {
@@ -80,8 +109,16 @@ extension XCUIApplication {
       Thread.sleep(forTimeInterval: 1)
       let touch = Touch.all.dropFirst(before).last
       Touch.tell(what, touch)
-      guard turn < 3, let touch, touch.afterUp, mark.frame == place else { return }
-      print(" | touch: \(what): REPEATED, it came after the finger had gone (\(turn) of 2)")
+      let free = Free.all
+      guard turn < 3, let touch, let up = touch.up, touch.missed(whileFree: free),
+        mark.frame == place
+      else { return }
+      print(
+        " | touch: \(what): REPEATED, it came after the finger had gone (\(turn) of 2):"
+          + String(
+            format: " down %.3f, up %.3f, arrived %.3f;", touch.down, up, touch.reached)
+          + " standstills from down to arrival:"
+          + " \(Free.gaps(in: free, from: touch.down, to: touch.reached))")
     }
   }
 }
