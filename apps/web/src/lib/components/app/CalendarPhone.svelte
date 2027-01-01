@@ -98,6 +98,8 @@
       menuShown = false;
     }
   }
+  /** Its title is the days themselves, not a month */
+  const severalDays = $derived(cal.range === '3day' || cal.range === 'week');
 </script>
 
 <!-- ============ Phones ============ -->
@@ -114,18 +116,20 @@
     data-testid="calendar-toolbar"
   >
     <CalendarButton
-      look="title"
+      look={severalDays ? 'title-days' : 'title'}
       class="mr-auto ps-2 pe-1 max-xs:w-full"
       aria-expanded={cal.phoneMenu}
       data-testid="calendar-menu"
       onclick={() => (cal.phoneMenu = !cal.phoneMenu)}
     >
-      <span class="inline-block truncate first-letter:uppercase" data-testid="calendar-title"
-        >{cal.title}</span
+      <span
+        class="inline-block truncate first-letter:uppercase max-[350px]:whitespace-normal"
+        data-testid="calendar-title">{cal.title}</span
       >
       <ChevronDown
         class={cn(
-          'text-muted-foreground size-5 shrink-0 transition-transform',
+          'text-muted-foreground shrink-0 transition-transform',
+          severalDays ? 'size-4' : 'size-5',
           cal.phoneMenu && 'rotate-180',
         )}
       />

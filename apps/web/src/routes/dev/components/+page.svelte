@@ -515,6 +515,7 @@
       >
     </div>
     <CalendarButton look="title">CalendarButton title</CalendarButton>
+    <CalendarButton look="title-days">CalendarButton title-days</CalendarButton>
     <div class="flex gap-2">
       <CalendarButton look="plan">CalendarButton plan</CalendarButton>
       <CalendarButton look="plan" on>on</CalendarButton>
