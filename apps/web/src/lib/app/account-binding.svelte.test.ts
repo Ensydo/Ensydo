@@ -68,19 +68,23 @@ describe('Account.keepsUnlocked', () => {
     expect(a.keepsUnlocked).toBe(false);
   });
 
-  it('a bind still running at a logout says nothing about the next login', async () => {
-    const a = account();
-    a.starting(true);
-    let done = () => {};
-    bindDevice.mockReturnValueOnce(new Promise<void>((r) => (done = r)));
-    const before = a.unlocked(key, true);
-    a.reset();
-    a.starting(true);
-    done();
-    await before;
-    expect(a.keepsUnlocked).toBe(false);
-    await a.unlocked(key, true);
-    expect(bindDevice).toHaveBeenCalledTimes(2);
-    expect(a.keepsUnlocked).toBe(true);
-  });
+  // (stop: the session expired, and the login shows in the same page.)
+  it.each(['reset', 'stop'] as const)(
+    'a bind still running at %s is not the next login’s',
+    async (end) => {
+      const a = account();
+      a.starting(true);
+      let done = () => {};
+      bindDevice.mockReturnValueOnce(new Promise<void>((r) => (done = r)));
+      const before = a.unlocked(key, true);
+      a[end]();
+      a.starting(true);
+      done();
+      await before;
+      expect(a.keepsUnlocked).toBe(false);
+      await a.unlocked(key, true);
+      expect(bindDevice).toHaveBeenCalledTimes(2);
+      expect(a.keepsUnlocked).toBe(true);
+    },
+  );
 });
