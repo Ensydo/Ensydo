@@ -1,4 +1,4 @@
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page, type Route } from '@playwright/test';
 import { account, anotherDevice, loginScreen, setUp, tasks, test } from './helpers';
 
 /** The page's requests to `url` wait from when they come in (`asked`) until `go` */
@@ -7,12 +7,14 @@ async function held(page: Page, url: string) {
   let ask!: () => void;
   const going = new Promise<void>((r) => (go = r));
   const asked = new Promise<void>((r) => (ask = r));
-  await page.route(url, async (route) => {
+  const wait = async (route: Route) => {
     ask();
     await going;
     await route.continue().catch(() => {});
-  });
-  return { asked, go };
+  };
+  await page.route(url, wait);
+  // (Off again then: a page with a route loads without the browser's cache, slowly.)
+  return { asked, go: () => page.unroute(url, wait).then(go) };
 }
 
 /** Signed in with one task, in two tabs */
@@ -38,7 +40,7 @@ test('a task checked off in another tab while one logs out isn’t lost without 
   await tick(b);
   // (A tick is stored only after its pause.)
   await b.waitForTimeout(1000);
-  logout.go();
+  await logout.go();
   await expect(loginScreen(a)).toBeVisible();
   await expect(loginScreen(b)).toBeVisible();
   await expect(b.getByText("Your last change wasn't saved.")).toBeVisible();
@@ -60,7 +62,7 @@ test('a task checked off in another tab during a logout’s last sync goes along
   await pull.asked;
   await tick(b);
   await b.waitForTimeout(1000);
-  pull.go();
+  await pull.go();
   await expect(loginScreen(a)).toBeVisible();
   await ctx.close();
   const other = await browser.newContext();
@@ -107,5 +109,43 @@ test('closing the tab that logs out lets the others go on (9oIYPZqK)', async ({ 
   await b.reload();
   await expect(b.getByRole('main').first()).toBeVisible();
   await expect(tasks(b)).toHaveCount(0);
+  await ctx.close();
+});
+
+// @feature:account.logout
+test('a task checked off in a tab closed right after goes along with a logout in another (9oIYPZqK)', async ({
+  browser,
+}) => {
+  const user = `e2e-out-left-${Date.now()}`;
+  const ctx = await browser.newContext();
+  const [a, b] = await twoTabs(ctx, user);
+  await tick(b);
+  // (Before the tick is stored: it's kept for the next start, which there isn't.)
+  await b.goto('about:blank');
+  await account(a, 'Log out');
+  await expect(loginScreen(a)).toBeVisible();
+  await ctx.close();
+  const other = await browser.newContext();
+  const c = await other.newPage();
+  await anotherDevice(c, user);
+  await expect(tasks(c)).toHaveCount(0);
+  await other.close();
+});
+
+// @feature:account.logout
+test('a tab closed with a change that came too late has the logout say so (9oIYPZqK)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext();
+  const [a, b] = await twoTabs(ctx, `e2e-out-late-${Date.now()}`);
+  const logout = await held(a, '**/api/auth/logout');
+  await account(a, 'Log out');
+  await logout.asked;
+  await tick(b);
+  await b.waitForTimeout(1000);
+  await b.goto('about:blank');
+  await logout.go();
+  await expect(loginScreen(a)).toBeVisible();
+  await expect(a.getByText("Your last change wasn't saved.")).toBeVisible();
   await ctx.close();
 });
