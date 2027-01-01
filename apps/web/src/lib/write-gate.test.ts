@@ -65,7 +65,7 @@ describe.each([
   });
 });
 
-describe('another tab’s storage while one logs out', () => {
+describe('another tab’s or the service worker’s storage while one logs out', () => {
   const change = {
     records: (s: DexieStorage) => s.remove(['x']),
     unchanged: (s: DexieStorage) => s.removeUnchanged(new Map([['x', 1]])),
@@ -82,10 +82,6 @@ describe('another tab’s storage while one logs out', () => {
   it.each(Object.entries(change))('%s: refused once the data is gone', async (name, run) => {
     const one = new EnsydoDb(`gone-${name}`);
     const two = new EnsydoDb(`gone-${name}`);
-    two.on('versionchange', () => {
-      two.close({ disableAutoOpen: true });
-      return false;
-    });
     await two.open();
     const other = new DexieStorage(two);
     // (Its key is made before.)
@@ -100,6 +96,10 @@ describe('another tab’s storage while one logs out', () => {
     open!();
     await expect(write).rejects.toThrow();
     expect((await indexedDB.databases()).map((d) => d.name)).not.toContain(`gone-${name}`);
+    // Logged in again, it starts empty and takes changes.
+    const again = new DexieStorage(new EnsydoDb(`gone-${name}`));
+    await again.setMeta('cursors', '{"b":2}');
+    expect([await again.getMeta('cursors'), await again.all()]).toEqual(['{"b":2}', []]);
   });
 
   it('stored when the user stays logged in', async () => {
