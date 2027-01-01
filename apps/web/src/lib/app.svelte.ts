@@ -61,7 +61,7 @@ import { keepMovedIds, moveRecordsLeft, moveWaiting } from './move';
 import { countWaiting } from './waiting';
 import type { LocalTasks } from './local-tasks';
 import Dexie from 'dexie';
-import { deleteUserDbs, DexieStorage, EnsydoDb } from './storage';
+import { DexieStorage, dropDb, EnsydoDb } from './storage';
 import type { BackupSource, Restored } from './backup';
 import { stopTelemetry } from './telemetry';
 import type { Profile, View } from './tasks';
@@ -619,23 +619,21 @@ class App {
   private async startAfresh(): Promise<boolean> {
     const { db, me } = this;
     if (!db || !me || this.local || this.demo) return false;
-    const left = await import('./app/leftover').then((l) => l.leftoverOf(db)).catch(() => null);
-    if (!left) return false;
-    // An offline-first start's session is checked now, while the copy it's checked with is here:
-    // the first sync would find none in the new database, and start over at the unlock.
-    const there = this.booting.unchecked
-      ? this.booting.checkSession()
-      : api.getMe().then((now) => now?.id === me.id);
-    if (!(await there.catch(() => false))) return false;
-    if (left.unsent && !(await new Promise<boolean>((ok) => (this.pendingAfresh = ok))))
-      return false;
-    this.stop();
-    await this.stopBackground();
+    const { dropLeftover } = await import('./app/leftover');
     try {
-      this.booting.dropEarly();
-      // For good: a read still going would open it again, and the deletion then reload the page.
-      db.close({ disableAutoOpen: true });
-      await deleteUserDbs(db.name);
+      const gone = await dropLeftover(db, me.id, {
+        // An offline-first start's session is checked now, while the copy it's checked with is
+        // here: the first sync would find none in the new database, and start over at the unlock.
+        who: async () =>
+          this.booting.unchecked ? ((await this.booting.checkSession()) ? me : null) : api.getMe(),
+        ask: () => new Promise<boolean>((ok) => (this.pendingAfresh = ok)),
+        before: async () => {
+          this.stop();
+          await this.stopBackground();
+          this.booting.dropEarly();
+        },
+      });
+      if (!gone) return false;
       this.booting.openDb(me);
     } finally {
       this.letBackground();
@@ -889,9 +887,9 @@ class App {
   private async forgetAll(local: boolean, restart: Ended | null, keep: boolean) {
     this.booting.dropEarly();
     if (this.db) {
-      this.db.close();
-      if (!keep) {
-        await this.db.delete();
+      if (keep) this.db.close({ disableAutoOpen: true });
+      else {
+        await dropDb(this.db);
         keptEdits.forget(this.db.name);
         forgetKept();
         // Search by meaning's index of it (lib/meaning/db.ts)
