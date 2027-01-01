@@ -898,6 +898,9 @@ pub async fn clean_up_files(
     files: &Files,
     grace_hours: i32,
 ) -> Result<usize, ApiError> {
+    if let Err(err) = forget_removed(&***db).await {
+        tracing::error!("forgetting a newer release's marks on files failed: {err}");
+    }
     sort_waiting(db, grace_hours).await?;
     let mut deleted = 0;
     let due = format!(
@@ -934,6 +937,38 @@ pub async fn clean_up_files(
         deleted += usize::from(delete_orphan(db, files, file, &delete, &params).await?);
     }
     Ok(deleted)
+}
+
+/// A server of this release forgets marks it doesn't know: the next one may note when a file was
+/// removed (`removed_at`) and keep it for a while. After going back to this one nothing here
+/// clears that when the file is attached again, and the next one would go by it later. What's
+/// removed still, the apps ask to delete again. In every run, as a newer server that is stopping
+/// may still write some; row by row, as in [`sort_waiting`]. How many files had one.
+///
+/// # Errors
+/// The database fails.
+pub async fn forget_removed(db: &impl GenericClient) -> Result<usize, ApiError> {
+    let noted = db
+        .query_opt(
+            "select 1 from pg_attribute
+             where attrelid = 'files'::regclass and attname = 'removed_at' and not attisdropped",
+            &[],
+        )
+        .await?;
+    if noted.is_none() {
+        return Ok(0);
+    }
+    let find = "select space_id, id from files where removed_at is not null";
+    let marked = db.query(find, &[]).await?;
+    for row in &marked {
+        let (space, id): (Uuid, Uuid) = (row.try_get("space_id")?, row.try_get("id")?);
+        db.execute(
+            "update files set removed_at = null where space_id = $1 and id = $2",
+            &[&space, &id],
+        )
+        .await?;
+    }
+    Ok(marked.len())
 }
 
 /// Deletes one file with its row, if `delete` still finds that: whether it did. The row goes in a
