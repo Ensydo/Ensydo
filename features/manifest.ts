@@ -369,7 +369,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.assign', title: 'Assign a task to a member of a shared list', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.batch-actions', title: 'Batch bar: done, move, date, tag, priority, pin, assign, convert, delete', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.card-swipe', title: 'Swipe the open task\'s card up to full screen, down to shrink or close', web: 'done', android: 'done', ios: 'done' },
-  { id: 'tasks.checklist', title: 'Add checklist lines to a task, edit their text, tick, reorder and delete them with Undo', web: 'done', android: 'done', ios: 'partial:7LkRk0aN' }, // iOS: lines still have a handle and sit further apart, and no red x while typed in
+  { id: 'tasks.checklist', title: 'Add checklist lines to a task, edit their text, tick, reorder and delete them with Undo', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.checklist-mode', title: 'Turn a description into a checklist and back', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.checklist-swipe', title: 'Swipe a checklist line away to delete it, with Undo', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.clear-dates', title: 'Clear the dates of one or several tasks', web: 'done', android: 'done', ios: 'done' },
