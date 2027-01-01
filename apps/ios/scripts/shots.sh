@@ -230,6 +230,7 @@ template testListFromATemplate 110
 notes testNotes
 notebook testNotebook 60
 upcoming-calendar testUpcomingAsCalendar 60
+long-days-title testLongDaysTitle
 tip testTipFromHelp
 crash testCrashReport
 own-news testOwnNews 90
