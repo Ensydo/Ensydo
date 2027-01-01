@@ -68,9 +68,10 @@ struct TaskMenu: View {
   /// TRIAL ONLY: the main thread waits once, as if for a slow disk.
   private static var blocked = false
   private static func block() {
-    guard !blocked, UserDefaults.standard.bool(forKey: "blockmenu") else { return }
+    let seconds = UserDefaults.standard.double(forKey: "blockmenu")
+    guard !blocked, seconds > 0 else { return }
     blocked = true
-    usleep(2_000_000)
+    usleep(UInt32(seconds * 1_000_000))
   }
 
   private func label(_ name: LocalizedStringKey, _ icon: Icon) -> some View {

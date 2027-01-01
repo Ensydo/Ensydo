@@ -1842,8 +1842,9 @@ nonisolated final class TourTests: XCTestCase {
   @MainActor func testColdHold() {
     let arm = ProcessInfo.processInfo.environment["ARM"] ?? "old"
     let app = launch(
-      "-demo", "YES", "-list", "Groceries", "-symbols", arm == "new" ? "NO" : "YES",
-      "-blockmenu", arm == "block" ? "YES" : "NO")
+      "-demo", "YES", "-list", "Groceries", "-symbols", arm == "old" ? "YES" : "NO",
+      "-plainmenus", arm == "sym" ? "YES" : "NO",
+      "-blockmenu", arm.hasPrefix("block") ? String(arm.dropFirst(5)) : "0")
     let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
     see(milk, "the list")
     app.buttons["list menu"].tap()

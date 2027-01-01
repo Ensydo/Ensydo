@@ -159,6 +159,13 @@ struct TaskRowView: View {
 }
 
 /// Held, a task shows its menu; nil: while tasks are being selected it has none.
+struct PlainMenu: View {
+  var body: some View {
+    let _ = RedrawLog.drawn("a row's menu")
+    Button("Section", systemImage: "flag.slash") {}
+  }
+}
+
 struct Holding: ViewModifier {
   let task: TaskRow?
   /// Not where something around it has the menu: an empty one here would take the hold, and
@@ -168,7 +175,7 @@ struct Holding: ViewModifier {
   func body(content: Content) -> some View {
     let _ = RedrawLog.drawn("a row")
     if own, UserDefaults.standard.bool(forKey: "plainmenus") {
-      content.contextMenu { Button("Plain") {} }
+      content.contextMenu { PlainMenu() }
     } else if own {
       content.contextMenu { if let task { TaskMenu(task: task) } }
     } else {

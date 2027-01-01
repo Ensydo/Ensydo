@@ -364,8 +364,8 @@ k=0
 while [ "$SECONDS" -lt "${COLD_SECONDS:-2700}" ]; do
   k=$((k + 1))
   # Each job begins with another one.
-  arms=(old new old new block)
-  arm=${arms[$(((k + ${part#tests-}) % 5))]}
+  arms=(old new sym block2 block1 block0.5)
+  arm=${arms[$(((k + 2 * ${part#tests-}) % 6))]}
   tests="cold-$k testColdHold"
   xcrun simctl terminate "$sim" com.ensydo.ios 2>/dev/null || true
   echo " | round $k ($arm) at $SECONDS s: $(top -l 2 -s 2 -n 0 | grep '^CPU usage' | tail -1)"
