@@ -339,6 +339,8 @@ test('a logout whose question doesn’t load deletes nothing, and every tab stil
   await account(a, 'Log out');
   const ask = a.getByRole('alertdialog');
   await expect(ask).toContainText('synced');
+  // (As above: with a route on, the login screen loads without the browser's cache, slowly.)
+  await ctx.unroute('**/api/sync/push');
   await ask.getByRole('button', { name: 'Log out' }).click();
   await expect(loginScreen(a)).toBeVisible();
   await expect(loginScreen(b)).toBeVisible();
