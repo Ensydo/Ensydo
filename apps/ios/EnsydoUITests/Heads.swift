@@ -235,8 +235,7 @@ nonisolated extension TourTests {
     Thread.sleep(forTimeInterval: 1.5)
     let title = app.staticTexts["page title"].firstMatch
     let begin = views.frame
-    app.swipeUp(velocity: .slow)
-    Thread.sleep(forTimeInterval: 1)
+    app.swipeUpUnlessLate("Upcoming's first swipe", moving: title)
     XCTAssert(views.isHittable, "the views went away")
     XCTAssertLessThan(views.frame.minY, begin.minY, "they didn't come up to the bar")
     XCTAssertLessThan(title.frame.maxY, views.frame.minY, "the name is on them")
