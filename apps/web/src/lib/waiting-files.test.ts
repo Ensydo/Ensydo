@@ -493,7 +493,10 @@ describe('a drawing that waits', () => {
     const queues = new Map<string, Promise<unknown>>();
     vi.stubGlobal('navigator', {
       locks: {
-        request: (name: string, run: () => Promise<unknown>) => {
+        request: (name: string, ...args: unknown[]) => {
+          const run = args.at(-1) as () => Promise<unknown>;
+          // (The writes' own, which hold up only a logout.)
+          if ((args[0] as LockOptions).mode === 'shared') return run();
           const mine = (queues.get(name) ?? Promise.resolve()).then(run);
           queues.set(name, mine);
           return mine;
