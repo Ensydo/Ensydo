@@ -1,0 +1,43 @@
+# An open task's checklist with Android's largest text (7LkRk0aN): a line of several rows, the red x on the one being
+# typed in, a done line, and a line held and dragged. (Set here: at the login the keyboard covers the button.)
+app compile
+wait 8000
+font 2.0
+wait 4000
+tap "row:Call the dentist"
+wait 1500
+hidden comment-field
+tap checklist-toggle
+wait 1500
+type "Skadis hinter Schreibtisch oder links vom Fenster"
+key ENTER
+wait 800
+type "Screws"
+key ENTER
+wait 800
+type "Pencil"
+key ENTER
+wait 1200
+shot added
+record start typing
+tap "~checklist-text-[1]"
+wait 1200
+record stop
+shot typing
+back
+wait 1500
+tap "~checklist-check-[3]"
+wait 1500
+shot lines
+record start hold-drag-large
+finger down "~checklist-text-[1]@50%,50%"
+wait 900
+shot held
+finger move +0%,+10% 900
+wait 600
+shot dragged
+finger up
+wait 1500
+record stop
+shot dropped
+tasks end
