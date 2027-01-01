@@ -4029,6 +4029,7 @@ mod tests {
             occurrence: _,
             former_ids: _,
             brought_at: _,
+            imported_from: _,
             extra: _,
         } = fields;
         let put_back = [
