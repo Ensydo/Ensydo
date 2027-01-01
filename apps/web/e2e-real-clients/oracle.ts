@@ -339,8 +339,8 @@ export class Oracle {
 
   /**
    * Each device has what it had, as it was: nobody changed anything since. (A backup may bring a
-   * task back that was deleted for good. It comes under a new ID, and a subtask that outlived it
-   * goes back under it: `name_revived` in the kernel's revived.rs.)
+   * task back that was deleted for good. It comes under a new ID, and a subtask or a comment that
+   * outlived it goes back to it: `name_revived` in the kernel's revived.rs.)
    */
   unchanged(when: string, before: Held[], after: Held[]) {
     for (const { device, view } of before) {
@@ -359,17 +359,51 @@ export class Oracle {
       for (const r of view.records) {
         const is = records.get(r.id);
         if (!r.payload || !is?.payload || !(isOf('item')(r) || isOf('comment')(r))) continue;
-        const values = new Map(pieces(is.payload).map(([name, , value]) => [name, value]));
-        for (const [name, , value] of pieces(r.payload))
+        const values = new Map(pieces(is.payload).map(([name, ...rest]) => [name, rest]));
+        // What names the task it belongs to
+        const owner = isOf('comment')(r) ? 'item' : 'parent';
+        for (const [name, stamp, value] of pieces(r.payload)) {
+          const [newer, now] = values.get(name) ?? [];
+          if (now === value) continue;
+          const to = field(is, owner);
           if (
-            values.get(name) !== value &&
-            !(name === 'parent' && cameBack(field(r, 'parent'), field(is, 'parent')))
+            name === owner &&
+            cameBack(field(r, owner), to) &&
+            // A comment is always in its task's list
+            (owner === 'parent' || records.get(to as string)?.spaceId === is.spaceId)
           )
-            this.problems.push(
-              `${when}, ${device.name}: ${describe(r)}: ${name} was ${value}, and is ${values.get(name)}`,
-            );
+            continue;
+          this.problems.push(
+            `${when}, ${device.name}: ${describe(r)}: ${name} was ${value} (${stamp}), and is ${newer ? `${now} (${newer})` : 'gone'}` +
+              this.#otherCopies(view, r, name),
+          );
+        }
       }
     }
+  }
+
+  /**
+   * What the other copies of a moved task had there, and when it was written: whose value came.
+   * One this device no longer has: what was last seen of it on any device.
+   */
+  #otherCopies(view: View, r: Rec, name: string) {
+    const key = isOf('item')(r) && keyOf(r);
+    if (!key) return '';
+    const here = new Map(view.records.map((c) => [c.id, c]));
+    return [...new Set([...(this.#ids.get(key) ?? []), ...here.keys()])]
+      .filter((id) => id !== r.id)
+      .map((id) => {
+        const c = here.get(id);
+        if (c?.payload) {
+          if (!isOf('item')(c) || keyOf(c) !== key) return '';
+          const [, stamp, value] = pieces(c.payload).find(([n]) => n === name) ?? [];
+          return `\n  its copy ${id} in the list ${c.spaceId} had ${stamp ? `${value} (${stamp})` : 'none'}`;
+        }
+        const seen = this.#fields.get(`${id} ${name}`);
+        if (!this.#ids.get(key)?.has(id)) return '';
+        return `\n  its copy ${id}, no longer here, last had ${seen ? `${seen.value} (${seen.stamp}) in the list ${seen.space}` : 'none'}`;
+      })
+      .join('');
   }
 
   /** Nothing written may be missing */
