@@ -232,6 +232,15 @@ describe('a done copy of the repeating task made "Not done" again', () => {
     expect(await says(ledger)).toEqual([]);
   });
 
+  it('is wrong where its move left it in both lists', async () => {
+    const { a, attic, copy, open, settle, ledger, says } = await ticked();
+    await open(copy);
+    ledger.reopened.add(copy);
+    await createItem(a, attic, { title: DAILY, order: 'a0', formerIds: [copy] });
+    await settle();
+    expect(await says(ledger)).toEqual(two);
+  });
+
   it('is wrong where nobody did, or it was ticked again since', async () => {
     const { copy, open, ledger, says } = await ticked();
     await open(copy);

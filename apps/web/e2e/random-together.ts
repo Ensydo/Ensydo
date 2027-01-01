@@ -128,6 +128,10 @@ const OPEN =
   '[role=listbox]:visible, [data-testid=task-detail]:visible, [data-testid=new-task-card]:visible';
 
 type Fields = Record<string, unknown>;
+const fieldsOf = (r: { payload?: unknown }) =>
+  (r.payload as { fields?: Fields } | null | undefined)?.fields ?? {};
+/** Its ID, and those it had before it was moved */
+const idsOf = (id: string, f: Fields) => [id, ...((f.formerIds as string[] | undefined) ?? [])];
 type Line = { text?: string; deletedAt?: string | null };
 /** A stored checklist's lines: entries, each with its own times */
 const linesIn = (checklist: unknown) =>
@@ -149,8 +153,8 @@ export class RandomHand {
   readonly page: Page;
   /** What was in the line this one deleted last: what its Undo brings back */
   #removed: string[] = [];
-  /** The reopened copy this one ticked last: what Undo opens again */
-  #closed: string | null = null;
+  /** Done copies of the repeating task that this one ticked again: what an Undo may open */
+  readonly #closed = new Set<string>();
   readonly #ctx: BrowserContext;
   readonly #ledger: Ledger;
   readonly #tasks: string[];
@@ -277,14 +281,25 @@ export class RandomHand {
     return task;
   }
 
-  /** The ID of the task that's open, by the code in its address; null: the address names none */
-  async #openId() {
+  /** The task that's open, by the code in its address; undefined: the address names none */
+  async #opened() {
+    // (The card shows first: until then the address is the one before.)
+    await expect(this.page.locator('html[data-writing]')).toHaveCount(0);
     const code = /\/t\/([^/?#]+)/.exec(this.page.url())?.[1];
-    if (!code) return null;
-    const ids = (await localRecords(this.page))
-      .filter((r) => r.payload?.type === 'item' && (r.id === code || linkCode(r.id) === code))
+    if (!code) return undefined;
+    const found = (await localRecords(this.page)).filter(
+      (r) => r.payload?.type === 'item' && (r.id === code || linkCode(r.id) === code),
+    );
+    return found.length === 1 ? found[0] : undefined;
+  }
+
+  /** Which of the copies this one ticked again are open on its device */
+  async #openAgain() {
+    if (!this.#closed.size) return [];
+    await saved(this.page);
+    return (await localRecords(this.page))
+      .filter((r) => this.#closed.has(r.id) && r.payload && !fieldsOf(r).completedAt)
       .map((r) => r.id);
-    return ids.length === 1 ? ids[0]! : null;
   }
 
   /** In one go, as a paste: half a word typed as its card goes would say nothing */
@@ -512,11 +527,12 @@ export class RandomHand {
       throw new Missed('its move is another one');
     this.#told(`undo (${what.replace(/\s+/g, ' ').trim()})`);
     await this.#press(button);
-    // (Of the repeating task itself it says what's next.)
-    if (this.#closed && /^\s*Done\b/.test(what) && !/Next/.test(what)) {
-      this.#ledger.reopened.add(this.#closed);
-      this.#closed = null;
-    }
+    // (Of the repeating task itself it says what's next. Which copy it was, the device knows.)
+    if (/^\s*Done\b/.test(what) && !/Next/.test(what))
+      for (const id of await this.#openAgain()) {
+        this.#ledger.reopened.add(id);
+        this.#closed.delete(id);
+      }
     if (!/^\s*Checklist item deleted/.test(what)) return;
     for (const w of this.#removed) {
       this.#ledger.words.get(w)?.letGo.delete(this.name);
@@ -528,16 +544,18 @@ export class RandomHand {
   tick = async () => {
     const task = await this.#asTask();
     // (Of the repeating one there are done copies too, with the same title: which one it is.)
-    const id = task === DAILY ? await this.#openId() : null;
+    const daily = task === DAILY ? await this.#opened() : undefined;
     await this.#press(this.#detail.getByTestId('detail-more'));
     const button = this.page.getByTestId('menu-done');
     const reopens = /Not done/.test(await button.innerText({ timeout: PRESS }));
-    this.#told(`${reopens ? 'not done again' : 'tick'} (${task}${id ? ` ${id}` : ''})`);
-    if (task === DAILY && !id) throw new Missed(`the ID of ${task}`);
+    this.#told(`${reopens ? 'not done again' : 'tick'} (${task}${daily ? ` ${daily.id}` : ''})`);
+    if (task === DAILY && !daily) throw new Missed(`the ID of ${task}`);
     await this.#press(button);
-    this.#closed = null;
-    if (id && reopens) this.#ledger.reopened.add(id);
-    else if (id && this.#ledger.reopened.delete(id)) this.#closed = id;
+    if (daily && reopens) this.#ledger.reopened.add(daily.id);
+    else if (daily && !fieldsOf(daily).repeat) {
+      for (const id of idsOf(daily.id, fieldsOf(daily))) this.#ledger.reopened.delete(id);
+      this.#closed.add(daily.id);
+    }
     // Open subtasks: it asks what to do with them.
     const ask = this.page.getByRole('alertdialog');
     await settled(this.page);
@@ -887,13 +905,11 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
     const copies = ledger.copies.get(ledger.typed.get(key) ?? key) ?? 0;
     // Ticked, the repeating task goes on and leaves a done copy without its repeat.
     const done = (i: (typeof of)[number]) => key === DAILY && !i.f.repeat && !!i.f.completedAt;
-    // One made "Not done" again is open beside it: that very one (moved since, it has a new ID).
+    // One made "Not done" again is open beside it: that very one (moved since, it has a new ID),
+    // and once.
+    const notes = new Set(ledger.reopened);
     const reopened = (i: (typeof of)[number]) =>
-      key === DAILY &&
-      !i.f.repeat &&
-      [i.id, ...((i.f.formerIds as string[] | undefined) ?? [])].some((id) =>
-        ledger.reopened.has(id),
-      );
+      key === DAILY && !i.f.repeat && idsOf(i.id, i.f).filter((id) => notes.delete(id)).length > 0;
     const open = of.filter((i) => !done(i) && !reopened(i));
     if (open.length > 1 + copies)
       out.push(`TWICE: ${open.length} tasks ${key}, ${copies} copies made:\n    ${listed(open)}`);
