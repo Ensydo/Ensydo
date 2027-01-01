@@ -1146,17 +1146,56 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["Drawing"], "Drawing")
     app.buttons["Drawing"].tap()
     see(app.buttons["drawing close"], "the drawing")
-    let pen = app.webViews.firstMatch.descendants(matching: .any)["Draw"].firstMatch
+    let page = app.webViews.firstMatch
+    let pen = page.descendants(matching: .any)["Draw"].firstMatch
+    let close = app.buttons["drawing close"]
     let wait = app.any("Loading the drawing")
-    var covered = 0, looks = 0, open = false
-    let end = Date.now.addingTimeInterval(90)
-    while Date.now < end {
-      looks += 1
-      let there = pen.exists
-      if there, wait.exists { covered += 1; continue }
-      if there { open = true; break }
+    func opened(_ what: String) {
+      var covered = 0, looks = 0, open = false
+      let end = Date.now.addingTimeInterval(90)
+      while Date.now < end {
+        looks += 1
+        let there = pen.exists
+        if there, wait.exists { covered += 1; continue }
+        if there { open = true; break }
+      }
+      print(" | COVER \(way), \(what): looked \(looks) times, pen under the cover \(covered) times, then free: \(open)")
     }
-    print(" | COVER \(way): looked \(looks) times, pen found under the cover \(covered) times, then free: \(open)")
+    func line(_ y: Double) {
+      pen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+      page.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: y)).press(
+        forDuration: 0.05,
+        thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: y + 0.1)))
+      let drawn = expectation(
+        for: NSPredicate(format: "label == %@", "Save and close"), evaluatedWith: close)
+      let arrived = XCTWaiter().wait(for: [drawn], timeout: 15) == .completed
+      print(" | LINE \(way): arrived \(arrived)")
+    }
+    func shut() {
+      close.tap()
+      XCTAssert(close.waitForNonExistence(timeout: 20), "the drawing is still open")
+    }
+    opened("new")
+    line(0.4)
+    shut()
+    let file = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'file '")
+    ).firstMatch
+    see(file, "the drawing on the new task's card")
+    app.buttons["add it"].tap()
+    XCTAssert(title.waitForNonExistence(timeout: 15), "quick add still open")
+    let task = app.descendants(matching: .any)["open Build a shed"].firstMatch
+    see(task, "the task")
+    task.tap()
+    see(app.buttons["comment attach"], "its card")
+    see(file, "the drawing on its task")
+    file.tap()
+    opened("existing")
+    shut()
+    file.tap()
+    opened("existing, again")
+    line(0.6)
+    shut()
   }
   @MainActor func testCoverA() { cover("old", "-plaincover", "YES") }
   @MainActor func testCoverB() { cover("new") }

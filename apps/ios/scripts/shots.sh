@@ -165,12 +165,12 @@ fi
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`, and the seconds of one that takes
 # longer than most.
 tests="drawing testDrawing 130
-cover-a testCoverA 60
-cover-b testCoverB 60
-cover-c testCoverC 60
-cover-d testCoverD 60
-cover-e testCoverE 60
-cover-f testCoverF 60"
+cover-a testCoverA 120
+cover-b testCoverB 120
+cover-c testCoverC 120
+cover-d testCoverD 120
+cover-e testCoverE 120
+cover-f testCoverF 120"
 # The longest first, each to the part that has least to do so far: a new test joins one by itself.
 fifth() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v fifth="$1" '
