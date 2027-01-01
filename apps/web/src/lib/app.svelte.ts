@@ -619,9 +619,11 @@ class App {
   private async startAfresh(): Promise<boolean> {
     const { db, me } = this;
     if (!db || !me || this.local || this.demo) return false;
-    const { dropLeftover } = await import('./app/leftover');
+    // (Not loaded: the start's own error is the one to show.)
+    const leftover = await import('./app/leftover').catch(() => null);
+    if (!leftover) return false;
     try {
-      const gone = await dropLeftover(db, me.id, {
+      const gone = await leftover.dropLeftover(db, me.id, {
         // An offline-first start's session is checked now, while the copy it's checked with is
         // here: the first sync would find none in the new database, and start over at the unlock.
         who: async () =>
