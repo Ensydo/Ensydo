@@ -156,6 +156,8 @@ fun Modifier.swipeAway(
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     lastUp = change
                     if (!change.pressed) {
+                        // (An up already consumed is a cancelled touch: back home.)
+                        cancelled = change.isConsumed
                         if (axis != null) change.consume()
                         break
                     }
