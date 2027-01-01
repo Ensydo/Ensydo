@@ -28,7 +28,7 @@ use crate::sodium::Key;
 use crate::sorted::CollectSorted as _;
 use crate::sync::gate::Gate;
 use crate::sync::shell::{Shell, ShellRandom};
-use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
+use crate::sync::storage::{Abort, LocalRecord, Sent, StorageAdapter};
 use crate::sync::transport::Transport;
 
 /// `KEY_BYTES`.
@@ -116,6 +116,11 @@ pub(super) fn restore_one<St: StorageAdapter, T: Transport, Sh: Shell>(
     payload: &Obj,
     id: &str,
 ) -> Result<Option<LocalRecord>> {
+    // Only one without a `seq` needs the mark: the others merge as any record the server has.
+    let from_backup = |seq: u64| match seq {
+        0 => vec![Sent::elsewhere()],
+        _ => Vec::new(),
+    };
     // Another space's record under the same ID: leave it be (see mergeIncoming).
     if cur.as_ref().is_some_and(|c| c.space_id != space_id) {
         return Ok(None);
@@ -131,7 +136,7 @@ pub(super) fn restore_one<St: StorageAdapter, T: Transport, Sh: Shell>(
             rev: 1,
             synced: None,
             pending: None,
-            sent: Vec::new(),
+            sent: from_backup(0),
         }));
     };
     let Some(here) = &cur.payload else {
@@ -146,7 +151,7 @@ pub(super) fn restore_one<St: StorageAdapter, T: Transport, Sh: Shell>(
             rev: rev.saturating_add(1),
             synced: cur.synced,
             pending: cur.pending,
-            sent: Vec::new(),
+            sent: from_backup(seq),
         }));
     };
     if type_of(here) != type_of(payload) {
@@ -166,7 +171,7 @@ pub(super) fn restore_one<St: StorageAdapter, T: Transport, Sh: Shell>(
         dirty: true,
         rev: cur.rev.saturating_add(1),
         // Not written on what was sent.
-        sent: Vec::new(),
+        sent: from_backup(cur.seq),
         ..cur
     }))
 }

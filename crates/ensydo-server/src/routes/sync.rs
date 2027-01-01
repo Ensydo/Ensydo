@@ -788,6 +788,21 @@ mod tests {
         assert!(pull_of(&over).is_none());
     }
 
+    /// A build that doesn't know the mark asks about it like about any push (zThK91NU).
+    #[test]
+    fn a_pull_may_ask_about_the_mark_that_is_no_push() {
+        let pull = |push: String| {
+            checked_pull(PullBody {
+                protocol: Some(SYNC_PROTOCOL),
+                cursors: Cursors(Some(Vec::new())),
+                epoch: None,
+                pushed: vec![push],
+            })
+        };
+        assert!(pull(ensydo_kernel::sync::storage::Sent::elsewhere().push).is_some());
+        assert!(pull(String::new()).is_none());
+    }
+
     #[test]
     fn a_cursor_sent_twice_keeps_its_place_and_its_last_value() {
         let upper = "0190A6F2-7B7C-7CC2-8F6E-3A1B2C3D4E5F";

@@ -51,6 +51,38 @@ pub struct Sent {
     pub version: Obj,
 }
 
+/// The ID of no push ([`Sent::elsewhere`]). A UUID all the same: a build that doesn't know of it asks
+/// the server about it like about any other, and the server refuses a pull that asks about what
+/// can't be one.
+const NO_PUSH: &str = "00000000-0000-4000-8000-000000000000";
+
+impl Sent {
+    /// Stands in [`LocalRecord::sent`] of a record with no synced version that the server may have
+    /// had before this device wrote it (one from a backup, or when the server starts over). Without
+    /// it, every version of the server's comes from what this device made ([`made_here`]).
+    #[must_use]
+    pub fn elsewhere() -> Self {
+        Self {
+            push: NO_PUSH.to_owned(),
+            version: Obj::new(),
+        }
+    }
+
+    /// Whether it's that, no push.
+    #[must_use]
+    pub fn is_elsewhere(&self) -> bool {
+        self.push == NO_PUSH
+    }
+}
+
+/// Whether a record (its `seq`, `synced` and `sent`) was made on this device and the server never
+/// said it has it. Where it turns out to, an answer was lost and what was sent couldn't be noted
+/// (a full device): nobody knows then which version the two were written on.
+#[must_use]
+pub fn made_here(seq: u64, synced: Option<&Obj>, sent: &[Sent]) -> bool {
+    seq == 0 && synced.is_none() && !sent.iter().any(Sent::is_elsewhere)
+}
+
 /// What a storage call failed with (an exception from the shell's storage).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("storage: {0}")]

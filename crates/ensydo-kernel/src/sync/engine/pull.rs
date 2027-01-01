@@ -19,7 +19,7 @@ use super::{
     EngineError, FILE_CHECK_AFTER_MS, FileCheck, QueuedPurge, Result, SyncEngine, SyncRun, meta,
 };
 use crate::sync::shell::{Shell, SyncStatus};
-use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::storage::{LocalRecord, Sent, StorageAdapter};
 use crate::sync::transport::{FileRef, Transport};
 use crate::view::inbox;
 
@@ -660,7 +660,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 Ok(cur.map(|cur| LocalRecord {
                     seq: 0,
                     synced: None,
-                    sent: Vec::new(),
+                    sent: vec![Sent::elsewhere()],
                     dirty: cur.payload.is_some() || cur.dirty,
                     rev: cur.rev + 1,
                     ..cur

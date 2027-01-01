@@ -50,8 +50,10 @@ export interface LocalRecord {
   pending: ServerRecord | null;
   /**
    * Texts and sets of the versions sent since `synced` that no answer came for, oldest first:
-   * the server may have one of them. `push`: the push it went out in (PushRequest.push_id). Left
-   * out where there are none
+   * the server may have one of them. `push`: the push it went out in (PushRequest.push_id). One
+   * under an ID of no push (storage.rs `NO_PUSH`) stands for a server that may have had the record
+   * before this device wrote it (a backup's, or a server that started over). Left out where there
+   * are none
    */
   sent?: { push: string; version: Payload }[];
 }
