@@ -210,18 +210,15 @@ nonisolated extension TourTests {
       rows.allElementsBoundByIndex.map(\.frame)
         .first { $0.minY + 6 < level && level < $0.maxY - 6 }
     }
-    for turn in 0..<8 where there() == nil {
-      // From below and from above in turn: at either end of the page one of them only springs back.
-      let middles = rows.allElementsBoundByIndex.map(\.frame.midY)
-      let below = middles.filter { $0 > level }.min()
-      let above = middles.filter { $0 <= level }.max()
-      guard let next = turn.isMultiple(of: 2) ? below ?? above : above ?? below else { return nil }
-      let way = min(max(level - next, -300), 300)
-      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: way < 0 ? 0.7 : 0.4))
-      // The first points of a drag don't move the list.
+    for _ in 0..<8 where there() == nil {
+      // The next one from below: pulled down, a page at its top only springs back.
+      guard let next = rows.allElementsBoundByIndex.map(\.frame).filter({ $0.midY > level })
+        .min(by: { $0.midY < $1.midY })
+      else { return nil }
+      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
       from.press(
         forDuration: 0.05,
-        thenDragTo: from.withOffset(CGVector(dx: 0, dy: way + (way < 0 ? -10 : 10))),
+        thenDragTo: from.withOffset(CGVector(dx: 0, dy: max(level - next.midY, -300) - 10)),
         withVelocity: 200, thenHoldForDuration: 0.4)
       Thread.sleep(forTimeInterval: 1.5)
     }
@@ -245,15 +242,40 @@ nonisolated extension TourTests {
     XCTAssertLessThan(title.frame.maxY, views.frame.minY, "the name is on them")
     app.swipeUp(velocity: .slow)
     Thread.sleep(forTimeInterval: 1)
-    // Between the views and the week, with a row behind that can't be seen.
-    let gap = views.frame.maxY + 3
-    guard let hidden = bringRow(to: gap, in: app) else { return XCTFail("no row behind the head") }
-    print(" | behind the head: \(gap), the row \(hidden)")
-    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: gap)).tap()
-    XCTAssertFalse(
-      app.buttons["close card"].waitForExistence(timeout: 3), "a hidden row took the tap")
+    hiddenRowStays(at: views.frame.maxY + 3, in: app)
     app.buttons["Go to today"].tap()
     Thread.sleep(forTimeInterval: 1.5)
     XCTAssertEqual(views.frame.minY, begin.minY, accuracy: 1, "it isn't back at the top")
+  }
+
+  /// A row behind the part that stays, between the views and the week, can't be seen: a tap there
+  /// doesn't open it. Nor is it among the app's elements, so another row says how far it went.
+  @MainActor private func hiddenRowStays(at gap: CGFloat, in app: XCUIApplication) {
+    func drag(_ way: CGFloat, from y: CGFloat) {
+      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y))
+      // The first points of a drag don't move the list.
+      from.press(
+        forDuration: 0.05,
+        thenDragTo: from.withOffset(CGVector(dx: 0, dy: way + (way < 0 ? -10 : 10))),
+        withVelocity: 200, thenHoldForDuration: 0.4)
+      Thread.sleep(forTimeInterval: 1.5)
+    }
+    // The list may be at its end, where it goes no further up.
+    drag(200, from: 0.4)
+    let rows = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'open '")
+    ).allElementsBoundByIndex.map { (id: $0.identifier, frame: $0.frame) }
+      .filter { $0.frame.minY > gap + 60 }.sorted { $0.frame.minY < $1.frame.minY }
+    guard rows.count > 2 else { return XCTFail("too few rows") }
+    let first = rows[0].frame
+    let other = rows[2]
+    drag(gap - first.midY, from: 0.7)
+    let went = app.descendants(matching: .any)[other.id].firstMatch.frame.minY - other.frame.minY
+    let middle = first.midY + went
+    print(" | behind the head: \(gap), the row's middle \(middle), its height \(first.height)")
+    XCTAssertEqual(middle, gap, accuracy: first.height / 2 - 3, "no row behind the head")
+    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 150, dy: gap)).tap()
+    XCTAssertFalse(
+      app.buttons["close card"].waitForExistence(timeout: 3), "a hidden row took the tap")
   }
 }
