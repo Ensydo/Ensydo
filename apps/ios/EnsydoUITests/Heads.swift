@@ -225,6 +225,29 @@ nonisolated extension TourTests {
     return there()
   }
 
+  /// The trial's: pulled down with the finger on the name, for the video.
+  @MainActor func testPullFromTheName() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "account"]
+    app.start()
+    let title = app.staticTexts.matching(identifier: "page title")
+      .matching(NSPredicate(format: "label == 'Account'")).firstMatch
+    XCTAssert(title.waitForExistence(timeout: 20), "the page's name")
+    Thread.sleep(forTimeInterval: 2)
+    let name = app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: title.frame.midX, dy: title.frame.midY))
+    let list = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    for (what, from) in [("the list", list), ("the name", name)] {
+      from.press(
+        forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 260)),
+        withVelocity: 250, thenHoldForDuration: 1.5)
+      let turning = app.activityIndicators.count
+      Thread.sleep(forTimeInterval: 2)
+      print(" | pulled from \(what): \(turning) turning, the page is there: \(title.exists)")
+    }
+    XCTAssert(title.exists, "the sheet went away")
+  }
+
   /// Upcoming's views and its week stay below the bar while its list goes on.
   @MainActor func testUpcomingStays() {
     let app = XCUIApplication()
