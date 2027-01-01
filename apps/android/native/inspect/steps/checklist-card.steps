@@ -22,7 +22,9 @@ wait 800
 type "Dowels"
 key ENTER
 wait 800
-# (Ticked with the keyboard still up: without it, a tip on checklists may cover the line.)
+# (After a restart a tip on checklists covers the lines: a touch on the first one puts it away.)
+tap "~checklist-text-[1]"
+wait 1200
 tap "~checklist-check-[5]"
 wait 1200
 back
