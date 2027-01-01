@@ -152,7 +152,7 @@ class Phone:
     touches, card = None, None
 
     def __init__(self):
-        self.touches = open(f"{OUT}/touches.txt", "a", buffering=1)
+        self._list_touches(OUT)
         self.hand = None
         self.trouble = []
         self.pid = None
@@ -203,6 +203,8 @@ class Phone:
                     ["adb", "shell", "-T", "CLASSPATH=/data/local/tmp/hand.dex:/system/framework/uiautomator.jar exec app_process /system/bin Hand"],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
                 self._answer()
+                if not line.startswith("tree"):
+                    self._note("the hand had to start first: the touch above comes only now")
             try:
                 self.hand.stdin.write(line + "\n")
                 self.hand.stdin.flush()
@@ -217,6 +219,7 @@ class Phone:
             subprocess.run(["adb", "wait-for-device"], timeout=60)
             # A touch may have got through before the connection went: not done twice.
             if not line.startswith("tree"):
+                self._note("the connection went: the touch above may not have arrived")
                 return []
         raise RuntimeError("the hand on the emulator doesn't answer")
 
@@ -249,7 +252,12 @@ class Phone:
     # For a red run's log: where the finger went, what the last look had there, and every look at which the card stood
     # elsewhere than before. From what was seen anyway: no look, wait or step of its own.
 
+    def _list_touches(self, out):
+        self.touches = open(f"{out}/touches.txt", "a", buffering=1)
+
     def _note(self, *said):
+        if self.touches is None:
+            return
         now = time.time()
         print(f"{time.strftime('%H:%M:%S', time.gmtime(now))}.{int(now % 1 * 1000):03d}", *said, sep=" | ", file=self.touches)
 
@@ -264,8 +272,8 @@ class Phone:
         under = []
         if at and self.last:
             x, y = (int(n) for n in at.groups() if n is not None)
-            under = [n for n in self.last.nodes if n.tag and n.holds(x, y)]
-        self._note(line, "on " + (", ".join(map(str, under)) or "-"), "card " + (self.card or "-"))
+            under = [f"{n}{'' if 'v' in n else ' (unseen)'}" for n in self.last.nodes if n.tag and n.holds(x, y)]
+        self._note(line, "on " + (", ".join(under) or "-"), "card " + (self.card or "-"))
 
     def _note_card(self):
         if self.touches is None:
