@@ -51,6 +51,9 @@ export interface Island {
   destroy(): void;
 }
 
+/** How often it's looked whether the drawing is there: about a frame */
+const SETTLE_MS = 16;
+
 export function mount(
   el: HTMLElement,
   opts: {
@@ -93,14 +96,15 @@ export function mount(
               if (gone) return;
               // Until then it shows "Loading scene…", and what's loaded isn't a change.
               if (a.getAppState().isLoading) {
-                requestAnimationFrame(settle);
+                setTimeout(settle, SETTLE_MS);
                 return;
               }
               start = version();
               paper = a.getAppState().viewBackgroundColor;
               opts.onready?.();
             };
-            requestAnimationFrame(settle);
+            // Not with the next frame: iOS can leave a page without any for half a minute.
+            setTimeout(settle, SETTLE_MS);
           },
           initialData: initial
             ? {
