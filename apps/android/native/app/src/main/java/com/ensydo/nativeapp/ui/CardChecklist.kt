@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +27,7 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +64,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -245,7 +249,7 @@ fun CardChecklistSection(
             Modifier.padding(bottom = 4.dp).semantics { heading() }.testTag("checklist-count"),
             style = Type.xs.copy(fontWeight = FontWeights.fontMedium, color = c.mutedForeground),
         )
-        OpenLines(open, onTap)
+        OpenLines(open, onTap) { runCatching { addFocus.requestFocus() } }
         // Add an item: a + and a field that wraps like a line.
         Row(Modifier.fillMaxWidth().tipAnchor(Tips.CHECKLIST).heightIn(min = LINE), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = BOX, height = lineRoom()), contentAlignment = Alignment.CenterStart) {
@@ -308,8 +312,9 @@ fun CardChecklistSection(
  * line's new place among the others.
  */
 @Composable
-private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit) {
+private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit, toAdd: () -> Unit) {
     val ids = open.map { it.id }
+    val fields = remember { mutableMapOf<String, LineField>() }
     val haptics = rememberHaptics()
     var dragIds by remember { mutableStateOf<List<String>?>(null) }
     var dragged by remember { mutableStateOf<String?>(null) }
@@ -349,6 +354,14 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit) {
                         },
                     ),
                 step = ::step,
+                field = remember { LineField() }.also { f ->
+                    DisposableEffect(f) {
+                        fields[line.id] = f
+                        onDispose { fields.remove(line.id, f) }
+                    }
+                },
+                // To the line above, as the web's Backspace in an empty one; above the first is none.
+                onRemoved = { ids.getOrNull(place - 1)?.let(fields::get)?.write() ?: toAdd() },
                 lifted = lifted,
                 drag = HoldDrag(
                     onStart = {
@@ -389,19 +402,45 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit) {
 /** What holding a line and moving the finger does; [onMove] gets how far it went down since the last. */
 private class HoldDrag(val onStart: () -> Unit, val onMove: (Float) -> Unit, val onEnd: () -> Unit, val onCancel: () -> Unit)
 
+/** A line's text field, for a line beside it: [write] puts the cursor at its text's end. */
+private class LineField {
+    val focus = FocusRequester()
+    var toEnd: () -> Unit = {}
+
+    fun write() {
+        toEnd()
+        runCatching { focus.requestFocus() }
+    }
+}
+
+/** What in a line keeps a hold to itself: the words being typed in select, the ✕ is a button. */
+private class OwnHold {
+    private var pressed = false
+
+    /** Goes on what it is, before [holdDrags] hears of the finger. */
+    val here = Modifier.pointerInput(this) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            pressed = true
+        }
+    }
+
+    fun took(): Boolean = pressed.also { pressed = false }
+}
+
 /**
- * Holding it still drags it ([drag]; null: not now). A finger that moves sooner scrolls the card or
+ * Holding it still drags it ([drag]; null: not now), but not by what has its [own] hold. A finger that moves sooner scrolls the card or
  * swipes the line, as ever. Once it's lifted nothing under or around it hears the finger: not the
  * card's scroller, the swipe, nor the box it may have been held by.
  */
 @Composable
-private fun Modifier.holdDrags(drag: HoldDrag?): Modifier {
+private fun Modifier.holdDrags(drag: HoldDrag?, own: OwnHold): Modifier {
     // The gesture outlives recompositions: it calls the latest callbacks.
     val now by rememberUpdatedState(drag)
     return pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (now == null) return@awaitEachGesture
+            if (own.took() || now == null) return@awaitEachGesture
             val long = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
             val started = now ?: return@awaitEachGesture
             var ended = false
@@ -443,7 +482,7 @@ private fun stepActions(step: (up: Boolean) -> (() -> Unit)?): List<CustomAccess
 
 /**
  * A line: its box, its text to edit in place, the red ✕ beside it meanwhile. An open one is dragged by
- * holding it anywhere ([drag]), but while it's typed in, when a hold selects its text. A swipe to the left
+ * holding it anywhere ([drag]), but by its words while it's typed in, which a hold selects. A swipe to the left
  * deletes it (stock Material 3 swipe, the card's own row), past 110 dp or 35 % of its width as on
  * the web (or with Material's flick), and not while it's being typed in (the finger moves the caret then).
  */
@@ -455,6 +494,9 @@ private fun Line(
     modifier: Modifier = Modifier,
     /** Its move a place up or down, where there is one. */
     step: (up: Boolean) -> (() -> Unit)? = { null },
+    field: LineField = remember { LineField() },
+    /** Its ✕ was tapped: where the typing goes on, so the keyboard stays. Null: nowhere. */
+    onRemoved: (() -> Unit)? = null,
     /** Held and under the finger. */
     lifted: Boolean = false,
     drag: HoldDrag? = null,
@@ -471,7 +513,9 @@ private fun Line(
     var focused by remember { mutableStateOf(false) }
     // Its ✕ was tapped: what's typed in it since isn't kept, nor is it deleted again as it's left.
     var gone by remember(line.id) { mutableStateOf(false) }
-    val field = remember { FocusRequester() }
+    SideEffect { field.toEnd = { typed = typed.copy(selection = TextRange(typed.text.length)) } }
+    val own = remember { OwnHold() }
+    val keyboard = LocalSoftwareKeyboardController.current
     var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
     val owner = LocalLifecycleOwner.current
     // Another device's edit shows, unless this line is being typed in.
@@ -524,7 +568,7 @@ private fun Line(
     SwipeToDismissBox(
         state = swipe,
         modifier = Modifier
-            .holdDrags(drag.takeUnless { focused })
+            .holdDrags(drag, own)
             .then(modifier)
             .then(
                 if (!lifted) Modifier
@@ -600,7 +644,8 @@ private fun Line(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = pad)
-                        .focusRequester(field)
+                        .then(if (focused) own.here else Modifier)
+                        .focusRequester(field.focus)
                         .onFocusChanged {
                             if (focused && !it.isFocused && !gone) {
                                 if (typed.text.isNotBlank()) keep() else if (owner.blurAdds()) onTap(ChecklistTap.Delete(line.id))
@@ -615,22 +660,27 @@ private fun Line(
                             customActions = more
                         },
                 )
-                // Until it's typed in, the text takes no touches itself: a hold would select a word, not
-                // drag the line. A tap puts the cursor where it landed (the web's `tapped`).
-                if (!focused) {
-                    Box(
-                        Modifier.matchParentSize().pointerInput(line.id) {
-                            detectTapGestures(
-                                onLongPress = {},
-                                onTap = { at ->
-                                    // (One that scrolls within itself: at its end, as how far it's scrolled isn't known here.)
-                                    val to = laidOut?.takeIf { it.lineCount <= MAX_ROWS }?.getOffsetForPosition(at - Offset(0f, pad.toPx()))
-                                    typed = typed.copy(selection = TextRange(to ?: typed.text.length))
-                                    runCatching { field.requestFocus() }
-                                },
-                            )
+                // (One that scrolls within itself: how far it's scrolled isn't known here.)
+                val words = laidOut?.takeIf { it.lineCount <= MAX_ROWS }
+                /** A tap puts the cursor where it landed (the web's `tapped`), [from] down in the line; a hold is the line's. */
+                fun taps(from: () -> Offset) = Modifier.pointerInput(line.id) {
+                    detectTapGestures(
+                        onLongPress = {},
+                        onTap = { at ->
+                            val to = laidOut?.takeIf { it.lineCount <= MAX_ROWS }?.getOffsetForPosition(at + from() - Offset(0f, pad.toPx()))
+                            typed = typed.copy(selection = TextRange(to ?: typed.text.length))
+                            runCatching { field.focus.requestFocus() }
+                            keyboard?.show()
                         },
                     )
+                }
+                if (!focused) {
+                    // Until it's typed in, the text takes no touches itself: a hold would select a word, not
+                    // drag the line.
+                    Box(Modifier.matchParentSize().then(taps { Offset.Zero }))
+                } else if (words != null && typed.text.isNotEmpty()) {
+                    // Typed in, its words do; what's empty beside them is still the line's. (Empty, a hold offers Paste.)
+                    BesideWords(words, pad, ::taps, Modifier.matchParentSize())
                 }
             }
             Box(Modifier.size(width = REMOVE, height = lineRoom())) {
@@ -643,11 +693,13 @@ private fun Line(
                             .size(width = REMOVE + REMOVE_REACH, height = lineRoom())
                             // (It takes no focus from the text: leaving it would write the line first.)
                             .focusProperties { canFocus = false }
+                            .then(own.here)
                             .tap {
                                 if (gone) return@tap
                                 gone = true
+                                // (First, while it still has the focus: it goes straight over, and the keyboard stays.)
+                                onRemoved?.invoke() ?: focus.clearFocus()
                                 onTap(ChecklistTap.Delete(line.id))
-                                focus.clearFocus()
                             }
                             .semantics { contentDescription = deleteLabel }
                             .testTag("checklist-remove-${line.id}"),
@@ -658,6 +710,29 @@ private fun Line(
         }
     }
 }
+
+/** The empty space after each row of a line's [words]: [taps] on it, told where it starts. */
+@Composable
+private fun BesideWords(words: TextLayoutResult, pad: Dp, taps: (() -> Offset) -> Modifier, modifier: Modifier) {
+    val density = LocalDensity.current
+    Box(modifier) {
+        for (row in 0 until words.lineCount) {
+            val (from, top, height) = with(density) {
+                val padding = pad.toPx()
+                val top = if (row == 0) 0f else padding + words.getLineTop(row)
+                val bottom = words.getLineBottom(row) + if (row == words.lineCount - 1) 2 * padding else padding
+                Triple((words.getLineRight(row) + WORD_REACH.toPx()).coerceAtMost(words.size.width.toFloat()), top, bottom - top)
+            }
+            val at by rememberUpdatedState(Offset(from, top))
+            with(density) {
+                Box(Modifier.absolutePadding(left = from.toDp(), top = top.toDp()).fillMaxWidth().height(height.toDp()).then(taps { at }))
+            }
+        }
+    }
+}
+
+/** How far past a row's last letter a finger still means the letter. */
+private val WORD_REACH = 8.dp
 
 /** How long after the store's answer a line whose ✕ was tapped may still show: the core's new card comes right behind it. */
 private const val GONE_MS = 300L

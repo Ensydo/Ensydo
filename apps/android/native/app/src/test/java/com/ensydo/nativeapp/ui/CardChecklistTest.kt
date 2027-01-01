@@ -614,18 +614,63 @@ class CardChecklistTest {
         assertEquals(listOf("t1:Move(line=c1, to=1)"), heard)
     }
 
-    // A done line has no place to go to, and one being typed in stays (its text is selected when that's held).
     // @feature:tasks.checklist
     @Test
-    fun aDoneLineOrOneBeingTypedInIsntDragged() {
+    fun aDoneLineIsntDragged() {
         show()
         compose.waitForIdle()
         holdAndDrag("checklist-text-c3", -220f)
+        assertEquals(emptyList<String>(), heard.filter { "Move" in it })
+    }
+
+    // The line being typed in too: by its box and by the empty space beside its words, whose hold selects them
+    // (not held here: Robolectric can't draw the magnifier over a held text). It's typed in further.
+    // @feature:tasks.checklist
+    @Test
+    fun theLineBeingTypedInIsDraggedByItsBoxAndBesideItsWords() {
+        show()
+        compose.waitForIdle()
         compose.onNodeWithTag("checklist-text-c1").performClick()
         compose.waitForIdle()
-        // (By its box: Robolectric can't draw the magnifier over a held text.)
         holdAndDrag("checklist-check-c1", 220f)
-        assertEquals(emptyList<String>(), heard.filter { "Move" in it })
+        holdAndDrag("checklist-text-c1", 220f)
+        assertEquals(listOf("t1:Move(line=c1, to=1)", "t1:Move(line=c1, to=1)"), heard)
+        assertTrue(focused("checklist-text-c1"))
+        // Its ✕ held is still a button.
+        holdAndDrag("checklist-remove-c1", 0f)
+        assertEquals("t1:Delete(line=c1)", heard.last())
+    }
+
+    // @feature:tasks.checklist
+    @Test
+    fun aTapBesideTheWordsOfTheLineBeingTypedInPutsTheCursorAtItsEnd() {
+        show()
+        compose.waitForIdle()
+        val caret = { compose.onNodeWithTag("checklist-text-c1").fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange] }
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput { click(Offset(1f, centerY)) }
+        compose.waitForIdle()
+        assertEquals(TextRange(0), caret())
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput { click(centerRight - Offset(2f, 0f)) }
+        compose.waitForIdle()
+        assertEquals(TextRange("Oat milk".length), caret())
+    }
+
+    // Line after line goes without the keyboard closing: the cursor goes up, from the first line to the add field (7LkRk0aN).
+    // @feature:tasks.checklist
+    @Test
+    fun theXPutsTheCursorInTheLineAbove() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c2").performClick()
+        compose.onNodeWithTag("checklist-remove-c2").performClick()
+        compose.waitForIdle()
+        assertTrue(focused("checklist-text-c1"))
+        val above = compose.onNodeWithTag("checklist-text-c1").fetchSemanticsNode().config
+        assertEquals(TextRange("Oat milk".length), above[SemanticsProperties.TextSelectionRange])
+        compose.onNodeWithTag("checklist-remove-c1").performClick()
+        compose.waitForIdle()
+        assertTrue(focused("checklist-add"))
+        assertEquals(listOf("t1:Delete(line=c2)", "t1:Delete(line=c1)"), heard)
     }
 
     // @feature:tasks.checklist
