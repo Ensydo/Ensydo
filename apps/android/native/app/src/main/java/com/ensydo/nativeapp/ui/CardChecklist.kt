@@ -115,6 +115,9 @@ internal val LINE = 36.dp
 /** A line's text, its rows as close as the web's (1.2). */
 private val LINE_TEXT = Type.row.copy(lineHeight = 18.sp)
 
+/** The most rows a line takes; a longer one scrolls within itself. */
+private const val MAX_ROWS = 12
+
 /** The Done fold's row (the web's `h-control` under a finger). */
 private val FOLD = 40.dp
 
@@ -408,7 +411,10 @@ private fun Modifier.holdDrags(drag: HoldDrag?): Modifier {
                     val e = awaitPointerEvent(PointerEventPass.Initial)
                     val ch = e.changes.firstOrNull { it.id == down.id } ?: break
                     val by = ch.positionChange().y
+                    // (An up already consumed is a cancelled touch, the screen locked say: nothing dropped.)
+                    val cancelled = !ch.pressed && ch.isConsumed
                     e.changes.forEach { it.consume() }
+                    if (cancelled) break
                     if (!ch.pressed) {
                         ended = true
                         (now ?: started).onEnd()
@@ -474,9 +480,11 @@ private fun Line(
             was = line.text
         }
     }
-    // Still here (it couldn't be deleted): as it's stored.
+    // Still here once the store has answered (it couldn't be deleted): as it's stored.
+    val written by rememberUpdatedState(LocalWritten.current)
     LaunchedEffect(gone) {
         if (!gone) return@LaunchedEffect
+        written()
         delay(GONE_MS)
         typed = TextFieldValue(line.text)
         was = line.text
@@ -512,7 +520,6 @@ private fun Line(
             swipe.snapTo(SwipeToDismissBoxValue.Settled)
         }
     }
-    val ground = if (lifted) c.popover else c.taskCard
     SwipeToDismissBox(
         state = swipe,
         modifier = Modifier
@@ -526,7 +533,7 @@ private fun Line(
                     val all = Size(size.width + 2 * side, size.height)
                     val corner = Radii.radiusLg.toPx()
                     drawShadowLayers(c.shadowIsland, at, all, corner)
-                    drawRoundRect(ground, at, all, CornerRadius(corner))
+                    drawRoundRect(c.popover, at, all, CornerRadius(corner))
                 },
             )
             // A keyboard moves it a place with Alt and an arrow, as on the web.
@@ -544,7 +551,7 @@ private fun Line(
         enableDismissFromStartToEnd = false,
         gesturesEnabled = !focused && !lifted,
         backgroundContent = {
-            Row(
+            if (!lifted) Row(
                 Modifier.fillMaxSize().background(c.destructiveSoft, RoundedCornerShape(Radii.radiusItem)).padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
@@ -552,7 +559,8 @@ private fun Line(
         },
     ) {
         Row(
-            Modifier.fillMaxWidth().background(ground),
+            // (Lifted: on the surface drawn behind it, whose corners are round.)
+            Modifier.fillMaxWidth().then(if (lifted) Modifier else Modifier.background(c.taskCard)),
             horizontalArrangement = Arrangement.Start,
         ) {
             // The box's tap fills the line's height and reaches the text (the web's gap-2.5), and
@@ -584,7 +592,7 @@ private fun Line(
                     onValueChange = { typed = if ('\n' in it.text) it.copy(text = it.text.replace("\n", " ")) else it },
                     // Done reads muted, as a finished task or subtask does (the web's one convention, D3Z5jj6w).
                     textStyle = LINE_TEXT.copy(color = if (line.done) c.mutedForeground else c.foreground),
-                    maxLines = 12,
+                    maxLines = MAX_ROWS,
                     onTextLayout = { laidOut = it },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
@@ -614,7 +622,9 @@ private fun Line(
                             detectTapGestures(
                                 onLongPress = {},
                                 onTap = { at ->
-                                    laidOut?.let { typed = typed.copy(selection = TextRange(it.getOffsetForPosition(at - Offset(0f, pad.toPx())))) }
+                                    // (One that scrolls within itself: at its end, as how far it's scrolled isn't known here.)
+                                    val to = laidOut?.takeIf { it.lineCount <= MAX_ROWS }?.getOffsetForPosition(at - Offset(0f, pad.toPx()))
+                                    typed = typed.copy(selection = TextRange(to ?: typed.text.length))
                                     runCatching { field.requestFocus() }
                                 },
                             )
@@ -648,5 +658,5 @@ private fun Line(
     }
 }
 
-/** How long a line whose ✕ was tapped may take to go. */
-private const val GONE_MS = 2000L
+/** How long after the store's answer a line whose ✕ was tapped may still show: the core's new card comes right behind it. */
+private const val GONE_MS = 300L

@@ -369,12 +369,17 @@ class CardCommentsTest {
     // @feature:comments.draft
     @Test
     fun aFieldTypedInBeforeTheCardIsInStaysUnderTheFingers() {
-        var comments by mutableStateOf(CardComments(shown = true))
+        var comments by mutableStateOf(CardComments())
         val actions = CommentActions({ heard += "draft:$it" }, {}, { _, _, _ -> }, {}, {})
+        val jump = CommentsJump()
         val typing = FakeNotesCore()
         compose.setContent {
-            EnsydoTheme { CardCommentsSection("t1", comments, "", actions, typing) }
+            EnsydoTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalCommentsJump provides jump) { CardCommentsSection("t1", comments, "", actions, typing) }
+            }
         }
+        // (The menu's Comment, tapped that early.)
+        compose.runOnIdle { jump.asked++ }
         compose.await { compose.onAllNodes(field).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(field).performTextInput("!")
         compose.await { "draft:md1" in heard }
