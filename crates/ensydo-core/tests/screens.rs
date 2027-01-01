@@ -1409,6 +1409,50 @@ fn a_card_names_the_files_to_read_for_search_by_role() {
     }
 }
 
+/// The comments show where there's someone to write to, or something written (7LkRk0aN).
+// @feature:comments.add
+#[test]
+fn a_cards_comments_show_with_others_in_its_list_or_once_it_has_some() {
+    let comment = record(
+        "c1",
+        "l1",
+        json!({ "type": "comment", "schema": 4, "t": "0000000070000dev1", "fields": {
+            "item": "a", "author": "u1", "body": "Hi", "createdAt": "2026-12-15T10:00:00.000Z" } }),
+        1,
+    );
+    for (role, members, kind, offered) in [
+        ("owner", 1, "task", false),
+        ("owner", 2, "task", true),
+        ("editor", 2, "task", true),
+        ("viewer", 2, "task", false),
+        ("owner", 2, "note", false),
+    ] {
+        let mut core = loaded();
+        let mut t = task("a", "Call Bo", 2);
+        t.payload.as_mut().unwrap()["fields"]["kind"] = json!(kind);
+        changed(&mut core, "a", t);
+        let shown = |core: &Core| match core.screen(&task_key("a")) {
+            Some(Screen::Task(card)) => card.comments_shown,
+            other => panic!("{other:?}"),
+        };
+        assert!(!shown(&core), "not before the spaces are read");
+        let out = core.update(ev(screens::Event::Show {
+            key: ScreenKey::Browse,
+        }));
+        let id = asked(&out)
+            .iter()
+            .find(|(_, op)| matches!(op, StorageOp::GetMeta { key } if key == "spaces"))
+            .unwrap()
+            .0;
+        let spaces = json!([{ "id": "l1", "kind": "list", "role": role, "members": members }]);
+        let value = Some(spaces.to_string());
+        core.resolve(id, Answer::Meta { value }).unwrap();
+        assert_eq!(shown(&core), offered, "{role} of {members}, {kind}");
+        changed(&mut core, "c1", comment.clone());
+        assert!(shown(&core), "{role} of {members}, {kind}: a comment shows");
+    }
+}
+
 /// The nudge leaves out a list the user only watches, though no other screen read the spaces.
 #[test]
 fn no_nudge_for_a_watched_list() {

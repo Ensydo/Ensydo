@@ -1646,7 +1646,10 @@ impl Screens {
                     }
                     self.note_lists(key, self.unnamed_on_card(v, cx, &t));
                     let former = ids.split_off(1);
-                    Screen::Task(Box::new(task::TaskCard { draft, former, ..t }))
+                    t.draft = draft;
+                    let others = |s: &ensydo_types::protocol::SpaceInfo| s.members > 1 && s.id == t.row.list_id;
+                    t.comments_shown = t.shows_comments(self.spaces.iter().any(others));
+                    Screen::Task(Box::new(task::TaskCard { former, ..t }))
                 })
             }
             ScreenKey::Upcoming { look } => {
