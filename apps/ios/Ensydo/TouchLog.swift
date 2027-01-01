@@ -169,7 +169,13 @@ enum FocusLog {
       func began(_ touch: UITouch) {
         let now = CACurrentMediaTime()
         // Swift.: a view has a `type` of its own here (Look).
-        let on = touch.view.map { String(String(describing: Swift.type(of: $0)).prefix(60)) }
+        // The view it landed on and those it is in, each with its place in the window.
+        let chain = sequence(first: touch.view, next: { $0?.superview }).prefix(8).compactMap { $0 }
+        let on = chain.map {
+          let at = $0.convert($0.bounds, to: nil)
+          return "\(String(describing: Swift.type(of: $0)).prefix(70))"
+            + "[\(Int(at.minX)),\(Int(at.minY)) \(Int(at.width))x\(Int(at.height))]"
+        }.joined(separator: " < ") + " at \(touch.location(in: nil))"
         log.append(Entry(down: touch.timestamp, reached: now, on: on))
         if let window { lists = Self.lists(in: window) }
         self.on = touch.view
