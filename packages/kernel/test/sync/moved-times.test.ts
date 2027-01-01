@@ -473,6 +473,34 @@ describe('when a change brought over to a moved task counts as made', () => {
   );
 
   it.each([false, true])(
+    'a task keeps what it was imported from when two devices change it while a third moves it (the first syncs before the move: %s)',
+    async (before) => {
+      const { server, devices, from, to, wait } = await setup(3);
+      const [a, b, c] = devices as [SyncEngine, SyncEngine, SyncEngine];
+      const importedFrom = 'keep:1600000000001000';
+      const x = await createItem(a, from, { title: 'x', importedFrom, order: 'a0' });
+      await settle(server, devices);
+      await updateItem(a, x, { title: 'from A' });
+      wait();
+      await updateItem(c, x, { title: 'from C', body: 'note' });
+      wait();
+      if (before) await a.sync();
+      const copy = await moveTree(b, x, to);
+      await b.sync();
+      wait();
+      await settle(server, devices);
+      for (const e of devices) {
+        expect(await fieldsOf(e, x)).toBeNull();
+        expect(await fieldsOf(e, copy)).toMatchObject({
+          title: 'from C',
+          body: 'note',
+          importedFrom,
+        });
+      }
+    },
+  );
+
+  it.each([false, true])(
     'a task ticked again in its new list stays done when an older untick comes over late (another field changed between: %s)',
     async (between) => {
       const again = '2026-12-01T12:03:00.000Z';
