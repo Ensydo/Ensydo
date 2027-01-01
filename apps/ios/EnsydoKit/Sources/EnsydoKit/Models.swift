@@ -848,6 +848,13 @@ public struct Browse: Hashable, Sendable, Decodable {
   public let templates: [Template]?
   /// The account's own face; none in local mode.
   public let me: Avatar?
+  /// What the account is called: its profile's name, else its address's; none in local mode.
+  public let meName: String?
+
+  /// The account's name as Browse has it; until it's here, its address without the server.
+  public static func accountName(_ shown: Browse?, email: String?) -> String? {
+    shown?.meName ?? email?.split(separator: "@").first.map(String.init)
+  }
 }
 
 /// What search shows (screens/search.rs).
