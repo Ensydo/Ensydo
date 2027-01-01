@@ -222,23 +222,26 @@ test('Done tapped on a reminder during a logout leaves nothing behind for the ne
 });
 
 /**
- * The file with half-written.ts, which a log-out loads (known by what's in it: its name is a hash).
- * Asked for, it does what `then` says; `asked` counts, also once `off` lets every file through.
+ * A file a log-out loads (known by `marker`, which is in it: its name is a hash). Asked for, it
+ * does what `then` says; `asked` counts, also once `off` lets every file through.
  */
-async function halfWrittenFile(page: Page, then: (route: Route) => Promise<void>) {
+async function logoutFile(page: Page, marker: string, then: (route: Route) => Promise<void>) {
   const files = '**/_app/immutable/**/*.js';
   let url = '';
   const seen = { asked: 0, off: () => page.unroute(files) };
   page.on('request', (r) => void (r.url() === url && seen.asked++));
   await page.route(files, async (route) => {
     const file = await route.fetch();
-    if (!(await file.text()).includes('new:drawing')) return route.fulfill({ response: file });
+    if (!(await file.text()).includes(marker)) return route.fulfill({ response: file });
     if (!url) seen.asked++;
     url = route.request().url();
     await then(route);
   });
   return seen;
 }
+/** The one with half-written.ts */
+const halfWrittenFile = (page: Page, then: (route: Route) => Promise<void>) =>
+  logoutFile(page, 'new:drawing', then);
 
 // @feature:account.logout
 test('a logout that can’t look for what’s half-written asks, and goes ahead when told to (tCnzQpJp)', async ({
@@ -293,5 +296,51 @@ test('another tab still saves while a logout waits for its own code, and that co
   const ask = a.getByRole('alertdialog');
   await expect(ask).toContainText('1 change');
   await expect(ask).not.toContainText('Unsent comments');
+  await ctx.close();
+});
+
+// @feature:account.logout
+test('a logout whose question doesn’t load deletes nothing, and every tab still saves (9oIYPZqK)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-out-question-${Date.now()}`, (s) => s.tasks(s.inbox, ['Milk', 'Bread']));
+  const file = await logoutFile(a, 'Log out anyway?', (route) => route.abort());
+  // (As above: it started over already.)
+  await a.evaluate(() => sessionStorage.setItem('ensydo:reloaded', String(Date.now())));
+  const b = await ctx.newPage();
+  await b.goto('/');
+  await expect(tasks(b)).toHaveCount(2);
+  const tickOff = (page: Page, title: string) =>
+    tasks(page).filter({ hasText: title }).getByRole('checkbox').click();
+  // A change the server doesn't have yet: the logout asks.
+  await ctx.route('**/api/sync/push', (route) => route.abort());
+  await tickOff(a, 'Milk');
+  await expect(tasks(b)).toHaveText(['Bread']);
+  const ended: string[] = [];
+  a.on('request', (r) => void (r.url().endsWith('/api/auth/logout') && ended.push(r.url())));
+  await account(a, 'Log out');
+  await expect.poll(() => file.asked).toBeGreaterThan(0);
+  await expect(a.getByRole('alertdialog')).toHaveCount(0);
+  await expect(tasks(a)).toHaveText(['Bread']);
+  // Neither tab is held: what one changes shows in the other, and the keys work in both.
+  await tickOff(b, 'Bread');
+  await expect(tasks(a)).toHaveCount(0);
+  await b.keyboard.press('Control+z');
+  await expect(tasks(a)).toHaveText(['Bread']);
+  await tickOff(a, 'Bread');
+  await expect(tasks(b)).toHaveCount(0);
+  await a.keyboard.press('Control+z');
+  await expect(tasks(b)).toHaveText(['Bread']);
+  expect(ended).toEqual([]);
+
+  await file.off();
+  await account(a, 'Log out');
+  const ask = a.getByRole('alertdialog');
+  await expect(ask).toContainText('synced');
+  await ask.getByRole('button', { name: 'Log out' }).click();
+  await expect(loginScreen(a)).toBeVisible();
+  await expect(loginScreen(b)).toBeVisible();
   await ctx.close();
 });
