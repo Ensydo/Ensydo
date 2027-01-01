@@ -1141,6 +1141,8 @@ nonisolated final class TourTests: XCTestCase {
     func draw(from: (Double, Double), to: (Double, Double)) {
       let pen = page.descendants(matching: .any)["Draw"].firstMatch
       see(pen, "the page's pen", 60)
+      // A tap on the cover would never reach it.
+      XCTAssertFalse(app.any("Loading the drawing").exists, "the pen is there under the cover")
       // The real one is hidden under its picture.
       pen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
       page.coordinate(withNormalizedOffset: CGVector(dx: from.0, dy: from.1)).press(
