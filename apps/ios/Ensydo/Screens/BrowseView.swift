@@ -267,10 +267,11 @@ struct BrowseView: View {
     return session.feedback.unread.isEmpty ? Text(verbatim: "") : Text("New reply")
   }
 
-  /// An address without its server.
+  /// What the account's button is called.
   private var name: String {
     if session.server == nil { return String(localized: "On this phone only") }
-    return session.email?.split(separator: "@").first.map(String.init) ?? String(localized: "Account")
+    return Browse.accountName(session.browse.shown.model, email: session.email)
+      ?? String(localized: "Account")
   }
 
   /// Routines and Calendar side by side, or below each other where large text would cut their lines.
