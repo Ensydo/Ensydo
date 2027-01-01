@@ -56,7 +56,7 @@ words on every platform. `packages/release/src/german.test.ts` checks what a tes
 | try again               | noch einmal versuchen             | nochmal, noch mal, erneut   |
 | dates (of tasks)        | Datum, Termine                    | Daten (reads as data)       |
 | won’t do                | verwerfen; the state: Verworfen   | nicht gemacht               |
-| Do, Avoid, Chore        | Tun, Lassen, Hausarbeit           | Aufhören, Aufgabe           |
+| Do, Avoid, Chore        | Tun, Lassen, Aufgabe              | Aufhören, Hausarbeit        |
 | track (of a routine)    | Stand                             | Spur                        |
 | best (streak)           | Rekord                            | Bestwert                    |
 | 3 days overdue          | 3 Tage überfällig                 | seit 3 Tagen fällig         |
@@ -64,3 +64,7 @@ words on every platform. `packages/release/src/german.test.ts` checks what a tes
 | people                  | Personen; in a sentence: Leute    | Menschen                    |
 | show (a command)        | anzeigen                          | zeigen                      |
 | every 1 day             | Jeden Tag                         | Alle 1 Tage                 |
+
+**Chore is „Aufgabe“**, not „Hausarbeit“ (the owner's choice, 1 January 2027). A task is an
+„Aufgabe“ too, so a sentence says that a routine is meant: „eine Routine der Art **Aufgabe**“. The
+kind's own label stays the one word.
