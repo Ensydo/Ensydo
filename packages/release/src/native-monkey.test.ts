@@ -359,10 +359,10 @@ describe("the random user's list of touches", () => {
   const touches = () =>
     JSON.parse(
       python(`
-import io, json, sys
+import json, sys, tempfile, types
 sys.path.insert(0, sys.argv[1])
 import phone
-asked, lefts = [], [16, 16, 90]
+asked, lefts, out = [], [16, 16, 90], tempfile.TemporaryDirectory()
 
 class Hand:
     stdin = None
@@ -373,25 +373,31 @@ class Fake(phone.Phone):
     def __init__(self):
         self.last, self.hand = None, Hand()
         self.hand.stdin = self
-        self.touches = io.StringIO()
+        self._list_touches(out.name)
     def write(self, line):
         asked.append(line.strip())
     def flush(self):
         pass
     def _answer(self):
         if not asked[-1].startswith("tree"):
-            return [], "ok"
+            # (The connection goes in the last one.)
+            return [], None if asked[-1] == "key 4" else "ok"
         left = lefts.pop(0)
         return ["w\\t1\\tapp\\t0", f"n\\t0\\t{left},300,{left + 900},900\\tv\\tcard-surface\\t\\t",
-            f"n\\t1\\t{left + 100},700,{left + 200},800\\tvc\\tsubtask-add\\t\\tAdd a subtask"], "ok"
+            f"n\\t1\\t{left + 100},700,{left + 200},800\\tvc\\tsubtask-add\\t\\tAdd a subtask",
+            "n\\t1\\t0,0,1080,2400\\tc\\tundo-toast-undo\\t\\tUndo"], "ok"
+    def let_go(self):
+        phone.subprocess = types.SimpleNamespace(run=lambda *_, **__: None)
 
 on = Fake()
 for _ in range(3):
     on.look()
 on.tap(on.last.find("subtask-add"))
 on.drag((240, 750), (240, 200))
+on.hold(on.last.find("subtask-add"))
 on.type("Quxal")
-print(json.dumps([asked, [line.split(" | ") for line in on.touches.getvalue().splitlines()]]))
+on.key(phone.BACK)
+print(json.dumps([asked, [line.strip().split(" | ") for line in open(out.name + "/touches.txt")]]))
 `) ?? '',
     ) as [string[], string[][]];
 
@@ -403,15 +409,22 @@ print(json.dumps([asked, [line.split(" | ") for line in on.touches.getvalue().sp
       ['seen', 'card card-surface 90,300,990,900'],
       [
         'tap 240 750',
-        'on card-surface 90,300,990,900, subtask-add 190,700,290,800',
+        'on card-surface 90,300,990,900, subtask-add 190,700,290,800, undo-toast-undo 0,0,1080,2400 (unseen)',
         'card card-surface 90,300,990,900',
       ],
       [
         'drag 20 300 240,750 240,200',
-        'on card-surface 90,300,990,900, subtask-add 190,700,290,800',
+        'on card-surface 90,300,990,900, subtask-add 190,700,290,800, undo-toast-undo 0,0,1080,2400 (unseen)',
+        'card card-surface 90,300,990,900',
+      ],
+      [
+        'hold 240 750 700',
+        'on card-surface 90,300,990,900, subtask-add 190,700,290,800, undo-toast-undo 0,0,1080,2400 (unseen)',
         'card card-surface 90,300,990,900',
       ],
       ['text'],
+      ['key 4', 'on -', 'card card-surface 90,300,990,900'],
+      ['the connection went: the touch above may not have arrived'],
     ]);
     // Writing it down asks the phone for nothing more.
     expect(asked).toEqual([
@@ -420,7 +433,9 @@ print(json.dumps([asked, [line.split(" | ") for line in on.touches.getvalue().sp
       'tree 150',
       'tap 240 750',
       'drag 20 300 240,750 240,200',
+      'hold 240 750 700',
       'text Quxal',
+      'key 4',
     ]);
   });
 });
