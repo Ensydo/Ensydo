@@ -3033,16 +3033,6 @@
         }
       }
     },
-    "Add category": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kategorie hinzufügen"
-          }
-        }
-      }
-    },
     "All activity": {
       "localizations": {
         "de": {

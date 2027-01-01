@@ -319,6 +319,10 @@ extension SessionTests {
     switches.apply(try act(#""solo":{"clear":"cat"}"#))
     switches.apply(try act(#""solo":{"clear":"kind"}"#))
     #expect(switches.solo == ["list:b"])
+    // A new category shows also where only some did.
+    switches.apply(try act(#""solo":{"add":["cat:a"]}"#))
+    switches.showCategories()
+    #expect(switches.solo == ["list:b"])
     switches.apply(try act(#""kindsHidden":{"add":["avoid"]}"#))
     switches.apply(try act(#""kindsHidden":{"set":["build","chore"],"remove":["chore"]}"#))
     #expect(switches.kindsHidden == ["build"])
