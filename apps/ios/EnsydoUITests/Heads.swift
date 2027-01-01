@@ -103,8 +103,46 @@ nonisolated extension TourTests {
 
   /// A row that has scrolled to where the page's name was, directly under the bar, opens as any
   /// other: the room the name has left there takes no taps.
-  @MainActor func testUnderBarPadding() { underTheBar(3) }
-  @MainActor func testUnderBarMargin() { underTheBar(4) }
+  @MainActor func testUnderBarShape() { underTheBar(5) }
+  @MainActor func testUnderBarThrough() { underTheBar(6) }
+  @MainActor func testBesidePlus() { besideThePlus(0) }
+  @MainActor func testBesidePlusThrough() { besideThePlus(6) }
+
+  /// A task's row level with the plus opens its card, and the plus still takes its own taps.
+  @MainActor private func besideThePlus(_ trial: Int) {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-tab", "today", "-under-bar", "\(trial)"]
+    app.start()
+    let plus = app.buttons["add"].firstMatch
+    XCTAssert(plus.waitForExistence(timeout: 20), "the plus")
+    Thread.sleep(forTimeInterval: 2)
+    let rows = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'open '"))
+    let level = plus.frame.midY
+    let frames = rows.allElementsBoundByIndex.map(\.frame)
+    print(" | beside the plus: \(plus.frame), the rows \(frames)")
+    guard let near = frames.filter({ $0.height > 20 }).min(by: {
+      abs($0.midY - level) < abs($1.midY - level)
+    }) else { return XCTFail("no rows") }
+    if abs(near.midY - level) > 12 {
+      let short = level - near.midY
+      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      from.press(
+        forDuration: 0.05,
+        thenDragTo: from.withOffset(CGVector(dx: 0, dy: short + (short < 0 ? -10 : 10))),
+        withVelocity: 60, thenHoldForDuration: 0.4)
+      Thread.sleep(forTimeInterval: 2)
+    }
+    print(" | beside the plus: then \(rows.allElementsBoundByIndex.map(\.frame))")
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: 150, dy: level)).tap()
+    let close = app.buttons["close card"]
+    XCTAssert(close.waitForExistence(timeout: 15), "its card didn't open")
+    close.tap()
+    XCTAssert(close.waitForNonExistence(timeout: 15), "the card stays")
+    plus.tap()
+    XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 15), "the plus did nothing")
+  }
 
   @MainActor private func underTheBar(_ trial: Int) {
     let app = XCUIApplication()

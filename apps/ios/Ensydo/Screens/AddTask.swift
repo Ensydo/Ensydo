@@ -44,7 +44,11 @@ private struct AddButton: ViewModifier {
   func body(content: Content) -> some View {
     content
       .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: over ? 0 : nil) {
-        if !over { plus }
+        if !over, underBar == 6 {
+          plus.frame(maxWidth: .infinity, alignment: .trailing).background { Through() }
+        } else if !over {
+          plus
+        }
       }
       .overlay(alignment: .bottomTrailing) { if over { plus } }
       .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, now in now }

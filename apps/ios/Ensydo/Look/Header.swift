@@ -219,7 +219,7 @@ private struct Header: ViewModifier {
 }
 
 /// The trial's: 1 lets taps through the head's empty room, 2 through all of it.
-private let underBar = UserDefaults.standard.integer(forKey: "under-bar")
+let underBar = UserDefaults.standard.integer(forKey: "under-bar")
 
 /// The trial's: the head's room as an inset (as it is now), as padding of the safe area (3) or as a
 /// margin of what scrolls (4), the head then drawn over the page.
@@ -233,6 +233,11 @@ private struct Roomy<Parts: View>: ViewModifier {
     case 4:
       content.contentMargins(.top, height, for: .scrollContent)
         .overlay(alignment: .top) { measured }
+    case 5:
+      content.contentShape(.interaction, Rectangle().inset(by: -400))
+        .safeAreaInset(edge: .top, spacing: 0) { parts }
+    case 6:
+      content.safeAreaInset(edge: .top, spacing: 0) { parts.background { Through() } }
     default: content.safeAreaInset(edge: .top, spacing: 0) { parts }
     }
   }
