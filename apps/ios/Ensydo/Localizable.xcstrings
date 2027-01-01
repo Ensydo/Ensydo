@@ -346,7 +346,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ist ausgelastet, oder das Limit des Schlüssels ist erreicht. Versuch es gleich noch mal."
+            "value": "%@ ist ausgelastet, oder das Limit des Schlüssels ist erreicht. Versuch es gleich noch einmal."
           }
         }
       }
@@ -18704,7 +18704,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das hat gerade nicht geklappt. Versuch es noch mal."
+            "value": "Das hat gerade nicht geklappt. Versuch es noch einmal."
           }
         }
       }
@@ -18754,7 +18754,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das hat nicht geklappt. Versuch es noch mal. (%@)"
+            "value": "Das hat nicht geklappt. Versuch es noch einmal. (%@)"
           }
         }
       }
@@ -18764,7 +18764,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das hat nicht geklappt. Nochmal versuchen?"
+            "value": "Das hat nicht geklappt. Noch einmal versuchen?"
           }
         }
       }
@@ -18834,7 +18834,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das ist nicht der Link aus der E-Mail. Kopiere den ganzen Link und füge ihn noch mal ein."
+            "value": "Das ist nicht der Link aus der E-Mail. Kopiere den ganzen Link und füge ihn noch einmal ein."
           }
         }
       }
@@ -18894,7 +18894,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Passkey hat nicht funktioniert. Noch mal?"
+            "value": "Der Passkey hat nicht funktioniert. Noch einmal?"
           }
         }
       }
@@ -22726,7 +22726,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine älteren Aufgaben auf diesem iPhone ließen sich gerade nicht öffnen. Nichts ist verloren. Versuch es noch mal."
+            "value": "Deine älteren Aufgaben auf diesem iPhone ließen sich gerade nicht öffnen. Nichts ist verloren. Versuch es noch einmal."
           }
         }
       }
