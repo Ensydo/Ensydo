@@ -74,6 +74,17 @@ pub(super) fn older_than(seq: u64) -> u64 {
     seq.saturating_sub(1).max(1)
 }
 
+/// A queued purge as it goes to the server. A move's of a copy this device never sent names a
+/// version the server can't have: another device may have sent one under the same ID since the last
+/// pull (both moved the task there), and that comes back to the copy, like any newer one.
+fn as_sent(p: &QueuedPurge) -> Purge {
+    let unsent = p.purge.base_seq.is_none() && p.copies.is_some();
+    Purge {
+        base_seq: p.purge.base_seq.or(unsent.then(|| older_than(0))),
+        ..p.purge.clone()
+    }
+}
+
 /// Whether a kept record holds changes made here: no partial, no comment's unchanged task.
 fn changed_here(k: &Rescued) -> bool {
     k.partial != Some(true)
@@ -1350,7 +1361,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             && !waiting.contains(&p.purge.id)
                     })
                     .take(at_most)
-                    .map(|p| p.purge.clone())
+                    .map(as_sent)
                     .collect()
             };
             // Purges sent fewer at a time go without them.

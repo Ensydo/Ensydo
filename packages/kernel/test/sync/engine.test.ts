@@ -8369,6 +8369,67 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       }
     });
 
+    it('takes along what another device sent under the same ID, where the copy moved on was never sent (AfgZ1ESQ)', async () => {
+      const server = new FakeServer();
+      const masterKey = await generateKey();
+      /** What happens between a device's pull and its push. */
+      const between = new Map<string, () => Promise<unknown>>();
+      const device = (name: string) => {
+        const plain = server.transport();
+        const push: typeof plain.push = async (...args) => {
+          const then = between.get(name);
+          between.delete(name);
+          await then?.();
+          return plain.push(...args);
+        };
+        return SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport: { ...plain, push },
+          userId,
+          masterKey,
+        });
+      };
+      const [a, b, c] = [await device('a'), await device('b'), await device('c')];
+      const one = await createList(a, { name: 'One', order: 'a0' });
+      const two = await createList(a, { name: 'Two', order: 'a1' });
+      const three = await createList(a, { name: 'Three', order: 'a2' });
+      const parent = await createItem(a, one, { title: 'parent', order: 'a0' });
+      for (const e of [a, b, c]) await e.sync();
+      // A subtask the move of its task doesn't know of yet.
+      await createItem(c, one, { title: 'child', order: 'a0', parent });
+      await moveTree(a, parent, two);
+      between.set('a', () => c.sync());
+      await a.sync();
+      const children = async (e: SyncEngine) =>
+        (await e.storage.all()).filter(
+          (r) => r.payload?.type === 'item' && r.payload.fields.title === 'child',
+        );
+      // Both take it after its task, under the same ID, and neither has sent it yet.
+      for (const [name, e] of [
+        ['a', a],
+        ['b', b],
+      ] as const) {
+        between.set(name, () => Promise.reject(new TypeError('offline')));
+        await e.sync().catch(() => undefined);
+      }
+      const [[onA], [onB]] = [await children(a), await children(b)];
+      expect(onB?.id).toBe(onA?.id);
+      for (const r of [onA, onB]) expect(r).toMatchObject({ spaceId: two, seq: 0 });
+      await updateItem(a, onA!.id, { body: 'written there' });
+      await moveTree(b, onB!.id, three);
+      between.set('b', () => a.sync());
+      await b.sync();
+      for (const e of [a, b, c, a, b, c]) await e.sync();
+      for (const e of [a, b, c]) {
+        const found = await children(e);
+        expect(found).toHaveLength(1);
+        expect(found[0]).toMatchObject({
+          spaceId: three,
+          payload: { fields: { body: 'written there' } },
+        });
+      }
+    });
+
     it("takes along another device's change made after the server was restored", async () => {
       const [E1, E2] = ['e1', 'e2'].map((e) => `00000000-0000-4000-8000-0000000000${e}`);
       const c = await cutOff(true, 100);
