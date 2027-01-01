@@ -19,6 +19,9 @@ def tell(touches, now):
             f" reached the app after {after('reached')}, let go {after('up')}, lifted or taken away"
             f" {after('lifted')}, longest standstill {touch['stall']:.2f} s"
         )
+        # What was open as it was let go, and which gestures had it.
+        for line in touch.get("around") or []:
+            yield f"  {line}"
 
 
 if __name__ == "__main__":
