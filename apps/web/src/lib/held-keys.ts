@@ -9,12 +9,14 @@ import { heldInputs } from './input-events';
  *
  * - Escape calls the open off (`cancel`).
  * - Typed text goes into the dialog's field (`text`), Backspace takes it back.
- * - Enter is kept and pressed again once the dialog is there (`release`).
+ * - Enter is kept and pressed again once the dialog is there (`release`), unless `enter` is false.
  * - Everything else is dropped.
  */
 export interface HoldKeys {
   cancel?: () => void;
   text?: { get(): string; set(value: string): void };
+  /** false: a question that must be seen before it's answered; an Enter pressed before is dropped */
+  enter?: false;
   /**
    * A view instead of a dialog (the calendar and the other views of the main pane;
    * agiJHkae): the keys pressed while it loads are its own (P for Plan right after picking
@@ -83,7 +85,7 @@ export function holdKeys(target: EventTarget, keys: HoldKeys): Held {
     if (e.key === 'Escape') {
       enter = false;
       keys.cancel?.();
-    } else if (e.key === 'Enter') enter = true;
+    } else if (e.key === 'Enter') enter = keys.enter !== false;
     else if (!keys.text || e.ctrlKey || e.metaKey || e.altKey) return;
     else if (e.key === 'Backspace') keys.text.set(keys.text.get().slice(0, -1));
     else if ([...e.key].length === 1) keys.text.set(keys.text.get() + e.key);

@@ -39,6 +39,18 @@ describe('keys held while a dialog loads', () => {
     expect(text).toBe('>go toT');
   });
 
+  it('drops Enter for a question that must be seen first, and keeps it from the page', () => {
+    const win = new EventTarget();
+    const cancel = vi.fn();
+    const held = holdKeys(win, { cancel, enter: false });
+    const shortcuts = vi.fn();
+    win.addEventListener('keydown', shortcuts);
+    expect(press(win, 'Enter').defaultPrevented).toBe(true);
+    expect(shortcuts).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(held.stop()).toEqual({ enter: false, keys: [] });
+  });
+
   it('Escape calls the open off; Enter is kept for when the dialog is there', () => {
     const win = new EventTarget();
     const cancel = vi.fn();
