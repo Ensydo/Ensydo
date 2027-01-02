@@ -2,6 +2,7 @@ import { isBundled } from '../native/platform';
 import { readSSE } from '../native/events';
 
 import { SyncPoll, type StreamEvent } from './sync-poll';
+import type { Unanswered } from './unanswered';
 
 const SYNC_DEBOUNCE_MS = 800;
 /** Pauses before opening a stream EventSource gave up on, like readSSE's retries */
@@ -29,6 +30,8 @@ export class SyncTriggers {
     private readonly flushHistory: () => Promise<boolean> = async () => false,
     /** Opens a view by name ('today': the overdue nudge tapped, push.ts) */
     private readonly openView: (view: string) => void = () => {},
+    /** The sync's pull without an answer yet: given up when it hangs as the network comes back */
+    private readonly unanswered: () => Unanswered | null = () => null,
   ) {}
 
   /** Call after every local change: syncs shortly after the edits stop. */
@@ -44,7 +47,7 @@ export class SyncTriggers {
   /** `live`: the server's "sync" events too (not in local mode: there's no server). */
   start({ live = true } = {}) {
     this.poll?.stop();
-    this.poll = new SyncPoll(this.sync, () => this.listen());
+    this.poll = new SyncPoll(this.sync, () => this.listen(), undefined, undefined, this.unanswered);
     this.poll.visible(document.visibilityState === 'visible');
     document.addEventListener('visibilitychange', this.onVisible);
     window.addEventListener('online', this.onOnline);

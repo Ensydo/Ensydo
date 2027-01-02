@@ -17,6 +17,8 @@
  * again, it catches up at once.
  */
 
+import type { Unanswered } from './unanswered';
+
 /** Pauses between polls while the stream is down, and between retries after a failed sync */
 export const BACKOFF_MS = [30_000, 60_000, 120_000] as const;
 /**
@@ -25,6 +27,8 @@ export const BACKOFF_MS = [30_000, 60_000, 120_000] as const;
  */
 export const ONLINE_RETRY_MS = 3_000;
 export const ONLINE_MS = 30_000;
+/** Back online, how long a request from before may still wait for its answer to begin. */
+export const ONLINE_ANSWER_MS = 3_000;
 /** The server pings every 25 s: nothing heard for this long means the stream died silently. */
 export const STALE_MS = 60_000;
 /** Heard from up to this long before a reconnect: a short cut, whose catch-up is spread out */
@@ -61,6 +65,9 @@ export class SyncPoll {
   #catchUpAt: number | null = null;
   /** Hidden: when the pull for the "sync" events held meanwhile runs; null: none held */
   #heldAt: number | null = null;
+  /** The request that hung as the network came back, and the wait before it's given up */
+  #hung: Unanswered | null = null;
+  #givingUp: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     /** Syncs; false when it failed (offline, server error) */
@@ -70,6 +77,8 @@ export class SyncPoll {
     private readonly now: () => number = Date.now,
     /** In [0, 1): where in CATCH_UP_SPREAD_MS this app's catch-up lands */
     private readonly random: () => number = Math.random,
+    /** The sync's request the server hasn't answered yet, if it may be given up */
+    private readonly unanswered: () => Unanswered | null = () => null,
   ) {}
 
   get live() {
@@ -125,7 +134,24 @@ export class SyncPoll {
     this.#onlineAt = this.now();
     this.#pauses = 0;
     this.#backOnline = !!this.#running;
+    this.#giveUpSoon();
     this.run();
+  }
+
+  /**
+   * What was asked over the lost network may never be answered, and the sync would wait for it until
+   * its time limit: that one request (not what the sync asks after it) is given up, unless its answer
+   * begins in ONLINE_ANSWER_MS.
+   */
+  #giveUpSoon() {
+    const request = this.unanswered();
+    if (!request || request === this.#hung) return;
+    this.#hung = request;
+    clearTimeout(this.#givingUp);
+    this.#givingUp = setTimeout(() => {
+      // Asked again: answered meanwhile, or a log-out began, whose sync is waited for.
+      if (this.unanswered() === request) request.cut();
+    }, ONLINE_ANSWER_MS);
   }
 
   /** Syncs now; one asked for while another runs follows it, once. */
@@ -168,6 +194,7 @@ export class SyncPoll {
 
   stop() {
     this.#stopped = true;
+    clearTimeout(this.#givingUp);
     clearTimeout(this.#timer);
     this.#timer = undefined;
     this.delay = null;

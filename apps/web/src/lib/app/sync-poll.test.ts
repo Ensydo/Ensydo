@@ -3,12 +3,14 @@ import {
   BACKOFF_MS,
   CATCH_UP_SPREAD_MS,
   HIDDEN_SYNC_MS,
+  ONLINE_ANSWER_MS,
   ONLINE_MS,
   ONLINE_RETRY_MS,
   SHORT_CUT_MS,
   STALE_MS,
   SyncPoll,
 } from './sync-poll';
+import { Unanswered } from './unanswered';
 
 /** A poll whose syncs are counted and answer `ok` */
 function setup(random = 0.5) {
@@ -106,6 +108,91 @@ describe('SyncPoll', () => {
     // That one failed as well: soon again, not at once.
     expect(poll.delay).toBe(ONLINE_RETRY_MS);
     poll.stop();
+  });
+
+  describe('back online while a pull hangs (VPnHgBvN)', () => {
+    /** A poll whose syncs each wait for a pull of their own: answered by `answer`, or cut */
+    function hanging() {
+      const log: string[] = [];
+      const state = { leaving: false, answer: () => {} };
+      let out: Unanswered | null = null;
+      const poll = new SyncPoll(
+        async () => {
+          const n = log.push('asked') - 1;
+          const limit = new AbortController();
+          const request = (out = new Unanswered(limit.signal));
+          const ok = await new Promise<boolean>((done) => {
+            state.answer = () => {
+              request.over();
+              done(true);
+            };
+            request.signal.addEventListener('abort', () => done(false));
+          });
+          log[n] = ok ? 'answered' : 'cut';
+          if (out === request) out = null;
+          return ok;
+        },
+        undefined,
+        undefined,
+        () => 0.5,
+        () => (state.leaving ? null : out),
+      );
+      return { poll, log, state };
+    }
+
+    it('gives up that pull, and the next sync runs at once', async () => {
+      const { poll, log, state } = hanging();
+      void poll.run();
+      poll.online();
+      await vi.advanceTimersByTimeAsync(ONLINE_ANSWER_MS);
+      expect(log).toEqual(['cut', 'asked']);
+      // The next sync's own pull is left alone, however long it takes.
+      await vi.advanceTimersByTimeAsync(20 * ONLINE_ANSWER_MS);
+      expect(log).toEqual(['cut', 'asked']);
+      state.answer();
+      await settle();
+      expect(log).toEqual(['cut', 'answered']);
+      poll.stop();
+    });
+
+    it('leaves one alone whose answer begins in time', async () => {
+      const { poll, log, state } = hanging();
+      void poll.run();
+      poll.online();
+      await vi.advanceTimersByTimeAsync(ONLINE_ANSWER_MS - 1);
+      state.answer();
+      await vi.advanceTimersByTimeAsync(20 * ONLINE_ANSWER_MS);
+      // The second is the sync asked for on coming back online.
+      expect(log).toEqual(['answered', 'asked']);
+      poll.stop();
+    });
+
+    it('back online twice in quick succession: one cut, counted from the first', async () => {
+      const { poll, log } = hanging();
+      void poll.run();
+      poll.online();
+      await vi.advanceTimersByTimeAsync(ONLINE_ANSWER_MS - 1);
+      poll.online();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(log).toEqual(['cut', 'asked']);
+      await vi.advanceTimersByTimeAsync(20 * ONLINE_ANSWER_MS);
+      expect(log).toEqual(['cut', 'asked']);
+      poll.stop();
+    });
+
+    it('leaves it to a log-out that begins meanwhile, and to a poll that stopped', async () => {
+      for (const end of ['leaving', 'stop'] as const) {
+        const { poll, log, state } = hanging();
+        void poll.run();
+        poll.online();
+        await vi.advanceTimersByTimeAsync(ONLINE_ANSWER_MS - 1);
+        if (end === 'leaving') state.leaving = true;
+        else poll.stop();
+        await vi.advanceTimersByTimeAsync(20 * ONLINE_ANSWER_MS);
+        expect(log, end).toEqual(['asked']);
+        poll.stop();
+      }
+    });
   });
 
   it('takes a silent stream for dead: reconnects it and polls until it is heard again', async () => {
