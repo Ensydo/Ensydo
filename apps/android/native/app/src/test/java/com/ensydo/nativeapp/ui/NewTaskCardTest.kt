@@ -70,7 +70,7 @@ class NewTaskCardTest : NotesComposeTest() {
         // (It comes on once the notes have settled and the core has answered, off the main thread, which being idle doesn't wait for.)
         await { count("checklist-add") > 0 }
         rule.onNodeWithTag("checklist-add").performTextInput("Oat milk")
-        rule.onNodeWithTag("checklist-add").performImeAction()
+        rule.onNodeWithTag("checklist-add").enterAsText()
         rule.onNodeWithTag("checklist-add").performTextInput("Bread")
         rule.waitForIdle()
         rule.onNodeWithTag("checklist-check-d0").performClick()
@@ -80,6 +80,29 @@ class NewTaskCardTest : NotesComposeTest() {
             listOf("Shop" to NewTaskDraft("md1", true, listOf(DraftLine("d1", "Bread"), DraftLine("d0", "Oat milk", true)), unnamed = "Unnamed task")),
             added,
         )
+    }
+
+    // Enter in a line of a new task's checklist, as on a task's card: one below it, added in its place, no empty one with it (5o1XdPt2).
+    // @feature:tasks.checklist-enter
+    @Test
+    fun enterInALineAddsOneBelowIt() {
+        show()
+        await { count("notes-row-0") > 0 }
+        rule.onNodeWithTag("new-task-input").performTextInput("Shop")
+        toggle()
+        await { count("checklist-add") > 0 }
+        line("Oat milk")
+        line("Bread")
+        rule.onNodeWithTag("checklist-text-d0").performClick()
+        rule.onNodeWithTag("checklist-text-d0").enterAsText()
+        rule.waitForIdle()
+        val typing = { rule.onNode(androidx.compose.ui.test.isFocused() and androidx.compose.ui.test.hasSetTextAction()) }
+        typing().performTextInput("Butter")
+        typing().enterAsText()
+        rule.waitForIdle()
+        rule.onNodeWithTag("new-task-save").performClick()
+        await { added.isNotEmpty() }
+        assertEquals(listOf("Oat milk", "Butter", "Bread"), added.single().second.checklist.map { it.text })
     }
 
     // The first checklist ever may be a new task's: explained there too (as the web's NewTaskDraft).
@@ -130,7 +153,7 @@ class NewTaskCardTest : NotesComposeTest() {
 
     private fun line(text: String) {
         rule.onNodeWithTag("checklist-add").performTextInput(text)
-        rule.onNodeWithTag("checklist-add").performImeAction()
+        rule.onNodeWithTag("checklist-add").enterAsText()
         rule.waitForIdle()
     }
 

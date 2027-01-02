@@ -56,11 +56,12 @@ class EditedLinkTitlesTest {
         // Typed on in the same go: new against what the line said before it.
         t.tapped("t1", ChecklistTap.Edit("c1", "See https://a.org soon", was = "See"))
         t.tapped("t1", ChecklistTap.Add("https://b.org"))
+        t.tapped("t1", ChecklistTap.AddBelow("c1", "n1", "https://c.org"))
         t.tapped("t1", ChecklistTap.Tick("c1", true))
         t.tapped("t2", ChecklistTap.Edit("c1", "Old https://a.org again", was = "Old https://a.org"))
         t.edited("t3", "title", "See https://a.org", was = "See")
         advanceUntilIdle()
-        assertEquals(setOf("t1" to WrittenLine("c1", "See https://a.org soon"), "t1" to WrittenLine(null, "https://b.org"), "t3" to null), lines.toSet())
+        assertEquals(setOf("t1" to WrittenLine("c1", "See https://a.org soon"), "t1" to WrittenLine(null, "https://b.org"), "t1" to WrittenLine("n1", "https://c.org"), "t3" to null), lines.toSet())
     }
 
     // @feature:tasks.link-titles

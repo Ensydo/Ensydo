@@ -35,6 +35,9 @@ internal class AddLine {
     private var held = ""
     private var added = ""
 
+    /** As [held], with its line breaks: what the next key is told from ([entered]). */
+    private var raw = ""
+
     /** Something was typed here, or came back: what it holds counts, not what's saved. */
     var touched = false
         private set
@@ -42,8 +45,20 @@ internal class AddLine {
     /** The field says it holds [now] (a line break in it is a space). */
     fun typed(now: String) {
         touched = true
+        raw = now
         held = now.replace("\n", " ")
         text = newIn(added, held)
+    }
+
+    /** [typed], and whether that was Enter, sent as a line break ([enterIn]): that isn't typed, the line is to be added. */
+    fun entered(now: String): Boolean {
+        val line = enterIn(raw, now)
+        typed(now)
+        if (line == null) return false
+        text = newIn(added, line.replace("\n", " "))
+        // (Nothing to add: the field isn't drawn again for it.)
+        if (text.isEmpty() && added.isEmpty()) drawn()
+        return true
     }
 
     /** What's typed, to be added: the line is empty from here on. */
@@ -57,6 +72,7 @@ internal class AddLine {
     /** The field is composed with [text], and holds that. */
     fun drawn() {
         held = text
+        raw = text
         added = ""
     }
 }
