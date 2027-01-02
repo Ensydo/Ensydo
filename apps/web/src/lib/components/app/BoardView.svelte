@@ -1,5 +1,6 @@
 <script lang="ts">
   import { HeadingButton } from '#lib/components/ui/heading-button/index.js';
+  import { opensFirst } from '#lib/board-first.js';
   import { columnRoom } from '#lib/column-room.js';
   import { scrollFade } from '#lib/scroll-fade.js';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -47,6 +48,7 @@
   bind:this={boardUi.boardEl}
   {@attach boardWheel}
   {@attach boardPan}
+  {@attach opensFirst(nav.lookKey, () => drag.dragging)}
   style:--col-w="{boardUi.columnWidth}px"
   data-testid="board"
   data-cards={model.boardCards || undefined}
