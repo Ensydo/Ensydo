@@ -15,6 +15,7 @@
   import ListHabits from './ListHabits.svelte';
   import CompleteDrop from './CompleteDrop.svelte';
   import DragPreview from './DragPreview.svelte';
+  import ScheduleColumn from './ScheduleColumn.svelte';
   import ShowOlder from './ShowOlder.svelte';
   import SortableColumn from './SortableColumn.svelte';
   import SortableTaskRow from './SortableTaskRow.svelte';
@@ -52,7 +53,9 @@
   data-board-scroll={shell.phone ? undefined : ''}
 >
   <DragDropProvider {...drag.dnd}>
-    <!-- The list's habits, or Today's: the board's first column (3CA8rO8T). -->
+    <!-- Before the tasks' columns: the events, unless they're in their days' (aANPPMy5), and the
+         list's habits, or Today's (3CA8rO8T). -->
+    {#if drag.schedule.length}<ScheduleColumn days={drag.schedule} class={columnClass} />{/if}
     {#if nav.list || nav.current === 'today'}<ListHabits
         list={nav.list}
         column
@@ -61,7 +64,7 @@
     <!-- Each column, and below it the empty space down to the board's bottom, which cards
            can be dropped into too. Sections' columns are dragged by their header. -->
     {#if drag.groupMode}
-      {#each drag.shownTaskGroups as g (g.key)}
+      {#each nav.list ? drag.shownTaskGroups : drag.shownSmartGroups as g (g.key)}
         <div class={columnClass}>
           <BoardColumn group={{ section: null, tasks: g.tasks }} grouped={g} />
         </div>

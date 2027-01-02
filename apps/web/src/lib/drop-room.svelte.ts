@@ -10,9 +10,9 @@ import type { RoutineSpot } from '@ensydo/kernel';
 
 /** Where a new task dragged into a list goes: next to a task, or at the top of a section (`null`:
  * of a list with no tasks and no sections, or a board's column of the tasks without one); `list`:
- * the list it's in, on an area's board. */
+ * the list it's in, on an area's board; `day`: a day's column with events and no tasks. */
 export type ListSpot =
-  { task: string; before: boolean } | { section: string | null; list?: string };
+  { task: string; before: boolean } | { section: string | null; list?: string; day?: string };
 
 /** What moves aside for the room: `marginLeft`, one of those standing side by side (Today's routine
  * circles), with the ones after it */
@@ -343,8 +343,12 @@ export function dropRoom() {
     for (const el of document.querySelectorAll<HTMLElement>(START)) {
       const among = el.closest('[data-testid=area-column-section], [data-board-column]');
       if (among?.querySelector('[data-testid=task]:not([hidden])')) continue;
-      const { addStart, addList } = el.dataset;
-      const target = { section: addStart || null, ...(addList && { list: addList }) };
+      const { addStart, addList, addDay } = el.dataset;
+      const target = {
+        section: addStart || null,
+        ...(addList && { list: addList }),
+        ...(addDay && { day: addDay }),
+      };
       // (Aimed at right under its heading: the outline's middle may be past a short column's end.)
       const start = laidTop(el) - roomAt(el, []).room / 2 - 1;
       add({ target, el, side: 'paddingBottom', rows: [], by: el }, start);
