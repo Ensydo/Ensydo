@@ -8,7 +8,7 @@ import time
 
 def tell(said, now):
     """Both by the Mac's clock, which is the simulator's too."""
-    for entry in said[-12:]:
+    for entry in said[-24:]:
         yield f"{now - entry['at']:.1f} s before the end: {entry['what']}"
 
 
