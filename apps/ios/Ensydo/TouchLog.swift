@@ -272,6 +272,7 @@ enum FocusLog {
       private weak var on: UIView?
       private var finger: UITouch?
       private var from = CGPoint.zero
+      private var seen: Set<String> = []
 
       override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -293,6 +294,7 @@ enum FocusLog {
         if let window { lists = Self.lists(in: window) }
         self.on = touch.view
         (finger, from) = (touch, touch.location(in: nil))
+        seen = []
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { Late.stall("touch") }
         last = now
         Stir.soon()
@@ -308,11 +310,6 @@ enum FocusLog {
       func ended(_ touch: UITouch, lifted: Bool) {
         guard let at = log.indices.last else { return }
         if lifted { RedrawLog.taken(off: on) }
-        if lifted {
-          log[at].by = (touch.gestureRecognizers ?? []).filter { [1, 2, 3].contains($0.state.rawValue) }.map {
-            "\($0.state.rawValue) \(_typeName(Swift.type(of: $0), qualified: false)) \($0.name ?? "-")"
-          }
-        }
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
         if let around = Around(touch) { tell(around, at) }
         Stir.after()
@@ -336,6 +333,12 @@ enum FocusLog {
         if let finger, log[at].path.count < 400 {
           let way = Double(finger.location(in: nil).y - from.y)
           if way != log[at].path.last?.last { log[at].path.append([now - log[at].down, way]) }
+        }
+        if let finger, log[at].by.count < 60 {
+          for one in finger.gestureRecognizers ?? [] where (1...3).contains(one.state.rawValue) {
+            let name = "\(_typeName(Swift.type(of: one), qualified: false)) \(one.name ?? "-") \(one.state.rawValue)"
+            if seen.insert(name).inserted { log[at].by.append(String(format: "%.2f ", now - log[at].down) + name) }
+          }
         }
         log[at].y = Double(lists.map(\.contentOffset.y).max() ?? 0)
         log[at].stall = max(log[at].stall, now - last - 0.02)

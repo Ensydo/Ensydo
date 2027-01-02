@@ -61,52 +61,61 @@ nonisolated extension TourTests {
   @MainActor func testTrialLateAgain() { late(["tap", "drop"], ["again"], [0.8, 1.2, 2], 2) }
 
   /// How slow a finger may be before iOS takes a scroll for a held row. With a standstill as it goes down too.
-  @MainActor private func slow(_ rounds: Int, _ ways: [(CGFloat, Double)]) {
-    struct Said: Decodable { let down: Double; let lifted: Double?; let path: [[Double]]; let y: Double; let stall: Double
-      let by: [String]
+  /// The five drags of testTitleMoves again and again, its looks at the page between them too.
+  @MainActor private func again(_ rounds: Int, _ first: CGFloat, _ second: CGFloat) {
+    struct Said: Decodable {
+      let down: Double, reached: Double, stall: Double, y: Double
+      let lifted: Double?, up: Double?
+      let path: [[Double]], by: [String]
     }
     func last() -> Said? {
       let data = (try? Data(contentsOf: URL(filePath: "/tmp/ensydo-touches.json"))) ?? Data()
       return (try? JSONDecoder().decode([Said].self, from: data))?.last
     }
+    try? FileManager.default.removeItem(atPath: "/tmp/ensydo-late.txt")
     let app = XCUIApplication()
     app.launchArguments = [
       "-demo", "YES", "-long", "YES", "-list", "Moving to the new flat", "-density", "normal",
     ]
-    app.start()
-    XCTAssert(app.staticTexts["page title"].firstMatch.waitForExistence(timeout: 20))
-    Thread.sleep(forTimeInterval: 1.5)
-    try? "none 0 once".write(toFile: "/tmp/ensydo-late.txt", atomically: true, encoding: .utf8)
-    func drag(_ way: CGFloat, _ speed: CGFloat) {
-      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6))
-      from.press(
-        forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: way)),
-        withVelocity: XCUIGestureVelocity(rawValue: speed), thenHoldForDuration: 0.4)
-      Thread.sleep(forTimeInterval: 0.8)
-    }
-    drag(-150, 200)
     for round in 0..<rounds {
-      for number in 0..<ways.count {
-        let (speed, stall) = ways[(number + (round * 7 / 3)) % ways.count]
-        let before = last()
-        try? "touch \(stall) once".write(toFile: "/tmp/ensydo-late.txt", atomically: true, encoding: .utf8)
-        drag((before?.y ?? 0) > 60 ? 70 : -70, speed)
-        guard let now = last(), now.down != before?.down else {
-          print(" | SLOW \(speed) \(stall) no touch")
-          continue
+      app.start()
+      let title = app.staticTexts["page title"].firstMatch
+      XCTAssert(title.waitForExistence(timeout: 20))
+      Thread.sleep(forTimeInterval: 1.5)
+      for speed in round % 2 == 0 ? [first, second] : [second, first] {
+        for (number, way) in [CGFloat(-36), -120, -200, 200, 180].enumerated() {
+          let before = last()
+          let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6))
+          from.press(
+            forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: way)),
+            withVelocity: XCUIGestureVelocity(rawValue: speed), thenHoldForDuration: 0.4)
+          Thread.sleep(forTimeInterval: 0.4)
+          _ = title.frame
+          _ = title.frame
+          let head = " | AGAIN \(Int(speed)) \(number + 1) "
+          guard let now = last(), now.down != before?.down else {
+            print(head + "no touch")
+            continue
+          }
+          let start = now.path.first { $0[1] != 0 }?[0] ?? -1
+          let ten = now.path.first { abs($0[1]) >= 10 }?[0] ?? -1
+          var gap = 0.0
+          for (one, next) in zip(now.path, now.path.dropFirst()) where one[0] < 1 {
+            gap = max(gap, next[0] - one[0])
+          }
+          print(
+            head + (now.lifted.map { String(format: "LIFTED %.2f", $0 - now.down) } ?? "SCROLLED")
+              + String(
+                format: " late %.3f first %.2f ten %.2f gap %.2f stall %.2f y %.0f ",
+                now.reached - now.down, start, ten, gap, now.stall, now.y)
+              + now.by.joined(separator: ", "))
+          if now.lifted != nil {
+            print(" | AGAIN   path " + now.path.map { String(format: "%.2f:%.0f", $0[0], $0[1]) }.joined(separator: " "))
+          }
         }
-        let ten = now.path.first { abs($0[1]) >= 10 }?[0] ?? -1
-        let first = now.path.first { $0[1] != 0 }?[0] ?? -1
-        let lifted = now.lifted.map { String(format: "LIFTED %.2f", $0 - now.down) } ?? "SCROLLED"
-        print(
-          " | SLOW \(Int(speed)) \(stall) \(lifted) "
-            + String(format: "first %.2f ten %.2f stall %.2f y %.0f ", first, ten, now.stall, now.y)
-            + now.by.joined(separator: ", "))
       }
     }
   }
-
-  @MainActor func testTrialSlow() { slow(32, [(40, 0), (120, 0)]) }
-  @MainActor func testTrialSlowOthers() { slow(8, [(20, 0), (60, 0), (80, 0), (200, 0)]) }
-  @MainActor func testTrialSlowStill() { slow(10, [(40, 0.3), (120, 0.3), (120, 0.6), (400, 0.6), (400, 1)]) }
+  @MainActor func testTrialAgainOne() { again(14, 40, 120) }
+  @MainActor func testTrialAgainTwo() { again(14, 120, 40) }
 }
