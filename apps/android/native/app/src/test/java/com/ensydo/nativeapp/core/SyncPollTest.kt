@@ -2,11 +2,13 @@ package com.ensydo.nativeapp.core
 
 import com.ensydo.nativeapp.core.SyncPoll.Companion.BACKOFF_MS
 import com.ensydo.nativeapp.core.SyncPoll.Companion.CATCH_UP_SPREAD_MS
+import com.ensydo.nativeapp.core.SyncPoll.Companion.ONLINE_ANSWER_MS
 import com.ensydo.nativeapp.core.SyncPoll.Companion.ONLINE_MS
 import com.ensydo.nativeapp.core.SyncPoll.Companion.ONLINE_RETRY_MS
 import com.ensydo.nativeapp.core.SyncPoll.Companion.STALE_MS
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -15,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The web's sync-poll.test.ts. */
@@ -124,6 +127,104 @@ class SyncPollTest {
         // That one failed as well: soon again, not at once.
         assertEquals(ONLINE_RETRY_MS, poll.delay)
         poll.stop()
+    }
+
+    /** Each sync asks one request, which hangs until it's given up or [answer]ed. */
+    private class Hanging(scope: TestScope) {
+        val requests = mutableListOf<Unanswered>()
+        /** An unlock or a log-out runs: its sync is waited for. */
+        var accountFlow = false
+        private val ends = mutableListOf<CompletableDeferred<Boolean>>()
+        val syncs get() = requests.size
+        val poll = SyncPoll(scope, {
+            requests += Unanswered()
+            CompletableDeferred<Boolean>().also { ends += it }.await()
+        }, random = { 0.5 }, now = { scope.testScheduler.currentTime }, unanswered = { if (accountFlow) null else requests.lastOrNull() }, io = StandardTestDispatcher(scope.testScheduler))
+
+        /** Its answer begins and the sync ends well; false when the request was given up before. */
+        fun answer(n: Int) = requests[n].over().also { ends[n].complete(it) }
+    }
+
+    // @feature:sync.live
+    /** VPnHgBvN: what was asked over the lost network hangs until its time is up, a minute later. */
+    @Test
+    fun backOnlineARequestThatHangsIsGivenUpAndOnlyThatOne() = runTest {
+        val s = Hanging(this)
+        s.poll.run()
+        runCurrent()
+        s.poll.online()
+        after(ONLINE_ANSWER_MS - 1)
+        assertEquals(1, s.syncs)
+        after(1)
+        assertFalse(s.answer(0))
+        runCurrent()
+        // The next sync, at once. It started on the new network: it may take its time.
+        assertEquals(2, s.syncs)
+        after(10 * ONLINE_ANSWER_MS)
+        assertTrue(s.answer(1))
+        runCurrent()
+        assertEquals(2, s.syncs)
+        s.poll.stop()
+    }
+
+    @Test
+    fun backOnlineTwiceInQuickSuccessionGivesUpOneRequestInItsTime() = runTest {
+        val s = Hanging(this)
+        s.poll.run()
+        runCurrent()
+        s.poll.online()
+        after(ONLINE_ANSWER_MS / 2)
+        s.poll.online()
+        after(ONLINE_ANSWER_MS / 2)
+        // Counted from the first time, not put off by the second.
+        assertFalse(s.answer(0))
+        runCurrent()
+        assertEquals(2, s.syncs)
+        after(10 * ONLINE_ANSWER_MS)
+        assertTrue(s.answer(1))
+        s.poll.stop()
+    }
+
+    @Test
+    fun backOnlineASlowAnswerThatBeginsInTimeIsUsed() = runTest {
+        val s = Hanging(this)
+        s.poll.run()
+        runCurrent()
+        s.poll.online()
+        after(ONLINE_ANSWER_MS - 1)
+        assertTrue(s.answer(0))
+        runCurrent()
+        // The one for what came meanwhile, which isn't given up either.
+        assertEquals(2, s.syncs)
+        after(10 * ONLINE_ANSWER_MS)
+        assertTrue(s.answer(1))
+        s.poll.stop()
+    }
+
+    @Test
+    fun anAccountFlowThatStartsMeanwhileKeepsTheRequest() = runTest {
+        val s = Hanging(this)
+        s.poll.run()
+        runCurrent()
+        s.poll.online()
+        after(ONLINE_ANSWER_MS - 1)
+        s.accountFlow = true
+        after(10 * ONLINE_ANSWER_MS)
+        assertTrue(s.answer(0))
+        s.poll.stop()
+    }
+
+    /** A log-out stops the poll and syncs itself: nothing of it is given up. */
+    @Test
+    fun stoppedNothingIsGivenUpAnyMore() = runTest {
+        val s = Hanging(this)
+        s.poll.run()
+        runCurrent()
+        s.poll.online()
+        after(ONLINE_ANSWER_MS / 2)
+        s.poll.stop()
+        after(10 * ONLINE_ANSWER_MS)
+        assertTrue(s.answer(0))
     }
 
     @Test

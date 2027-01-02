@@ -789,6 +789,52 @@ class AccountInboxTest {
         until("a sync after the failed one") { (pulls() > before).also { out -> if (!out) vm.sync() } }
     }
 
+    // @feature:sync.live
+    /** The network went while a pull was out: back again, the next sync waited a minute for the one that hung (VPnHgBvN). */
+    @Test
+    fun backOnlineAPullThatHangsDoesntHoldUpTheNextSync() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        until("synced") { vm.states.value.browse?.inbox != null && vm.states.value.syncStatus == "idle" }
+        settle()
+        until("synced") { vm.states.value.syncStatus == "idle" }
+        val hanging = server.hangNextPull()
+        vm.sync()
+        until("a pull that hangs") { hanging.asked }
+        val pushed = server.pushed
+        assertTrue(vm.addTask("Buy milk today", inbox = true))
+        until("its task") { today(vm) }
+        vm.online()
+        until("its task on the server") { server.pushed > pushed && vm.states.value.syncStatus == "idle" }
+        assertTrue(hanging.closed)
+    }
+
+    // @feature:account.logout
+    /** Logged out while it hangs: the log-out's sync and what it waits for aren't given up. */
+    @Test
+    fun aPullThatHangsIsLeftToTheLogOut() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        until("synced") { vm.states.value.browse?.inbox != null && vm.states.value.syncStatus == "idle" }
+        settle()
+        until("synced") { vm.states.value.syncStatus == "idle" }
+        val hanging = server.hangNextPull()
+        vm.sync()
+        until("a pull that hangs") { hanging.asked }
+        vm.online()
+        vm.logout()
+        vm.online()
+        // (The main thread's clock: well past the time a hung one gets.)
+        repeat(20) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+            Thread.sleep(20)
+        }
+        assertFalse(hanging.closed)
+        hanging.letGo()
+        until("logged out") { vm.states.value.phase == Phase.SignedOut }
+        assertFalse(hanging.closed)
+    }
+
     private fun today(vm: AppViewModel) = vm.states.value.browse?.smart?.any { it.view == "today" && it.today == 1 } == true
 
     /** The account's own log-in: its unsynced task is there, and goes up. */
@@ -1135,6 +1181,38 @@ private class NewAccountServer : AutoCloseable {
     @Volatile
     var hold: java.util.concurrent.CountDownLatch? = null
 
+    /** One pull that gets no answer until [letGo]; [closed]: the phone hung up on it. */
+    class Hanging {
+        @Volatile
+        var asked = false
+
+        @Volatile
+        var closed = false
+        private val go = java.util.concurrent.CountDownLatch(1)
+
+        fun letGo() = go.countDown()
+
+        /** False when the phone hung up. */
+        fun wait(s: Socket): Boolean {
+            asked = true
+            s.soTimeout = 20
+            while (go.count > 0) {
+                try {
+                    if (s.getInputStream().read() < 0) closed = true
+                } catch (_: java.net.SocketTimeoutException) {
+                } catch (_: java.io.IOException) {
+                    closed = true
+                }
+                if (closed) return false
+            }
+            return true
+        }
+    }
+
+    private val hanging = java.util.concurrent.atomic.AtomicReference<Hanging?>()
+
+    fun hangNextPull() = Hanging().also(hanging::set)
+
     /** What the answer to `/me` waits for, if anything. */
     @Volatile
     var holdMe: java.util.concurrent.CountDownLatch? = null
@@ -1183,6 +1261,7 @@ private class NewAccountServer : AutoCloseable {
         asked += ask
         if (ask == "POST /auth/password/signup") signUps += String(body, Charsets.UTF_8)
         if (ask == "GET /me") holdMe?.await()
+        if (ask == "POST /sync/pull" && hanging.getAndSet(null)?.wait(s) == false) return
         val token = head["authorization"]?.removePrefix("Bearer ")
         val (status, answer) = when {
             token in refused && !ask.startsWith("POST /auth/") -> {
