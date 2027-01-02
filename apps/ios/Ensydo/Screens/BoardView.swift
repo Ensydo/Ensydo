@@ -256,7 +256,9 @@ struct BoardRoutines: View {
 
   var body: some View {
     BoardColumn(id: "routines", framed: framed) {
-      Heading(String(localized: "Routines"), hint: "\(routines.count)")
+      Heading(
+        String(localized: "Routines"), icon: .routines, iconColor: Tone.mutedForeground,
+        color: Tone.foreground, hint: "\(routines.count)")
     } cards: {
       ForEach(Array(routines.enumerated()), id: \.element.id) { at, routine in
         let card = BoardCard(framed: framed) { ListRoutineRow(routine: routine, today: today) }
@@ -329,6 +331,8 @@ struct BoardCards: View {
   let cards: [Board.Card]
   let options: ListOptions
   var showList = false
+  /// Its day's, above them. They stay where they are; let go on them, a card goes to the top.
+  var events: WeekEvents.Day?
   /// Its column.
   let end: String
   /// The card a dragged one would land above; a column's name: at its end.
@@ -343,6 +347,18 @@ struct BoardCards: View {
   @Environment(Picking.self) private var picking: Picking?
 
   var body: some View {
+    if let events {
+      let first = cards.first?.id
+      VStack(spacing: options.cards ? 6 : 0) {
+        EventRows(
+          chips: events.chips, rows: events.rows, today: events.days == 0, framed: options.cards)
+      }
+      .dropDestination(for: String.self) { ids, _ in
+        letGo(ids, before: first)
+      } isTargeted: {
+        target(first ?? end, $0)
+      }
+    }
     ForEach(cards) { card in
       BoardTask(card: card, options: options, showList: showList, fold: fold)
         .overlay(alignment: .top) { if over == card.id { Self.mark } }

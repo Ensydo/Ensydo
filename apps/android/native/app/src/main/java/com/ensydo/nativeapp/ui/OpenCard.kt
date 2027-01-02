@@ -120,9 +120,12 @@ private fun cardIn(b: Bundle): CardRequest? {
         list = b.getString("inList"),
         at = b.getString("date")?.let { CalendarSpot(it, int("minute"), int("end"), b.getBoolean("quarter")) },
         note = b.getBoolean("note"),
-        beside = b.getString("beside")?.let { id ->
-            Beside(id, b.getBoolean("before"), b.getString("group")?.let { PlusGroup(it, b.getString("groupDate"), b.getString("groupList"), b.getInt("groupPriority"), tag) })
-        }.takeIf { tag != null || !b.containsKey("groupTag") },
+        // (With no task beside, in an empty group, its id is null.)
+        beside = if (b.containsKey("beside") && (tag != null || !b.containsKey("groupTag"))) {
+            Beside(b.getString("beside"), b.getBoolean("before"), b.getString("group")?.let { PlusGroup(it, b.getString("groupDate"), b.getString("groupList"), b.getInt("groupPriority"), tag) })
+        } else {
+            null
+        },
         pinned = b.getBoolean("pinned"),
         inbox = b.getBoolean("inbox"),
         back = true,

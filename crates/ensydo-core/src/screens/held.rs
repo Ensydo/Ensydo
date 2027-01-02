@@ -123,6 +123,7 @@ pub(super) fn apply(
         (Some(Screen::SmartBoard(b)), Screen::SmartBoard(n)) => {
             // Back as a card in its column, as the board's rows are (Today's on its day).
             let on = (n.of == super::smart_board::SmartOf::Today).then_some(today);
+            let had: Vec<_> = n.columns.iter().map(|c| c.key.clone()).collect();
             let put = hold(
                 &b.columns,
                 &mut n.columns,
@@ -136,6 +137,10 @@ pub(super) fn apply(
                 |r| &r.task.id,
             );
             for c in &mut n.columns {
+                // Back with the card alone: a day that still has events never went.
+                if !had.contains(&c.key) {
+                    c.events = None;
+                }
                 let cards = c.rows.iter().filter(|r| r.depth == 0).count();
                 c.count = u32::try_from(cards).unwrap_or(u32::MAX);
             }

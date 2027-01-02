@@ -8,9 +8,9 @@
 //!
 //! The columns are the view's groups as its list layout arranges them, in that order; a card is
 //! a task with its subtasks under it. There's no Completed column: shown, completed tasks are in
-//! the columns. The day's (Today's) or the week's (Upcoming's) events above
-//! the columns are filled in by the screens' state, as Today's and Upcoming's own. What the shell
-//! keeps (the column width, dragging) isn't here.
+//! the columns. The calendars' events of the day (Today's) or the week (Upcoming's) are filled in
+//! by the screens' state ([`set_events`]): by date at the top of their day's column, else in a
+//! Schedule column before the others. What the shell keeps (the column width, dragging) isn't here.
 
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::tasks::{Obj, newest_done};
@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use super::Cx;
 use super::arrange::{GroupKey, Grouping, SORTINGS, ViewConfig, arrange};
 use super::board::{BoardColumn, ColumnKey};
-use super::calendars::{TodayEvents, UpcomingEvents};
+use super::calendars::ScheduleDay;
 use super::list::{DoneMode, ListLook, ListOptions, ListRow};
 use super::list_chips::Chips;
 use super::list_filter::{ListFilters, count_of, view_filters};
@@ -78,23 +78,22 @@ pub struct SmartBoard {
     pub options: ListOptions,
     /// The columns, in the view's order: Today's pinned, Overdue, the day's groups and This
     /// Evening ([`ColumnKey::Evening`]); another view's groups as `arrange` makes them. Only
-    /// groups with cards.
+    /// groups with cards, and by date the days with events.
     pub columns: Vec<BoardColumn>,
     /// How many completed tasks the view offers, before the filter (the Completed chip's count).
     pub done_count: u32,
     /// Whether the Completed chip is offered (not by a saved filter that picks by status).
     pub offers_done: bool,
-    /// Today's routines due today, those still to do first: the board's first column. Empty for
-    /// the other views.
+    /// Today's routines due today, those still to do first: a column before the tasks', after the
+    /// Schedule's. Empty for the other views.
     pub routines: Vec<RoutineRow>,
-    /// Today's: the calendars' events of the day, above the columns (`ScheduleBlock` with
-    /// `days={1}`), as Today's list has them; filled in by the screens' state.
+    /// The Schedule column, the board's first, while it isn't by date: the days with calendar
+    /// events (Today's one, Upcoming's week); empty, there's no such column ([`set_events`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub schedule: Vec<ScheduleDay>,
+    /// When one of the events ends (and shows as past): send a `tick` then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub day_events: Option<TodayEvents>,
-    /// Upcoming's: the calendars' events of the week by day, above the columns (`ScheduleBlock`
-    /// with `days={7}`); filled in by the screens' state.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub week_events: Option<UpcomingEvents>,
+    pub events_change_at: Option<i64>,
     /// A tag's board: the tag's colour, as its list's ([`super::views::ViewScreen::tag_color`]);
     /// filled in by the screens' state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -255,6 +254,7 @@ pub(super) fn build_from(
                 count: u32::try_from(tasks.len()).unwrap_or(u32::MAX),
                 rows: rows_of,
                 list_name: list,
+                events: None,
             }
         })
         .collect();
@@ -284,11 +284,89 @@ pub(super) fn build_from(
         done_count,
         offers_done,
         routines,
-        day_events: None,
-        week_events: None,
+        schedule: Vec::new(),
+        events_change_at: None,
         tag_color: None,
         filters,
     })
+}
+
+/// Where column `key` of a board by date goes: Pinned, Overdue, the days in order, Later, No
+/// date, This Evening (the web's `dayRank`).
+fn day_rank(key: &ColumnKey) -> (u8, &str) {
+    match key {
+        ColumnKey::Group { group } => match group {
+            GroupKey::Pinned => (0, ""),
+            GroupKey::Overdue => (1, ""),
+            GroupKey::Day { date, .. } => (2, date),
+            GroupKey::Later => (3, ""),
+            GroupKey::NoDate => (4, ""),
+            _ => (5, ""),
+        },
+        _ => (5, ""),
+    }
+}
+
+/// Puts the calendars' events of `days` (those with any, in order) on board `b` (aANPPMy5): by
+/// date each day's at the top of that day's column (a day without tasks gets a column for them,
+/// which goes again with them), else all in the Schedule column. `change_at`: when one of them
+/// ends. Whether the board changed.
+pub(super) fn set_events(
+    b: &mut SmartBoard,
+    days: Vec<ScheduleDay>,
+    change_at: Option<i64>,
+) -> bool {
+    let by_date = b.options.group == Grouping::Due;
+    let same = if by_date {
+        b.schedule.is_empty() && b.columns.iter().filter_map(|c| c.events.as_ref()).eq(&days)
+    } else {
+        b.schedule == days
+    };
+    if same && b.events_change_at == change_at {
+        return false;
+    }
+    b.events_change_at = change_at;
+    if same {
+        return true;
+    }
+    if !by_date {
+        b.schedule = days;
+        return true;
+    }
+    b.schedule.clear();
+    b.columns.retain_mut(|c| {
+        c.events = None;
+        !c.rows.is_empty()
+    });
+    for d in days {
+        let key = ColumnKey::Group {
+            group: GroupKey::Day {
+                date: d.date.clone(),
+                days: d.days,
+            },
+        };
+        let at = b
+            .columns
+            .partition_point(|c| day_rank(&c.key) < day_rank(&key));
+        if let Some(c) = b.columns.get_mut(at)
+            && day_rank(&c.key) == day_rank(&key)
+        {
+            c.events = Some(d);
+            continue;
+        }
+        b.columns.insert(
+            at,
+            BoardColumn {
+                key,
+                rows: Vec::new(),
+                count: 0,
+                list_name: None,
+                drops: true,
+                events: Some(d),
+            },
+        );
+    }
+    true
 }
 
 /// How deep subtasks go under a card at most (a loop in the records ends there).

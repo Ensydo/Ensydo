@@ -8,6 +8,7 @@ import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.routines.ListRoutine
+import com.ensydo.nativeapp.screens.upcoming.ScheduleDay
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,7 +35,12 @@ data class BoardColumn(
     val group: String? = null,
     /** On a smart view's board: a card of another column can be let go in it (the core's `drops`). */
     val drops: Boolean = false,
+    /** On a smart view's board by date: its day's calendar events, above its cards; not in [count]. */
+    val events: ScheduleDay? = null,
 ) {
+    /** The first card's place in the column's lazy list: after the events, which are one item. */
+    val first: Int get() = if (events == null) 0 else 1
+
     /** A new task's section in this column (`""`: none), null for a group's. */
     val section: String? get() = when {
         part == "none" -> ""
@@ -61,7 +67,12 @@ data class BoardModel(
     val doneColumn: Boolean,
     /** The list's routines (the core's `routines`): none while the filter's Types hides them. */
     val routines: List<ListRoutine> = emptyList(),
+    /** A smart view's: the calendars' events in a Schedule column, before all others; none when they're in their days' columns. */
+    val schedule: List<ScheduleDay> = emptyList(),
 ) {
+    /** There's nothing to show a column for. */
+    val empty: Boolean get() = columns.isEmpty() && routines.isEmpty() && schedule.isEmpty()
+
     companion object {
         fun parse(json: JSONObject): BoardModel {
             val linked = RowRefs.of(json)

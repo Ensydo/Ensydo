@@ -1010,6 +1010,20 @@ pub struct TodayEvents {
     pub next_change_at: Option<i64>,
 }
 
+impl TodayEvents {
+    /// As a board has them ([`super::smart_board::set_events`]): the day `today` with its events
+    /// (none without any), and when one of them ends.
+    pub(super) fn into_days(self, today: &str) -> (Vec<ScheduleDay>, Option<i64>) {
+        let day = (self.count > 0).then(|| ScheduleDay {
+            date: today.to_owned(),
+            days: 0,
+            chips: self.chips,
+            rows: self.rows,
+        });
+        (day.into_iter().collect(), self.next_change_at)
+    }
+}
+
 /// A day of Upcoming's schedule (`ScheduleBlock`'s `byDay` entry): its events as Today's, seen
 /// from that day.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

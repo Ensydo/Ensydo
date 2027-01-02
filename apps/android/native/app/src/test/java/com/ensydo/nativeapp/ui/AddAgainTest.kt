@@ -88,6 +88,8 @@ class AddAgainTest {
         assertEquals("upcoming", day.getJSONObject("view").getString("from"))
         assertEquals("2026-12-17", day.getJSONObject("group").getString("date"))
         assertEquals("a", day.getJSONObject("beside").getString("id"))
+        // In a day with no task yet (only calendar events): the group alone.
+        assertFalse(addedFromJson(Route.Upcoming, null, null, null, Beside(null, false, PlusGroup("day", date = "2026-12-17"))).has("beside"))
         assertEquals("work", PlusGroup("list", listId = "work").json().getString("id"))
         assertEquals("area", addedFromJson(Route.Area("x"), null, null, null, null).getString("from"))
         // In its Pinned: pinned, in no section; not pinned elsewhere.

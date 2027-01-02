@@ -11,13 +11,15 @@ struct EventRows: View {
   var part: DropPart?
   /// Nothing of the day comes below them.
   var last = false
+  /// On a board whose tasks are cards, they are too.
+  var framed = false
 
   var body: some View {
-    ForEach(chips) { EventRowView(event: $0).takesTask(place($0)).pageRow() }
+    ForEach(chips) { EventRowView(event: $0, framed: framed).takesTask(place($0)).pageRow() }
     ForEach(rows) { event in
       VStack(spacing: 0) {
-        if today { NowAbove(event: event, rows: rows) }
-        EventRowView(event: event)
+        if today { NowAbove(event: event, rows: rows, framed: framed) }
+        EventRowView(event: event, framed: framed)
       }
       .takesTask(place(event))
       .pageRow()
@@ -35,12 +37,14 @@ struct EventRows: View {
 private struct NowAbove: View {
   let event: EventRow
   let rows: [EventRow]
+  let framed: Bool
 
   var body: some View {
     TimelineView(.everyMinute) { time in
       if rows.next(after: Int64(time.date.timeIntervalSince1970 * 1000)) == event.key {
         Capsule().fill(Tone.today).frame(height: 2)
-          .padding(.leading, 46).padding(.trailing, 16)
+          .padding(.leading, framed ? 4 : 46).padding(.trailing, framed ? 4 : 16)
+          .padding(.bottom, framed ? 6 : 0)
       }
     }
     .accessibilityHidden(true)
@@ -48,33 +52,20 @@ private struct NowAbove: View {
 }
 
 /// An event's row, like a task's: its calendar's dot in the checkbox's place (hollow when it
-/// leaves the time free), a camera for a call, its time at the end. A tap opens its sheet.
+/// leaves the time free), a camera for a call, its time at the end. On a card, its calendar's
+/// colour is a bar and the time under the title. A tap opens its sheet.
 private struct EventRowView: View {
   let event: EventRow
+  let framed: Bool
   @Environment(OpenCard.self) private var card
 
   var body: some View {
     Button { card.event = .init(id: event.key) } label: {
-      HStack(spacing: 0) {
-        dot.frame(width: 8, height: 8).padding(.leading, 4).frame(width: 30, alignment: .leading)
-        Text(event.title.isEmpty ? String(localized: "Untitled") : event.title)
-          .type(Typography.rowTitle)
-          .foregroundStyle(Tone.foreground)
-          .strikethrough(event.past)
-          .lineLimit(1)
-        Spacer(minLength: 8)
-        if event.joinUrl != nil {
-          Glyph(.video, 14).foregroundStyle(Tone.mutedForeground).padding(.trailing, 8)
-            .accessibilityLabel("Video call")
-        }
-        Text(Words.time(event.time)).type(Typography.xs).monospacedDigit()
-          .foregroundStyle(Tone.mutedForeground)
-          .lineLimit(1).layoutPriority(1)
+      if framed {
+        onCard.background(Tone.cardsCard, in: .rect(cornerRadius: 8, style: .continuous))
+      } else {
+        row
       }
-      .opacity(event.past ? 0.55 : 1)
-      .padding(.horizontal, 16)
-      .frame(minHeight: 44)
-      .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .accessibilityElement(children: .combine)
@@ -83,9 +74,63 @@ private struct EventRowView: View {
     .pageRow()
   }
 
-  @ViewBuilder private var dot: some View {
+  private var row: some View {
+    HStack(spacing: 0) {
+      mark(Circle()).frame(width: 8, height: 8)
+        .padding(.leading, 4).frame(width: 30, alignment: .leading)
+      title.lineLimit(1)
+      Spacer(minLength: 8)
+      camera.padding(.trailing, 8)
+      time.layoutPriority(1)
+    }
+    .opacity(event.past ? 0.55 : 1)
+    .padding(.horizontal, 16)
+    .frame(minHeight: 44)
+    .contentShape(.rect)
+  }
+
+  private var onCard: some View {
+    HStack(spacing: 8) {
+      VStack(alignment: .leading, spacing: 0) {
+        title.lineLimit(2).multilineTextAlignment(.leading)
+        time
+      }
+      Spacer(minLength: 0)
+      camera
+    }
+    .padding(.leading, 14)
+    .overlay(alignment: .leading) {
+      mark(RoundedRectangle(cornerRadius: 2, style: .continuous)).frame(width: 4)
+    }
+    .opacity(event.past ? 0.55 : 1)
+    .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 8)
+    .frame(minHeight: 44)
+    .contentShape(.rect)
+  }
+
+  private var title: some View {
+    Text(event.title.isEmpty ? String(localized: "Untitled") : event.title)
+      .type(Typography.rowTitle)
+      .foregroundStyle(Tone.foreground)
+      .strikethrough(event.past)
+  }
+
+  private var time: some View {
+    Text(Words.time(event.time)).type(Typography.xs).monospacedDigit()
+      .foregroundStyle(Tone.mutedForeground)
+      .lineLimit(1)
+  }
+
+  @ViewBuilder private var camera: some View {
+    if event.joinUrl != nil {
+      Glyph(.video, 14).foregroundStyle(Tone.mutedForeground).accessibilityLabel("Video call")
+    }
+  }
+
+  /// Its calendar's colour.
+  @ViewBuilder private func mark(_ shape: some InsettableShape) -> some View {
     let color = Tints.color(event.color)
-    if event.free { Circle().strokeBorder(color, lineWidth: 1) } else { Circle().fill(color) }
+    if event.free { shape.strokeBorder(color, lineWidth: 1) } else { shape.fill(color) }
   }
 }
 

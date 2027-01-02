@@ -105,6 +105,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             let event_ended = s.shown.values().any(|v| match v {
                 Screen::Today(t) => t.events.next_change_at.is_some_and(|at| at <= now_ms),
                 Screen::Upcoming(u) => u.events.next_change_at.is_some_and(|at| at <= now_ms),
+                Screen::SmartBoard(b) => b.events_change_at.is_some_and(|at| at <= now_ms),
                 Screen::Tiles(t) => t.next_change_at.is_some_and(|at| at <= now_ms),
                 _ => false,
             });

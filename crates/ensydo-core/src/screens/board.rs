@@ -19,6 +19,7 @@ use super::arrange::{
     BOARD_GROUPINGS, DoneColumn, GroupKey, Grouping, Sorting, ViewConfig, arrange_unpinned,
     sort_tasks,
 };
+use super::calendars::ScheduleDay;
 use super::list::{DoneMode, ListLook, ListOptions, ListRow, Section, blocks, sections_of, text};
 use super::row::{Row, Rows};
 
@@ -66,6 +67,10 @@ pub struct BoardColumn {
     /// it by its columns' keys.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub drops: bool,
+    /// Its day's calendar events, above its cards, on a smart view's board by date
+    /// ([`super::smart_board::set_events`]). They aren't cards: `count` leaves them out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub events: Option<ScheduleDay>,
 }
 
 /// A list's board.
@@ -204,6 +209,7 @@ pub(super) fn build_with(
         rows: cards.into_iter().flatten().collect(),
         list_name: None,
         drops: false,
+        events: None,
     };
 
     let columns = if group == Grouping::Section {
