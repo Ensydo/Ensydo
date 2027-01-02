@@ -193,6 +193,49 @@ test('phone: + dropped into a section after Go to writes the task there, and it 
   await ctx.close();
 });
 
+// (Also where the line that adds a task is, under each section's last row: 2JC2PLrP. Unlike a
+// dragged row, + goes where its outline is nearest the finger: above a row down to its bottom edge.)
+// @feature:tasks.add-drag-plus
+test("phone: + dropped on a section's first or last row goes above it, under the row below it", async ({
+  browser,
+}) => {
+  const { ctx, a } = await phone(browser, 'e2e-drop-halves');
+  const f = await fingers(ctx, a);
+  const card = a.getByTestId('new-task-card');
+  await goTo(a, f, 'Todo');
+  const drops = [
+    ['Todo 1', 0.25, 'Upper 1'],
+    ['Todo 1', 0.75, 'Lower 1'],
+    ['Todo 1', 1.25, 'Under 1'],
+    ['Todo 3', 0.25, 'Upper 3'],
+    ['Todo 3', 0.75, 'Lower 3'],
+    ['Todo 3', 1.25, 'Under 3'],
+  ] as const;
+  for (const [onto, at, name] of drops) {
+    await barBack(a);
+    await f.dragAdd(async () => {
+      const r = (await tasks(a).filter({ hasText: onto }).boundingBox())!;
+      return { x: r.x + r.width / 2, y: r.y + r.height * at };
+    });
+    await expect(card.getByLabel('Title')).toBeFocused();
+    await a.keyboard.type(name);
+    await a.keyboard.press('Enter');
+    await expect(card).toHaveCount(0);
+  }
+  await expect(inSection(a, 'Todo')).toHaveText([
+    'Upper 1',
+    'Lower 1',
+    'Todo 1',
+    'Under 1',
+    'Todo 2',
+    'Upper 3',
+    'Lower 3',
+    'Todo 3',
+    'Under 3',
+  ]);
+  await ctx.close();
+});
+
 // @feature:tasks.add-drag-plus
 test("phone: + dragged on even when its touch stops reaching it (the capture lost), and it doesn't stay stuck", async ({
   browser,
