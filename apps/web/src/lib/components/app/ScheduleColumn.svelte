@@ -37,6 +37,7 @@
       section={null}
       label={m.schedule()}
       icon={CalendarDays}
+      iconClass="text-muted-foreground"
       count={eventCount(days)}
       collapsed={false}
       horizontal
