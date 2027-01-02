@@ -166,6 +166,53 @@ nonisolated extension TourTests {
     look(0.5)
   }
 
+  /// TRIAL, never lands: does Shift + / reach the page with its Shift? `typeKey` with the modifier in
+  /// one launch, Shift held on its own around the key in the next.
+  @MainActor func testShiftSlash() {
+    struct Entry: Decodable { let at: Double; let what: String }
+    func said() -> [Entry] {
+      guard let log = try? Data(contentsOf: URL(filePath: "/tmp/ensydo-focus.json")) else { return [] }
+      return ((try? JSONDecoder().decode([Entry].self, from: log)) ?? []).filter { $0.what.hasPrefix("the page got") }
+    }
+    let start = Date.now
+    var tried = [0, 0]
+    var wrong = [0, 0]
+    var turn = 0
+    while Date.now.timeIntervalSince(start) < 27 * 60 {
+      let held = turn % 2
+      turn += 1
+      let app = XCUIApplication()
+      app.launchArguments = ["-demo", "YES", "-tab", "today", "-keyboard", "YES", "-toast", "20"]
+      app.terminate()
+      try? FileManager.default.removeItem(atPath: "/tmp/ensydo-focus.json")
+      app.start()
+      guard app.buttons["check Water the plants"].waitForExistence(timeout: 30) else {
+        print(" | shift: launch \(turn): no Today")
+        continue
+      }
+      for press in 1...8 {
+        let before = said().count
+        if held == 1 {
+          XCUIElement.perform(withKeyModifiers: .shift) { app.typeKey("/", modifierFlags: []) }
+        } else {
+          app.typeKey("/", modifierFlags: .shift)
+        }
+        let there = app.staticTexts["keys"].waitForExistence(timeout: 6)
+        let got = said().dropFirst(before).map(\.what).joined(separator: "; ")
+        tried[held] += 1
+        if !there { wrong[held] += 1 }
+        print(" | shift: launch \(turn), press \(press), \(held == 1 ? "held" : "flag"): \(there ? "overview" : "NONE"): \(got)")
+        guard there else { break }
+        escape()
+        guard app.staticTexts["keys"].waitForNonExistence(timeout: 10) else {
+          print(" | shift: launch \(turn): Escape didn't close it")
+          break
+        }
+      }
+    }
+    print(" | shift: flag \(wrong[0]) wrong of \(tried[0]), held \(wrong[1]) wrong of \(tried[1])")
+  }
+
   /// Escape on the connected keyboard. The simulator loses `typeKey(.escape)`, and `.return` too (as
   /// "\n" that one arrives), before the app hears of it. So it's sent as XCUIDevice sends its own
   /// buttons: usage 0x29 of the keyboard's page.
