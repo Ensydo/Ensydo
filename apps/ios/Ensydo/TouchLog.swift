@@ -63,7 +63,7 @@ enum Stir {
 /// With `-touches YES`, for the tests and in the simulator only: when a field was to have the focus, had
 /// it and lost it, and when the keyboard came and went, in `/tmp/ensydo-focus.json`. A missing keyboard
 /// says so whether the app never asked or iOS took it away. And how far pasting into a note came. Times
-/// only, no field's words and nothing of what's pasted.
+/// only, no field's words and nothing of what's pasted; of the page's own keys, / and ?.
 enum FocusLog {
   static func asked() {
     #if targetEnvironment(simulator)
@@ -75,6 +75,20 @@ enum FocusLog {
   static func keys() {
     #if targetEnvironment(simulator)
       say("taken for the page's keys")
+    #endif
+  }
+
+  /// A connected keyboard's key as iOS gave it to the page: a test whose Shift + / opened the search
+  /// says whether Shift came. Of the letter only whether it's one of these two; never one typed in a field.
+  static func key(_ key: UIKey) {
+    #if targetEnvironment(simulator)
+      let letter =
+        switch key.characters {
+        case "/": "/"
+        case "?": "?"
+        default: "another key"
+        }
+      say("the page got \(letter), \(key.modifierFlags.contains(.shift) ? "with" : "without") Shift")
     #endif
   }
 
