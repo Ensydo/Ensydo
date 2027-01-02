@@ -1549,6 +1549,10 @@ fun TaskCardOverlay(
                                         keptFields.switchChecklist(tap.on, { notesSettled[0]?.invoke() }, onDraftChecklist)
                                     }
                                     is ChecklistTap.Add -> draftOpen += DraftLine("d${draftCount++}", tap.text.trim())
+                                    is ChecklistTap.AddBelow -> {
+                                        val above = draftOpen.indexOfFirst { it.id == tap.after }
+                                        draftOpen.add(if (tap.after == null) 0 else if (above < 0) draftOpen.size else above + 1, DraftLine(tap.line, tap.text.trim()))
+                                    }
                                     is ChecklistTap.Tick -> {
                                         val (from, to) = if (tap.done) draftOpen to draftDone else draftDone to draftOpen
                                         val i = from.indexOfFirst { it.id == tap.line }
