@@ -13,7 +13,7 @@ use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
 use serde_json::Value;
 
-use crate::markdown::{Origins, classify, parse, rows_for};
+use crate::markdown::{Origins, classify, is_app, parse, rows_for};
 
 /// The tasks a screen's titles link to, as the shell last read it.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -98,7 +98,8 @@ fn each_links(v: &mut Value, f: &mut impl FnMut(&mut Vec<Value>)) {
 }
 
 /// A screen's JSON for the shell with its title links to the server's tasks marked (`task`, the
-/// code, and `bare`, whether the chip shows the task's title) and those tasks (`linkedTasks`),
+/// code, and `bare`, whether the chip shows the task's title; `app`: the app opens it itself, one
+/// of the server's tasks or lists) and those tasks (`linkedTasks`),
 /// and what its chips name; as it is, and nothing, when no title in it and not its description
 /// links to one. Only a JSON with title links or a description that may have one is read again.
 ///
@@ -118,13 +119,17 @@ pub(super) fn with_linked_tasks(
     let origins = Origins::of(server.unwrap_or_default());
     let mut v: Value = serde_json::from_str(&json)?;
     let mut codes: Vec<String> = Vec::new();
+    let mut app = false;
     each_links(&mut v, &mut |links| {
         for link in links.iter_mut().filter_map(Value::as_object_mut) {
             let text = link.get("text").and_then(Value::as_str).unwrap_or_default();
             let url = link.get("url").and_then(Value::as_str).unwrap_or_default();
-            let (_, Some(code), bare) = classify(url, text, &origins) else {
-                continue;
-            };
+            let (_, task, bare) = classify(url, text, &origins);
+            if is_app(Some(url), &origins) {
+                link.insert("app".into(), true.into());
+                app = true;
+            }
+            let Some(code) = task else { continue };
             link.insert("bare".into(), bare.into());
             link.insert("task".into(), code.clone().into());
             if !codes.contains(&code) {
@@ -146,6 +151,11 @@ pub(super) fn with_linked_tasks(
         }
     }
     if codes.is_empty() {
+        let json = if app {
+            serde_json::to_string(&v)?
+        } else {
+            json
+        };
         return Ok((json, None));
     }
     let mut linked = Linked::default();

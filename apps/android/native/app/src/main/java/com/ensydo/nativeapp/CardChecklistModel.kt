@@ -1,12 +1,17 @@
 package com.ensydo.nativeapp
 
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.notes.NoteLink
+import com.ensydo.nativeapp.notes.NotesModel
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A line of a task's checklist, from the core's task card (crates/ensydo-core/src/screens/task.rs `CheckItem`). */
+/**
+ * A line of a task's checklist, from the core's task card (crates/ensydo-core/src/screens/task.rs `CheckItem`).
+ * [links]: the links in its text, as a title's; null: not read yet (a new task's, which the core doesn't have).
+ */
 @Immutable
-data class CheckLine(val id: String, val text: String, val done: Boolean)
+data class CheckLine(val id: String, val text: String, val done: Boolean, val links: List<NoteLink>? = null)
 
 /**
  * A task's checklist as its card shows it (the core's `TaskCard`): its open lines and its done
@@ -32,8 +37,14 @@ data class CardChecklist(
         )
 
         private fun lines(a: JSONArray?) =
-            a?.let { List(it.length()) { i -> it.getJSONObject(i).let { l -> CheckLine(l.getString("id"), l.optString("text"), l.optBoolean("done")) } } }
-                ?: emptyList()
+            a?.let { List(it.length()) { i -> line(it.getJSONObject(i)) } } ?: emptyList()
+
+        private fun line(l: JSONObject) = CheckLine(
+            l.getString("id"),
+            l.optString("text"),
+            l.optBoolean("done"),
+            l.optJSONArray("titleLinks")?.let(NotesModel::parseTitleLinks) ?: emptyList(),
+        )
     }
 }
 
