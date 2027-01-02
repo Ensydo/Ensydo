@@ -517,7 +517,8 @@ export class Oracle {
           this.problems.push(
             `${when}, ${device.name}: ${describe(r)}: ${name} was ${value} (${stamp}), and is ${newer ? `${now} (${newer})` : 'gone'}` +
               this.#otherCopies(view, r, name) +
-              this.#commentBefore(is, name, newer),
+              this.#commentBefore(is, name, newer) +
+              this.#whereAndKept(before, after, r, is, now ?? value),
           );
         }
       }
@@ -584,6 +585,25 @@ export class Oracle {
     const key = isOf('comment')(is) && commentKey(is);
     if (!key || name !== 'body' || !stamp) return '';
     return `\n  that text: ${this.#commentsBefore.get(stamp + key) ?? 'not seen'} before the backups`;
+  }
+
+  /**
+   * The list a record is in, each device's role there, and which devices had kept the value it has
+   * now when its place went (`rescued`): that one wasn't lost, it came back from there.
+   */
+  #whereAndKept(before: Held[], after: Held[], r: Rec, is: Rec, value: string) {
+    // (A text only: a number or null is in there anyway.)
+    const kept = (view: View) =>
+      /^"./.test(value) && value !== '""' && view.rescued.includes(value);
+    const at = (when: string, all: Held[], list: string) =>
+      `\n  ${when} in the list ${list}: ` +
+      all
+        .map(({ device, view }) => {
+          const role = view.spaces.find((s) => s.id === list)?.role ?? 'not in it';
+          return `${device.name} ${role}${kept(view) ? ', kept that value' : ''}`;
+        })
+        .join('; ');
+    return at('before', before, r.spaceId) + at('now', after, is.spaceId);
   }
 
   /** Nothing written may be missing */
