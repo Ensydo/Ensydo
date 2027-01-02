@@ -289,6 +289,33 @@ test('the parts of the iOS run take every picture and run every test, each once'
   expect(ios).toContain(`part: [${names.join(', ')}]`);
 }, 60_000);
 
+// Shift and Command reach one launch of the app in a simulator and none after it (shots.sh).
+test('a UI test that presses Shift or Command is the only one in its simulator, and launches once', () => {
+  const dir = join(root, 'apps/ios/EnsydoUITests');
+  const pressing = readdirSync(dir)
+    .filter((name) => name.endsWith('.swift'))
+    .flatMap((name) => readFileSync(join(dir, name), 'utf8').split(/^(?= {0,2}\S.*\bfunc )/m))
+    // Any way to press one, a helper's too: `modifierFlags: []` is the one that presses none.
+    .filter((part) => /modifier/i.test(part.replaceAll(/\bmodifierFlags: \[\]/g, '')));
+  const names = pressing.map((part) => /func (\w+)/.exec(part)?.[1]).sort();
+  const script = readFileSync(join(root, 'apps/ios/scripts/shots.sh'), 'utf8');
+  const marked = [...script.matchAll(/ (test\w+) \d+ modifiers\b/g)].map((m) => m[1]!);
+  expect(names).toEqual(marked.toSorted());
+  expect(marked.length).toBeGreaterThan(1);
+  for (const part of pressing) expect(part.match(/\blaunch\(|\.start\(\)/g)).toHaveLength(1);
+
+  const parts = [1, 2, 3, 4, 5, 6].map((n) => shots(`tests-${n}`).tests);
+  for (const tests of parts) {
+    expect(tests.filter((test) => marked.includes(test)).length).toBeLessThan(2);
+  }
+  expect(
+    parts
+      .flat()
+      .filter((test) => marked.includes(test))
+      .sort(),
+  ).toEqual(marked.toSorted());
+}, 60_000);
+
 // ios.yml builds once and hands the app to its other jobs.
 test('the built app goes to another Mac whole, still executable, and only as it was built', () => {
   const [from, to] = ['from', 'to'].map((n) => mkdtempSync(join(tmpdir(), `ensydo-${n}-`)));

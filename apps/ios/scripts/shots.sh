@@ -163,7 +163,9 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
 fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`, and the seconds of one that takes
-# longer than most.
+# longer than most. `modifiers`: it presses Shift or Command. A simulator has them for one launch of the
+# app only: in every later one all keys come without, whatever presses them and whoever did before. So
+# at most one such test to a part, whose simulator is a new one, and it launches the app once.
 tests="tour testTour 125
 restart testLocalProfileSurvivesARestart 390
 reminder testReminder 155
@@ -176,7 +178,7 @@ edit-picture testEditPicture 125
 picture-restart testPictureSurvivesARestart 90
 drawing testDrawing 130
 saved-filter testSavedFilter 80
-formatted-notes testFormattedNotes 75
+formatted-notes testFormattedNotes 75 modifiers
 composed-notes testComposedNotes 65
 routines testRoutines 75
 add-to-calendar testAddToCalendar 75
@@ -191,7 +193,7 @@ routine-category testRoutineCategory
 routine-filing testFilingRoutines 145
 plus-demo testThePlusShowsItsDrag 65
 links testLinks 60
-keys testKeys 155
+keys testKeys 155 modifiers
 diagram testDiagrams 55
 list-new testNewList 50
 dragging testDragging 140
@@ -250,10 +252,14 @@ title testTitleMoves 105
 under-bar testRowUnderTheBar 55
 row-edges testRowsAtTheEdges 95
 upcoming-stays testUpcomingStays"
-# The longest first, each to the part that has least to do so far: a new test joins one by itself.
+# The longest first, each to the part that has least to do so far: a new test joins one by itself. One
+# with modifiers only to a part that has none yet.
 sixth() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v sixth="$1" '
-    { to = 1; for (i = 2; i <= 6; i++) if (took[i] < took[to]) to = i
+    { to = 0
+      for (i = 1; i <= 6; i++) if (!($4 && pressed[i]) && (!to || took[i] < took[to])) to = i
+      if (!to) { print "more tests with modifiers than parts" > "/dev/stderr"; exit 1 }
+      if ($4) pressed[to] = 1
       took[to] += $3 ? $3 : 40; if (to == sixth) print }'
 }
 case $part in
