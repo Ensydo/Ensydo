@@ -124,92 +124,106 @@ extension XCUIApplication {
 }
 
 /// TRIALS, never to land.
+private nonisolated struct Noted: Decodable {
+  let down: Double
+  let began: Double
+  let up: Double?
+  let ended: Double?
+}
+
+private nonisolated struct Stood: Decodable {
+  struct Look: Decodable {
+    let at: Double
+    let stack: [String]
+  }
+  let from: Double
+  let to: Double
+  let computed: Double
+  let starved: Double
+  let looks: [Look]
+}
+
+private nonisolated func read<T: Decodable>(_ name: String, as: [T].Type) -> [T] {
+  guard let data = try? Data(contentsOf: URL(filePath: "/tmp/ensydo-\(name).json")) else { return [] }
+  return (try? JSONDecoder().decode([T].self, from: data)) ?? []
+}
+
 nonisolated extension TourTests {
-  /// Does a switch in an opened group lose a tap, and does our own touch log change that? With the log
-  /// in one launch, without it in the next.
-  /// Trial only: iOS's own switches and a button while the app stands still, no log. 0 ms: only the
-  /// trial's own ear is there.
+  /// Trial only: how long the real page stands still under a tap on a switch, and at what, with our
+  /// touch log and without it. testDetailActions' own way there, one launch each.
   @MainActor func testSwitchTaps() {
-    let stalls = [0, 30, 60, 120]
-    let places = ["plain", "inside", "uikit", "button"]
     let start = Date.now
     var tried: [String: Int] = [:]
     var lost: [String: Int] = [:]
+    var longest: [String: [Double]] = [:]
     var turn = 0
-    while Date.now.timeIntervalSince(start) < 25 * 60 {
-      let ms = stalls[turn % stalls.count]
+    while Date.now.timeIntervalSince(start) < 26 * 60 {
+      let arm = turn % 2 == 0 ? "no log" : "touch log"
       turn += 1
+      for name in ["quiet", "still"] {
+        try? FileManager.default.removeItem(atPath: "/tmp/ensydo-\(name).json")
+      }
       let app = XCUIApplication()
-      app.launchArguments = ["-demo", "YES", "-plainswitch", "YES", "-stand", "after", "-standms", "\(ms)"]
+      app.launchArguments = [
+        "-demo", "YES", "-settings", "appearance", "-stand", "quiet", "-standms", "0",
+      ]
+      if arm == "touch log" { app.launchArguments += ["-touches", "YES"] }
       app.terminate()
       app.launch()
-      guard app.switches["plain"].firstMatch.waitForExistence(timeout: 20) else {
-        print(" | plain: no page")
+      let choose = app.descendants(matching: .any)["choose buttons"].firstMatch
+      _ = choose.waitForExistence(timeout: 30)
+      for _ in 0..<6 where !(choose.exists && choose.isHittable) { app.swipeUp() }
+      guard choose.exists else {
+        print(" | quiet: no page")
         continue
       }
-      for held in [0.0, 0.15] {
-        for _ in 1...2 {
-          for place in places {
-            let whole = place == "button" ? app.buttons["button"].firstMatch : app.switches[place].firstMatch
-            let inner = place == "plain" || place == "inside" ? whole.switches.firstMatch : whole
-            func now() -> String { place == "button" ? whole.label : whole.value as? String ?? "?" }
-            let was = now()
-            if held == 0 { inner.tap() } else { inner.press(forDuration: held) }
-            let until = Date.now.addingTimeInterval(3)
-            while now() == was, Date.now < until {}
-            let key = "\(place), held \(held == 0 ? "as a tap" : "0.15 s"), still \(ms) ms"
-            tried[key, default: 0] += 1
-            if now() == was { lost[key, default: 0] += 1 }
+      choose.tap()
+      for (place, id) in ["priority", "comment", "pin"].enumerated() {
+        let toggle = app.switches["detail \(id)"].firstMatch
+        for _ in 0..<4 where !(toggle.exists && toggle.isHittable) { app.swipeUp(velocity: .slow) }
+        guard toggle.exists else { continue }
+        let was = toggle.value as? String
+        toggle.switches.firstMatch.tap()
+        let until = Date.now.addingTimeInterval(3)
+        while toggle.value as? String == was, Date.now < until {}
+        let gone = toggle.value as? String == was
+        Thread.sleep(forTimeInterval: 0.8)
+        let key = "\(arm), \(place == 0 ? "first" : "later") switch"
+        tried[key, default: 0] += 1
+        if gone { lost[key, default: 0] += 1 }
+        guard let touch = read("quiet", as: [Noted].self).last, let up = touch.up, let ended = touch.ended
+        else {
+          print(" | quiet: \(key): \(gone ? "LOST" : "took"), touch not noted")
+          continue
+        }
+        let near = read("still", as: [Stood].self).filter { $0.to > touch.down && $0.from < ended }
+        let most = near.map { min($0.to, ended + 0.1) - max($0.from, touch.down) }.max() ?? 0
+        longest[key, default: []].append(most)
+        print(
+          " | quiet: \(key): \(gone ? "LOST" : "took"),"
+            + String(
+              format: " heard %.3f, up %.3f, heard up %.3f, longest still %.3f",
+              touch.began - touch.down, up - touch.down, ended - touch.down, most))
+        for one in near {
+          print(
+            String(
+              format: " | quiet:   %.3f to %.3f, computed %.3f, starved %.3f", one.from - touch.down,
+              one.to - touch.down, one.computed, one.starved))
+          for look in one.looks where look.at - touch.down < 0.3 {
+            let way = look.stack.prefix(40).enumerated().filter { $0.offset < 7 || $0.element.hasPrefix("Ensydo") }
+            let names = way.map { String($0.element.prefix(70)) }.joined(separator: " < ")
+            print(String(format: " | quiet:     %.3f ", look.at - touch.down) + names)
           }
         }
       }
     }
-    for key in tried.keys.sorted() { print(" | plain: \(key): \(lost[key] ?? 0) lost of \(tried[key] ?? 0)") }
-  }
-
-  /// How much later than the finger may the app hear of it, and a row is still lifted? Held 0.04 s less
-  /// stands for a touch that comes 0.04 s later. At today's speed, and setting off more slowly.
-  @MainActor func testDragMargins() {
-    let arms: [(hold: Double, speed: Double)] = [(0.5, 250), (0.5, 120), (0.46, 250), (0.46, 120)]
-    let start = Date.now
-    var tried = [0, 0, 0, 0]
-    var missed = [0, 0, 0, 0]
-    var menus = [0, 0, 0, 0]
-    var turn = 0
-    while Date.now.timeIntervalSince(start) < 27 * 60 {
-      let app = XCUIApplication()
-      app.launchArguments = ["-demo", "YES", "-tab", "today", "-toast", "1"]
-      app.terminate()
-      app.start()
-      let row = app.any("open Water the plants")
-      guard row.waitForExistence(timeout: 30) else {
-        print(" | margin: no Today")
-        continue
-      }
-      for _ in 1...8 {
-        let arm = turn % 4
-        turn += 1
-        guard row.exists, row.isHittable else { break }
-        let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-        let before = Touch.all.count
-        from.press(
-          forDuration: arms[arm].hold, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 60)),
-          withVelocity: XCUIGestureVelocity(rawValue: arms[arm].speed), thenHoldForDuration: 1)
-        Thread.sleep(forTimeInterval: 0.6)
-        let touch = Touch.all.dropFirst(before).last
-        let menu = app.buttons["Delete"].firstMatch.exists
-        tried[arm] += 1
-        if touch?.lifted == nil { missed[arm] += 1 }
-        if menu { menus[arm] += 1 }
-        let what = "held \(arms[arm].hold) s, \(Int(arms[arm].speed)) a second"
-        Touch.tell("margin, \(what), menu \(menu)", touch)
-        if menu { break }
-      }
-    }
-    for arm in 0..<4 {
+    for key in tried.keys.sorted() {
+      let all = (longest[key] ?? []).sorted()
+      let over = all.filter { $0 >= 0.06 }.count
       print(
-        " | margin: held \(arms[arm].hold) s, \(Int(arms[arm].speed)) a second:"
-          + " \(missed[arm]) not lifted and \(menus[arm]) menus of \(tried[arm])")
+        " | quiet sum: \(key): \(lost[key] ?? 0) lost of \(tried[key] ?? 0), stood still 0.06 s or more in"
+          + " \(over) of \(all.count), longest "
+          + all.suffix(5).map { String(format: "%.3f", $0) }.joined(separator: " "))
     }
   }
 }

@@ -387,10 +387,19 @@ enum FocusLog {
         } else {
           window.addGestureRecognizer(Began(after: how == "after", long))
         }
+        StillLog.hear()
       }
     }
 
+    nonisolated struct Noted: Encodable {
+      let down: Double
+      let began: Double
+      var up: Double?
+      var ended: Double?
+    }
+
     final class Began: UIGestureRecognizer, UIGestureRecognizerDelegate {
+      private var noted: [Noted] = []
       private let after: Bool
       private let long: UInt32
 
@@ -404,10 +413,24 @@ enum FocusLog {
       }
 
       override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first {
+          noted.append(Noted(down: touch.timestamp, began: CACurrentMediaTime()))
+        }
         let long = long
+        guard long > 0 else { return }
         if after { DispatchQueue.main.async { usleep(long) } } else { usleep(long) }
       }
-      override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
+      override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first, !noted.isEmpty {
+          noted[noted.count - 1].up = touch.timestamp
+          noted[noted.count - 1].ended = CACurrentMediaTime()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+          guard let self else { return }
+          LogFile.write(self.noted, to: "/tmp/ensydo-quiet.json")
+        }
+        state = .failed
+      }
       override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
 
       func gestureRecognizer(
