@@ -7,13 +7,13 @@ use serde_json::{Value, json};
 
 use super::attachments::file_entry;
 use super::gone::{find_item, id_here, item_here};
-use super::items::CopyIds;
+use super::items::{CopyIds, NewIds};
 use super::write::{fresh, key_id_for, update_fields, update_fields_typed};
 use super::{Result, fail, fields_of, iso_string, parse_date, str_field, type_of};
 use crate::files::encrypt_file;
 use crate::ids::new_id;
 use crate::merge::Obj;
-use crate::moved::{MovedIds, copy_files};
+use crate::moved::copy_files;
 use crate::sync::engine::{RecordRef, SyncEngine};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
@@ -210,7 +210,7 @@ async fn moved_copy<St: StorageAdapter, T: Transport, Sh: Shell>(
     let Some(now) = find_item(engine, item_id).await? else {
         return Ok(None);
     };
-    let copy = MovedIds(engine).copy_id(comment, &now.id).await?;
+    let copy = NewIds::Moved(engine).copy_id(comment, &now.id).await?;
     Ok(engine.storage.get(&copy).await?.map(|_| copy))
 }
 

@@ -8,7 +8,7 @@
 use std::rc::Rc;
 
 use ensydo_kernel::merge::Obj;
-use ensydo_kernel::repo::items::{self, AlongTask, CopyIds, Moved, RandomIds};
+use ensydo_kernel::repo::items::{self, AlongTask, CopyIds, Moved, NewIds};
 use ensydo_kernel::repo::{self, complete, lists, write};
 use ensydo_kernel::sync::engine::EngineError;
 use indexmap::IndexMap;
@@ -693,7 +693,7 @@ pub fn move_tree(
                 .await
             }
             None => {
-                let mut ids = RandomIds(&e.shell);
+                let mut ids = NewIds::Random(&e);
                 items::move_tree(
                     &e,
                     &id,

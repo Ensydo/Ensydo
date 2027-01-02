@@ -1,6 +1,6 @@
 //! Port of the TS core's `repo/moved.ts`: the pure parts the engine uses ([`changed_since`],
 //! [`rescued_ids`]), how a kept record merges into its moved copy ([`merge_into_moved`]) and
-//! the IDs of moved copies ([`MovedIds`]), and what brings a purged task's kept changes over to
+//! the IDs of moved copies ([`NewIds`]), and what brings a purged task's kept changes over to
 //! where it moved ([`rejoin_moved`], [`move_comment`]), which the engine runs after a sync step
 //! found what a move left behind.
 
@@ -29,7 +29,7 @@ use crate::merge::{
     time_of,
 };
 use crate::repo::habits::{log_payload, log_ref};
-use crate::repo::items::{CopyIds, MAX_FORMER_IDS, NoMoved, move_tree, update_item};
+use crate::repo::items::{CopyIds, MAX_FORMER_IDS, NewIds, NoMoved, move_tree, update_item};
 use crate::repo::write::{TRASH_DAYS, key_id_for, update_fields};
 use crate::repo::{DAY_MS, fail, fields_of, str_field, truthy, type_of};
 use crate::sync::engine::{EngineError, FileCheck, RecordRef, Rescued, SyncEngine};
@@ -577,24 +577,7 @@ fn merge_into_moved_with(
     set_fields(&copy, &changes, &mut at).map(Some)
 }
 
-/// `movedIds(engine)`: the ID of a record's copy under another task (`movedRecordId`), or the one
-/// from todo's label from before the rename to Ensydo where this device has a copy under it
-/// already: one record, not two. Tests: packages/kernel/test `sync/engine.test.ts`'s moveTree
-/// with `movedIds`.
-pub struct MovedIds<'e, St, T, Sh>(pub &'e SyncEngine<St, T, Sh>);
-
-impl<St: StorageAdapter, T: Transport, Sh: Shell> CopyIds for MovedIds<'_, St, T, Sh> {
-    async fn copy_id(&mut self, record_id: &str, under_id: &str) -> crate::repo::Result<String> {
-        let old = old_moved_id(record_id, under_id)?;
-        Ok(if self.0.storage.get(&old).await?.is_some() {
-            old
-        } else {
-            moved_record_id(record_id, under_id)?
-        })
-    }
-}
-
-/// Whether a look at what a move left behind made this copy: [`MovedIds`] gave it its ID, from what
+/// Whether a look at what a move left behind made this copy: [`NewIds::Moved`] gave it its ID, from what
 /// it was copied from and what it's under.
 pub(crate) fn made_by_a_look(r: &LocalRecord) -> Result<bool, crate::keys::KeyError> {
     let Some(from) = former_ids(r).last() else {
@@ -855,7 +838,7 @@ pub(crate) async fn bring_comment_files<St: StorageAdapter, T: Transport, Sh: Sh
     to_id: &str,
     to_space: &str,
 ) -> crate::repo::Result<()> {
-    let id = MovedIds(engine).copy_id(&r.id, to_id).await?;
+    let id = NewIds::Moved(engine).copy_id(&r.id, to_id).await?;
     let files = r.payload.as_ref().map(live_files).unwrap_or_default();
     copy_files(engine, &r.space_id, to_space, &id, &files).await
 }
@@ -870,7 +853,7 @@ pub(crate) async fn move_brought_comment<St: StorageAdapter, T: Transport, Sh: S
     let Some(p) = r.payload.as_ref() else {
         return Err(fail(format!("No comment {}", r.id)));
     };
-    let id = MovedIds(engine).copy_id(&r.id, to_id).await?;
+    let id = NewIds::Moved(engine).copy_id(&r.id, to_id).await?;
     let clock = engine.edit_clock();
     let next = set_fields(
         p,
@@ -1596,7 +1579,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             continue;
         }
         let is_comment = r.payload.as_ref().is_some_and(|p| type_of(p) == "comment");
-        let copy = MovedIds(engine).copy_id(&r.id, &to.id).await?;
+        let copy = NewIds::Moved(engine).copy_id(&r.id, &to.id).await?;
         if to.space_id != r.space_id && gone.contains(&copy) && !here.contains(copy.as_str()) {
             // It was there and was deleted for good since, but is back here (a restored backup). A
             // task stays in this list, top-level; a comment has nowhere to show, and stays as it is.
@@ -1634,7 +1617,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
                 Some(&to.id),
                 &mut NoMoved,
                 None,
-                &mut MovedIds(engine),
+                &mut NewIds::Moved(engine),
             )
             .await?;
             followed = true;

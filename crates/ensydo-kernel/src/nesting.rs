@@ -27,8 +27,8 @@ use crate::invite_times::{
     note_out, out_since,
 };
 use crate::js::{cmp_utf16, stringify};
-use crate::keys::{moved_record_id, record_ids};
-use crate::legacy_labels::{old_keyed_record_ids, old_moved_id, old_personal_area_ids};
+use crate::keys::record_ids;
+use crate::legacy_labels::{old_keyed_record_ids, old_personal_area_ids};
 use crate::members::{
     ask_rewrite, confirm_keys, ever_shared, gone_with_key, held_key_version, held_version,
     keys_said, list_owner, named_with_key, note_list_owner, noted_in, set_list_owner, unasked,
@@ -37,7 +37,7 @@ use crate::members::{
 use crate::merge::{Obj, set_fields, time_of};
 use crate::order::order_between;
 use crate::quickadd::text::trim;
-use crate::repo::items::{CopyIds, NoMoved, move_tree};
+use crate::repo::items::{NewIds, NoMoved, move_tree};
 use crate::repo::{
     fail, fields_of, iso_string, lists::create_list, lists::update_list, parse_date, str_field,
     type_of,
@@ -3185,34 +3185,12 @@ async fn move_out_of_areas<St: StorageAdapter, T: Transport, Sh: Shell>(
             None,
             &mut NoMoved,
             None,
-            &mut MovedIds(engine),
+            &mut NewIds::Moved(engine),
         )
         .await?;
         moved = true;
     }
     Ok(moved)
-}
-
-/// `movedIds(engine)` (repo/moved.ts): a record's copy under another task
-/// (`movedRecordId`), or the one from todo's label where this device has a copy under it
-/// already: one record, not two.
-struct MovedIds<'e, St: StorageAdapter, T: Transport, Sh: Shell>(&'e SyncEngine<St, T, Sh>);
-
-impl<St: StorageAdapter, T: Transport, Sh: Shell> CopyIds for MovedIds<'_, St, T, Sh> {
-    async fn copy_id(&mut self, old_id: &str, under_id: &str) -> Result<String, EngineError> {
-        let old = old_moved_id(old_id, under_id).map_err(|e| fail(e.to_string()))?;
-        if self
-            .0
-            .storage
-            .get(&old)
-            .await
-            .map_err(EngineError::from)?
-            .is_some()
-        {
-            return Ok(old);
-        }
-        moved_record_id(old_id, under_id).map_err(|e| fail(e.to_string()))
-    }
 }
 
 /// `completePendingInvites`: sends the invitations this user's pending shares waited for

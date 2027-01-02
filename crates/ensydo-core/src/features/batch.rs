@@ -31,8 +31,8 @@ use ensydo_kernel::repo::complete::{complete_item, skip_changes, skip_item, undo
 use ensydo_kernel::repo::gone::{id_here, ids_here};
 use ensydo_kernel::repo::habits::{create_habit, update_habit};
 use ensydo_kernel::repo::items::{
-    Moved, RandomIds, Restored, descendant_ids, duplicate_item, item_changes, move_tree,
-    restore_item, trash_tree, update_items_checked, with_subtasks_along,
+    Moved, NewIds, Restored, descendant_ids, duplicate_item, item_changes, move_tree, restore_item,
+    trash_tree, update_items_checked, with_subtasks_along,
 };
 use ensydo_kernel::repo::settings::{
     default_reminder, settings_fields, settings_record_id, update_settings_with,
@@ -3707,7 +3707,7 @@ pub(crate) async fn move_to(
         None,
         &mut moved,
         to.members,
-        &mut RandomIds(&engine.shell),
+        &mut NewIds::Random(engine),
     )
     .await
     .map_err(|e| e.to_string())?;
@@ -3791,7 +3791,7 @@ pub(crate) async fn move_back(
             parent.as_deref(),
             &mut moved,
             members.as_deref(),
-            &mut RandomIds(&engine.shell),
+            &mut NewIds::Random(engine),
         )
         .await
         .map_err(|e| e.to_string())?;

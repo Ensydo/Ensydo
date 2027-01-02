@@ -18,6 +18,8 @@ use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, trut
 use crate::calendar::hash_of;
 use crate::ids::new_id;
 use crate::js::{canonical_json, cmp_utf16};
+use crate::keys::moved_record_id;
+use crate::legacy_labels::old_moved_id;
 use crate::merge::{Obj, merge_payloads, set_fields};
 use crate::moved::{copy_files, not_there};
 use crate::order::order_between;
@@ -451,7 +453,9 @@ pub trait CopyIds {
     /// Whether the IDs are new ones, so that nobody has a record under them yet. A move with
     /// derived ones isn't noted as cut off ([`CutMove`]): the sync that made it makes it again, and
     /// a copy that is there doesn't say it has what was to be merged into it.
-    const RANDOM: bool = false;
+    fn random(&self) -> bool {
+        false
+    }
 
     /// The copy's ID.
     #[expect(
@@ -461,14 +465,33 @@ pub trait CopyIds {
     async fn copy_id(&mut self, old_id: &str, under_id: &str) -> Result<String>;
 }
 
-/// [`CopyIds`] that makes random IDs (`randomIds`).
-pub struct RandomIds<'s, S: Shell>(pub &'s S);
+/// The [`CopyIds`] the kernel and the core give. One type, so that a move's code is in the app once.
+pub enum NewIds<'e, St, T, Sh> {
+    /// Random IDs (`randomIds`).
+    Random(&'e SyncEngine<St, T, Sh>),
+    /// `movedIds(engine)`: the ID of a record's copy under another task (`movedRecordId`), or the
+    /// one from todo's label from before the rename to Ensydo where this device has a copy under it
+    /// already: one record, not two. Tests: packages/kernel/test `sync/engine.test.ts`'s moveTree
+    /// with `movedIds`.
+    Moved(&'e SyncEngine<St, T, Sh>),
+}
 
-impl<S: Shell> CopyIds for RandomIds<'_, S> {
-    const RANDOM: bool = true;
+impl<St: StorageAdapter, T: Transport, Sh: Shell> CopyIds for NewIds<'_, St, T, Sh> {
+    fn random(&self) -> bool {
+        matches!(self, Self::Random(_))
+    }
 
-    async fn copy_id(&mut self, _old_id: &str, _under_id: &str) -> Result<String> {
-        Ok(new_id(&mut ShellRandom(self.0)))
+    async fn copy_id(&mut self, old_id: &str, under_id: &str) -> Result<String> {
+        let engine = match self {
+            Self::Random(engine) => return Ok(new_id(&mut ShellRandom(&engine.shell))),
+            Self::Moved(engine) => engine,
+        };
+        let old = old_moved_id(old_id, under_id)?;
+        Ok(if engine.storage.get(&old).await?.is_some() {
+            old
+        } else {
+            moved_record_id(old_id, under_id)?
+        })
     }
 }
 
@@ -485,7 +508,7 @@ pub async fn move_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     members: Option<&[String]>,
 ) -> Result<String> {
     let id = &id_here(engine, id).await?;
-    let mut ids = RandomIds(&engine.shell);
+    let mut ids = NewIds::Random(engine);
     let copy = ids.copy_id(id, list_id).await?;
     let mut copies = Copies {
         noted: true,
@@ -554,7 +577,7 @@ pub(super) struct Copies {
     /// Copies that were there before the write (another device made them, a derived ID): never
     /// undone.
     there: BTreeSet<String>,
-    /// Whether the move is noted while it runs ([`CutMove`], [`CopyIds::RANDOM`]).
+    /// Whether the move is noted while it runs ([`CutMove`], [`CopyIds::random`]).
     noted: bool,
     /// The copy taken out of the trash, its original being in it ([`restore_item`]).
     restored: Option<String>,
@@ -717,11 +740,6 @@ fn is_routine(copied: &[LocalRecord]) -> bool {
         .first()
         .and_then(|r| r.payload.as_ref())
         .is_some_and(|p| type_of(p) == "habit")
-}
-
-/// [`CopyIds::RANDOM`] of these.
-const fn noted<I: CopyIds>(_: &I) -> bool {
-    I::RANDOM
 }
 
 /// A move that has begun ([`meta::CUT_MOVES`]): noted before its copies are written and forgotten
@@ -1603,7 +1621,7 @@ async fn copy_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     let kids = tree.kids;
     let mut copies = Copies {
-        noted: noted(ids),
+        noted: ids.random(),
         ..Copies::default()
     };
     let mut pairs: Vec<(String, String)> = Vec::new();
@@ -1647,7 +1665,7 @@ async fn copy_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// copies are purged instead. Returns the task's new ID.
 ///
 /// A task another device has just moved is moved on from where it is now, and `moved` is told of it
-/// there; `parent` is found the same way. Not with derived IDs ([`CopyIds::RANDOM`]): that's a sync
+/// there; `parent` is found the same way. Not with derived IDs ([`CopyIds::random`]): that's a sync
 /// making a move another device may have made already.
 ///
 /// # Errors
@@ -1680,9 +1698,9 @@ async fn move_with<St: StorageAdapter, T: Transport, Sh: Shell>(
     ids: &mut impl CopyIds,
     what: MoveFor,
 ) -> Result<Option<String>> {
-    let mut tries = if noted(ids) { MOVE_TRIES } else { 1 };
+    let mut tries = if ids.random() { MOVE_TRIES } else { 1 };
     let (mut copies, pairs) = loop {
-        let (id, under) = if noted(ids) {
+        let (id, under) = if ids.random() {
             moved_to(engine, id, list_id, parent).await?
         } else {
             (id.to_owned(), parent.map(str::to_owned))
@@ -1800,7 +1818,7 @@ pub async fn restore_item<St: StorageAdapter, T: Transport, Sh: Shell>(
             return Ok(Some(Restored { id: here, inbox }));
         }
         let inbox = inbox_to_restore_to(engine, &record.space_id).await?;
-        let mut ids = RandomIds(&engine.shell);
+        let mut ids = NewIds::Random(engine);
         let what = MoveFor::Restore;
         let copy = move_with(engine, &here, &inbox, None, moved, None, &mut ids, what).await?;
         if let Some(id) = copy {

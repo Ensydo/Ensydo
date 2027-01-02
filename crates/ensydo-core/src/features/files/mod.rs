@@ -60,7 +60,7 @@ use ensydo_kernel::repo::attachments::{
 use ensydo_kernel::repo::attachments::{attachment_refs, missing_files};
 use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::items::{Moved, RandomIds, move_tree};
+use ensydo_kernel::repo::items::{Moved, NewIds, move_tree};
 use ensydo_kernel::sodium::secretstream::{ABYTES, HEADER_BYTES};
 use ensydo_kernel::sync::engine::EngineError;
 use ensydo_kernel::sync::shell::ShellRandom;
@@ -1345,7 +1345,7 @@ async fn run(engine: &Rc<Engine>, event: Event) -> Result<Outcome, Failure> {
                 parent.as_deref(),
                 &mut moved,
                 members.as_deref(),
-                &mut RandomIds(&engine.shell),
+                &mut NewIds::Random(engine),
             )
             .await
             .map_err(shown)?;

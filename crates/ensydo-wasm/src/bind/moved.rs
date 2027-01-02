@@ -3,7 +3,7 @@
 //! `moveComment` are the kernel's too, called by the engine and `restoreDraft`; no app calls them.
 
 use ensydo_kernel::moved;
-use ensydo_kernel::repo::items::CopyIds;
+use ensydo_kernel::repo::items::{CopyIds, NewIds};
 use ensydo_kernel::sync::engine::Rescued;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
@@ -78,7 +78,7 @@ pub fn moved_ids(engine: &SyncEngineJs) -> JsValue {
         move |record: String, under: String| {
             let e = e.clone();
             promise(async move {
-                moved::MovedIds(&*e)
+                NewIds::Moved(&e)
                     .copy_id(&record, &under)
                     .await
                     .map(JsValue::from)
