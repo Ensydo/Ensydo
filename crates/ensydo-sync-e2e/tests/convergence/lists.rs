@@ -1013,6 +1013,8 @@ impl Run {
                     id,
                     text: text.clone(),
                     after: None,
+                    first: false,
+                    line: None,
                 });
                 self.act(d, e, &format!("checklist of {} + {text}", item.key), true);
             }

@@ -37,7 +37,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -147,6 +146,15 @@ class CardChecklistTest {
                             heard += "${t.id}:${tap.said()}"
                             // As the core answers the toggle: the checklist on, no lines yet.
                             if (answer && tap is ChecklistTap.Mode) shown = shown.copy(on = tap.on)
+                            // And a line added below another, its text, and its end.
+                            if (answer) shown = shown.copy(
+                                open = when (tap) {
+                                    is ChecklistTap.AddBelow -> shown.open.toMutableList().apply { add(indexOfFirst { it.id == tap.after } + 1, CheckLine(tap.line, tap.text, false)) }
+                                    is ChecklistTap.Edit -> shown.open.map { if (it.id == tap.line) it.copy(text = tap.text) else it }
+                                    is ChecklistTap.Delete -> shown.open.filter { it.id != tap.line }
+                                    else -> shown.open
+                                },
+                            )
                         },
                     )
                 }
@@ -174,7 +182,7 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist-check-c1").performClick()
         compose.onNodeWithTag("checklist-check-c3").performClick()
         compose.onNodeWithTag("checklist-add").performTextInput("Butter")
-        compose.onNodeWithTag("checklist-add").performImeAction()
+        compose.onNodeWithTag("checklist-add").enterAsText()
         // The done lines fold away.
         compose.onNodeWithTag("checklist-done").performClick()
         compose.waitForIdle()
@@ -204,7 +212,7 @@ class CardChecklistTest {
         field.performClick()
         field.performTextInputSelection(TextRange(4))
         field.performTextInput("er")
-        field.performImeAction()
+        field.enterAsText()
         compose.waitForIdle()
         assertEquals(listOf("t1:Add(text=Butter)"), heard)
     }
@@ -260,7 +268,7 @@ class CardChecklistTest {
         compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.CREATED }
         compose.runOnIdle { shown = on.copy(open = on.open.map { if (it.id == "c1") it.copy(text = "Oat milk") else it }) }
         compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
-        compose.onNodeWithTag("checklist-text-c1").performImeAction()
+        compose.onNodeWithTag("checklist-add").performClick()
         compose.waitForIdle()
         assertEquals(listOf("t1:Edit(line=c1, text=Soy milk)"), heard)
         assertEquals("Oat milk", compose.onNodeWithTag("checklist-text-c1").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
@@ -433,7 +441,7 @@ class CardChecklistTest {
         assertEquals(null, note.progress)
     }
 
-    // A tap on a line's text edits it; Done keeps it as the core's Edit, and emptied it's deleted (gohxtBNy).
+    // A tap on a line's text edits it; leaving it keeps it as the core's Edit, and emptied it's deleted (gohxtBNy).
     // @feature:tasks.checklist
     @Test
     fun aLinesTextIsEditedInPlace() {
@@ -441,15 +449,15 @@ class CardChecklistTest {
         compose.waitForIdle()
         compose.onNodeWithTag("checklist-text-c1").performClick()
         compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Soy milk")
-        compose.onNodeWithTag("checklist-text-c1").performImeAction()
+        compose.onNodeWithTag("checklist-add").performClick()
         compose.onNodeWithTag("checklist-text-c2").performClick()
         compose.onNodeWithTag("checklist-text-c2").performTextReplacement("  ")
-        compose.onNodeWithTag("checklist-text-c2").performImeAction()
+        compose.onNodeWithTag("checklist-text-c2").enterAsText()
         compose.waitForIdle()
         assertEquals(listOf("t1:Edit(line=c1, text=Soy milk)", "t1:Delete(line=c2)"), heard)
     }
 
-    // Enter on a keyboard with keys adds the line, or ends typing in one, as the on-screen one's does (B7IuJ8sg).
+    // Enter on a keyboard with keys adds the line, and in one puts a new one below it, as the on-screen one's does (B7IuJ8sg).
     // @feature:tasks.checklist
     @Test
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
@@ -464,6 +472,289 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist-text-c1").performKeyInput { pressKey(Key.Enter) }
         compose.waitForIdle()
         assertEquals(listOf("t1:Add(text=Butter)", "t1:Edit(line=c1, text=Soy milk)"), heard)
+        assertEquals(listOf("Soy milk", "", "Bread"), openTexts())
+    }
+
+    /** The field typed in. */
+    private fun typing() = compose.onNode(isFocused() and hasSetTextAction())
+
+    private fun tagOfTyping() = typing().fetchSemanticsNode().config[SemanticsProperties.TestTag]
+
+    /** What the open lines say, top to bottom. */
+    private fun openTexts() = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("a line's text") { it.config.getOrElseNullable(SemanticsProperties.TestTag) { null }?.startsWith("checklist-text-") == true })
+        .fetchSemanticsNodes().sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.EditableText].text }
+        .dropLast(shown.done.size)
+
+    /** What was heard, the new lines' random IDs told apart as n1, n2 … */
+    private fun heardOf(): List<String> {
+        val ids = mutableListOf<String>()
+        return heard.map { h ->
+            Regex("[0-9a-f]{8}-[0-9a-f-]{27}").replace(h) { m -> if (m.value !in ids) ids += m.value; "n${ids.indexOf(m.value) + 1}" }
+        }
+    }
+
+    // Enter in a line: a new one right below it with the cursor in it. Each is written once it says something, as one
+    // change, and the last one, left empty, never (5o1XdPt2).
+    // @feature:tasks.checklist-enter
+    @Test
+    fun enterInALinePutsANewOneBelowIt() {
+        show(answer = true)
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").enterAsText()
+        compose.waitForIdle()
+        assertEquals(listOf("Oat milk", "", "Bread"), openTexts())
+        assertEquals("", typing().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        compose.mainClock.advanceTimeBy(TITLE_SAVE_MS + 100)
+        assertEquals("nothing is written for an empty one", emptyList<String>(), heard)
+        typing().performTextInput("Butter")
+        typing().enterAsText()
+        compose.waitForIdle()
+        typing().performTextInput("Jam")
+        typing().enterAsText()
+        compose.waitForIdle()
+        assertEquals(listOf("Oat milk", "Butter", "Jam", "", "Bread"), openTexts())
+        compose.onNodeWithTag("checklist-text-c2").performClick()
+        compose.mainClock.advanceTimeBy(TITLE_SAVE_MS + 100)
+        compose.waitForIdle()
+        assertEquals(listOf("Oat milk", "Butter", "Jam", "Bread"), openTexts())
+        assertEquals(listOf("t1:AddBelow(after=c1, line=n1, text=Butter)", "t1:AddBelow(after=n1, line=n2, text=Jam)"), heardOf())
+    }
+
+    // Typed on after a pause has written it, it's the same line: no second one, and the cursor stays.
+    // @feature:tasks.checklist-enter
+    @Test
+    fun aNewLineWrittenWhileItsTypedInGoesOnAsTheSameLine() {
+        show(answer = true)
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c2").performClick()
+        compose.onNodeWithTag("checklist-text-c2").enterAsText()
+        compose.waitForIdle()
+        typing().performTextInput("But")
+        compose.mainClock.advanceTimeBy(TITLE_SAVE_MS + 100)
+        compose.waitForIdle()
+        typing().performTextInput("ter")
+        compose.onNodeWithTag("checklist-add").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Oat milk", "Bread", "Butter"), openTexts())
+        assertEquals(listOf("t1:AddBelow(after=c2, line=n1, text=But)", "t1:Edit(line=n1, text=Butter)"), heardOf())
+    }
+
+    // As on the web: the text stays whole, wherever the cursor is in it, and what's selected stays too.
+    // @feature:tasks.checklist-enter
+    @Test
+    fun enterInTheMiddleOfALineLeavesItsTextWhole() {
+        show(answer = true)
+        compose.waitForIdle()
+        for (at in listOf(TextRange(3), TextRange(0, 3))) {
+            compose.onNodeWithTag("checklist-text-c1").performClick()
+            compose.onNodeWithTag("checklist-text-c1").performTextInputSelection(at)
+            compose.onNodeWithTag("checklist-text-c1").enterAsText()
+            compose.waitForIdle()
+            assertEquals(listOf("Oat milk", "", "Bread"), openTexts())
+            assertEquals("", typing().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        }
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    // As on the web: the cursor goes to "Add an item" and the empty line goes.
+    // @feature:tasks.checklist-enter
+    @Test
+    fun enterInAnEmptyLineGoesToTheAddField() {
+        show(answer = true)
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").enterAsText()
+        compose.waitForIdle()
+        typing().enterAsText()
+        compose.waitForIdle()
+        assertEquals("checklist-add", tagOfTyping())
+        assertEquals(listOf("Oat milk", "Bread"), openTexts())
+        assertEquals("the new one was never written", emptyList<String>(), heard)
+        // A done line's goes there too, and that line stays.
+        compose.onNodeWithTag("checklist-text-c3").performClick()
+        compose.onNodeWithTag("checklist-text-c3").enterAsText()
+        compose.waitForIdle()
+        assertEquals("checklist-add", tagOfTyping())
+        // The field's own Enter with nothing typed does nothing.
+        compose.onNodeWithTag("checklist-add").enterAsText()
+        compose.onNodeWithTag("checklist-add").enterAsText()
+        compose.waitForIdle()
+        assertEquals("", typing().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    // The keyboard shows its real Enter key, and whichever way it sends it, it's Enter: as a text, a key or an action,
+    // or with the word it corrects at the same time.
+    // @feature:tasks.checklist-enter
+    @Test
+    fun everyKeyboardsEnterIsEnter() {
+        val ways = mapOf<String, (android.view.inputmethod.InputConnection) -> Unit>(
+            "a text" to { it.commitText("\n", 1) },
+            "a key" to {
+                it.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER))
+                it.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER))
+            },
+            "an action" to { it.performEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE) },
+            "a corrected word" to {
+                it.beginBatchEdit()
+                it.setComposingRegion(0, 6)
+                it.commitText("Butter", 1)
+                it.commitText("\n", 1)
+                it.endBatchEdit()
+            },
+        )
+        showWithMenus()
+        for ((way, send) in ways) {
+            for (field in listOf("checklist-add", "checklist-text-c1")) {
+                heard.clear()
+                compose.onNodeWithTag(field).performClick()
+                compose.onNodeWithTag(field).performTextReplacement(if (way == "a corrected word") "Buttre" else "Butter")
+                compose.waitForIdle()
+                val info = android.view.inputmethod.EditorInfo()
+                val keyboard = compose.runOnIdle { view.onCreateInputConnection(info)!! }
+                assertTrue("the real Enter key", info.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0)
+                assertTrue(info.inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0)
+                compose.runOnUiThread { send(keyboard) }
+                compose.waitForIdle()
+                assertEquals("$way in $field", listOf(if (field == "checklist-add") "t1:Add(text=Butter)" else "t1:Edit(line=c1, text=Butter)"), heard)
+                assertEquals("$way in $field: an empty field, typed in", "", typing().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                assertEquals("$way in $field", field == "checklist-add", tagOfTyping() == "checklist-add")
+                // (Left empty, a new line is gone again.)
+                compose.onNodeWithTag("checklist-add").performClick()
+                compose.onNodeWithTag("checklist-text-c1").performClick()
+                compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Oat milk")
+                compose.onNodeWithTag("checklist-add").performClick()
+                compose.waitForIdle()
+            }
+        }
+    }
+
+    // Several lines pasted stay one, as before.
+    // @feature:tasks.checklist-enter
+    @Test
+    fun severalLinesPastedStayOne() {
+        show(answer = true)
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Soy\nmilk\n")
+        compose.onNodeWithTag("checklist-add").performClick()
+        compose.onNodeWithTag("checklist-add").performTextInput("Jam\nButter\n")
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Edit(line=c1, text=Soy milk)"), heard)
+        compose.onNodeWithTag("checklist-add").enterAsText()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Edit(line=c1, text=Soy milk)", "t1:Add(text=Jam Butter)"), heard)
+        assertEquals(listOf("Soy milk", "Bread"), openTexts())
+    }
+
+    // Typed on faster than the new line is drawn: that's the new line's, and the old one keeps its text.
+    // @feature:tasks.checklist-enter
+    @Test
+    fun whatsTypedRightAfterEnterIsTheNewLines() {
+        showWithMenus()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.waitForIdle()
+        val keyboard = compose.runOnIdle { view.onCreateInputConnection(android.view.inputmethod.EditorInfo())!! }
+        compose.runOnUiThread {
+            keyboard.setSelection(8, 8)
+            keyboard.commitText("\n", 1)
+            keyboard.commitText("B", 1)
+            keyboard.commitText("u", 1)
+        }
+        compose.waitForIdle()
+        typing().performTextInput("tter")
+        compose.onNodeWithTag("checklist-add").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:AddBelow(after=c1, line=n1, text=Butter)"), heardOf())
+        assertEquals(listOf("Oat milk", "Butter", "Bread"), openTexts())
+    }
+
+    // And Enter again as fast: the next line, and in an empty one the add field.
+    // @feature:tasks.checklist-enter
+    @Test
+    fun enterTwiceBeforeTheNewLineIsDrawnIsTwoLines() {
+        showWithMenus()
+        fun keys(vararg keys: String) {
+            compose.onNodeWithTag("checklist-text-c1").performClick()
+            compose.waitForIdle()
+            val keyboard = compose.runOnIdle { view.onCreateInputConnection(android.view.inputmethod.EditorInfo())!! }
+            compose.runOnUiThread {
+                keyboard.setSelection(8, 8)
+                keys.forEach { keyboard.commitText(it, 1) }
+            }
+            compose.waitForIdle()
+        }
+        keys("\n", "\n")
+        assertEquals("checklist-add", tagOfTyping())
+        assertEquals(listOf("Oat milk", "Bread"), openTexts())
+        assertEquals(emptyList<String>(), heard)
+        keys("\n", "Jam", "\n", "B", "u")
+        typing().performTextInput("tter")
+        compose.onNodeWithTag("checklist-add").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:AddBelow(after=c1, line=n1, text=Jam)", "t1:AddBelow(after=n1, line=n2, text=Butter)"), heardOf())
+        assertEquals(listOf("Oat milk", "Jam", "Butter", "Bread"), openTexts())
+    }
+
+    // The keyboard stays open all the way, and the new line is over it.
+    // @feature:tasks.checklist-enter
+    @Test
+    fun theKeyboardStaysAndTheNewLineIsInView() {
+        showWithMenus(on.copy(open = (1..40).map { CheckLine("c$it", "Line $it", false) }, done = emptyList()))
+        keyboard(900)
+        val imm = org.robolectric.Shadows.shadowOf(view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java))
+        val end = compose.onNodeWithTag("checklist-text-c20")
+        end.performScrollTo()
+        end.performClick()
+        compose.waitForIdle()
+        assertTrue(imm.isSoftInputVisible)
+        repeat(12) { n ->
+            compose.mainClock.autoAdvance = false
+            typing().performTextInput("New $n\u00a0")
+            compose.mainClock.advanceTimeByFrame()
+            typing().enterAsText()
+            repeat(8) {
+                compose.mainClock.advanceTimeByFrame()
+                assertEquals("one field has the cursor, $n", 1, writing())
+                assertTrue("open, $n", imm.isSoftInputVisible)
+            }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            val line = typing().fetchSemanticsNode()
+            assertEquals("", line.config[SemanticsProperties.EditableText].text)
+            val root = compose.onNodeWithTag("checklist").fetchSemanticsNode().root!!.semanticsOwner.rootSemanticsNode.size.height
+            assertTrue("in view and over the keyboard, $n: ${line.boundsInRoot}", line.boundsInRoot.height >= line.size.height - 1 && line.boundsInRoot.bottom <= root - 900)
+        }
+    }
+
+    // The line above ticked while the new one is still empty: it stays where it is, and is written there.
+    // @feature:tasks.checklist-enter
+    @Test
+    fun aNewLineStaysInItsPlaceAsTheOneAboveIsTicked() {
+        show(answer = true)
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").enterAsText()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-check-c1").performClick()
+        compose.runOnIdle { shown = on.copy(open = on.open.drop(1), done = on.done + CheckLine("c1", "Oat milk", true)) }
+        compose.waitForIdle()
+        typing().performTextInput("Butter")
+        compose.onNodeWithTag("checklist-add").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Tick(line=c1, done=true)", "t1:AddBelow(after=null, line=n1, text=Butter)"), heardOf())
+        assertEquals(listOf("Butter", "Bread"), openTexts())
+    }
+
+    @Test
+    fun screenshotNewLine() {
+        show(long)
+        compose.awaitNotes()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").enterAsText()
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/task-card-checklist-new-line-light.png")
     }
 
     // Ticking a line still being typed in keeps what was typed first (gohxtBNy).
@@ -892,7 +1183,7 @@ class CardChecklistTest {
         assertEquals("Oat milk", compose.onNodeWithTag("checklist-text-c1").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
         compose.onNodeWithTag("checklist-text-c1").performClick()
         compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Rice milk")
-        compose.onNodeWithTag("checklist-text-c1").performImeAction()
+        compose.onNodeWithTag("checklist-add").performClick()
         compose.waitForIdle()
         assertEquals(listOf("t1:Delete(line=c1)", "t1:Edit(line=c1, text=Rice milk)"), heard)
     }
@@ -1032,7 +1323,7 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist-text-c2").performClick()
         compose.waitForIdle()
         assertTapRoom(nodes("checklist-remove-c2"), wide = 43f, tall = 36f)
-        compose.onNodeWithTag("checklist-text-c2").performImeAction()
+        compose.onNodeWithTag("checklist-add").performClick()
     }
 
     /** A line as the core's card has it, its links with it. */
@@ -1092,7 +1383,7 @@ class CardChecklistTest {
         assertEquals(TextRange("Read [the docs](https://x.org/docs) ".length), text.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
         compose.onNodeWithTag("checklist-link", useUnmergedTree = true).assertDoesNotExist()
         // Left untouched: nothing is written, and its link shows again.
-        text.performImeAction()
+        compose.onNodeWithTag("checklist-add").performClick()
         compose.waitForIdle()
         assertEquals("Read the docs today", says("c1"))
         assertEquals(emptyList<String>(), heard)
@@ -1158,7 +1449,7 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist-text-c1").assertIsFocused()
         assertEquals(url, says("c1"))
         assertEquals(emptyList<String>(), opened)
-        compose.onNodeWithTag("checklist-text-c1").performImeAction()
+        compose.onNodeWithTag("checklist-add").performClick()
         compose.waitForIdle()
         // The card closes, then the task opens.
         val spot = linkSpot("c1")

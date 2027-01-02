@@ -481,6 +481,8 @@ fn add_puts_a_line_after_the_others() {
         id: "t1".into(),
         text: text.into(),
         after: None,
+        first: false,
+        line: None,
     };
     // Text by now (turned so on another device just then): a box in the notes, not nowhere
     // (wfgdxuBA).
@@ -744,9 +746,60 @@ fn add_after_a_line_puts_the_new_one_right_below_it() {
         id: "t1".into(),
         text: "b".into(),
         after: Some(ids[0].clone()),
+        first: false,
+        line: None,
     };
     assert_eq!(wrote(&w.checklist(add)), vec!["t1".to_owned()]);
     assert_eq!(texts(&w), vec!["a", "b", "c"]);
+}
+
+/// Enter in a line: the shell shows the new one before it's written, and goes on typing in it and
+/// below it, all sent back to back (5o1XdPt2).
+// @feature:tasks.checklist-enter
+#[test]
+fn a_line_added_with_the_shells_id_is_edited_and_added_below_by_it() {
+    let (mut w, ids) = three("- [ ] a\n- [ ] d");
+    let add = |after: &str, line: &str, text: &str| ChecklistEvent::Add {
+        now: NOON,
+        id: "t1".into(),
+        text: text.into(),
+        after: Some(after.into()),
+        first: false,
+        line: Some(line.into()),
+    };
+    let edit = ChecklistEvent::Edit {
+        now: NOON,
+        id: "t1".into(),
+        line: "new-1".into(),
+        text: "b!".into(),
+    };
+    for e in [add(&ids[0], "new-1", "b"), edit, add("new-1", "new-2", "c")] {
+        w.event(Event::Checklist(e));
+    }
+    w.settle_from(false);
+    assert_eq!(texts(&w), vec!["a", "b!", "c", "d"]);
+    // Sent once more, it isn't there twice.
+    assert!(wrote(&w.checklist(add(&ids[0], "new-1", "b"))).is_empty());
+    assert_eq!(texts(&w), vec!["a", "b!", "c", "d"]);
+}
+
+/// The line above a new one ticked before that says anything: it's the first, in one write.
+// @feature:tasks.checklist-enter
+#[test]
+fn a_line_added_as_the_first_is_above_the_others() {
+    let (mut w, _) = three("- [ ] b\n- [ ] c");
+    let add = |text: &str| ChecklistEvent::Add {
+        now: NOON,
+        id: "t1".into(),
+        text: text.into(),
+        after: None,
+        first: true,
+        line: None,
+    };
+    assert_eq!(wrote(&w.checklist(add("a"))), vec!["t1".to_owned()]);
+    assert_eq!(texts(&w), vec!["a", "b", "c"]);
+    assert_eq!(wrote(&w.checklist(add("0"))), vec!["t1".to_owned()]);
+    assert_eq!(texts(&w), vec!["0", "a", "b", "c"]);
 }
 
 /// Lines typed faster than each is stored stay in the order typed: each add starts from what the
@@ -761,6 +814,8 @@ fn lines_added_back_to_back_keep_their_order() {
                 id: "t1".into(),
                 text: text.into(),
                 after: None,
+                first: false,
+                line: None,
             }));
         }
         w.settle_from(last_first);

@@ -503,7 +503,7 @@ class OpenCardTest : NotesComposeTest() {
         assertEquals("", typedIn("checklist-add"))
         open(CardRequest(task, CardOrigin.None))
         assertEquals("Butt", typedIn("checklist-add"))
-        rule.onNodeWithTag("checklist-add").performImeAction()
+        rule.onNodeWithTag("checklist-add").enterAsText()
         rule.waitForIdle()
         runBlocking { withContext(io) {} }
         assertFalse("added, it's gone", file.exists())

@@ -496,7 +496,7 @@ test(
   },
 );
 
-// @feature:tasks.checklist @feature:tasks.checklist-mode
+// @feature:tasks.checklist @feature:tasks.checklist-enter @feature:tasks.checklist-mode
 test('checklist mode: from the description, add, edit, reorder, check, delete with Undo, back; off right after typing keeps every line, and on again brings them back', async ({
   browser,
 }) => {
