@@ -1890,6 +1890,12 @@ pub async fn reencrypt_lists<S: Sharer>(s: &S) -> Result<usize> {
     let mut marked = 0;
     let unopened = engine.unopened().await?;
     let seen = parted_seen(s).await?;
+    let saved = engine
+        .storage
+        .get_meta(HOLDERS_SEEN)
+        .await
+        .map_err(EngineError::from)?;
+    let looked = meta_map(saved.as_deref())?;
     for id in engine.take_rekeyable() {
         s.state().settled.borrow_mut().remove(&id);
     }
@@ -1909,6 +1915,7 @@ pub async fn reencrypt_lists<S: Sharer>(s: &S) -> Result<usize> {
                 _ => false,
             };
             if !ask && s.state().settled.borrow().get(&space.id) == Some(&version) {
+                send_newest(s, &space, version, &looked).await?;
                 return Ok(0);
             }
             let owned = owns_keys(s, &space.id).await?;
@@ -1917,9 +1924,10 @@ pub async fn reencrypt_lists<S: Sharer>(s: &S) -> Result<usize> {
                     .settled
                     .borrow_mut()
                     .insert(space.id.clone(), version);
+                send_newest(s, &space, version, &looked).await?;
                 return Ok(0);
             }
-            if owned && everyone_holds(s, &space.id, version).await? {
+            if owned && everyone_holds(s, &space.id, version).await?.all {
                 // Only now: under the newest key a device with only the one before can't read the
                 // owner's member record, by which it knows that the new key is from them.
                 if ask {
@@ -2051,22 +2059,95 @@ async fn back_in<S: Sharer>(s: &S, id: &str, user: &UserInfo) -> Result<bool> {
     Ok(vouched(engine, id, user).await?)
 }
 
+/// `HOLDERS_SEEN`: meta, each list as it was when [`send_newest`] last looked who is in it, on
+/// this device: `{ at: [key version, members], pulled }`.
+const HOLDERS_SEEN: &str = "keyHoldersSeen";
+
+/// [`everyone_holds`] for a list of this user's with nothing left to re-encrypt: whoever joined
+/// since may not hold the newest key yet. Asks the server only when that version or the members
+/// changed since this device last looked, or something came in while the list didn't vouch for
+/// someone in it.
+async fn send_newest<S: Sharer>(
+    s: &S,
+    space: &SpaceInfo,
+    version: u64,
+    looked: &serde_json::Map<String, Value>,
+) -> Result<()> {
+    if space.role != SpaceRole::Owner || space.members <= 1 {
+        return Ok(());
+    }
+    let engine = s.engine();
+    let tag = space.members_tag.as_deref().filter(|t| !t.is_empty());
+    let at = json!([
+        version,
+        tag.map_or_else(|| json!(space.members), |t| json!(t))
+    ]);
+    let last = looked.get(&space.id);
+    let same = last.and_then(|l| l.get("at")) == Some(&at);
+    let waits = last.and_then(|l| l.get("pulled"));
+    if same && waits.is_none() {
+        return Ok(());
+    }
+    // (From before the server is asked: what comes in meanwhile counts as later.)
+    let cursors = engine.cursors().await?;
+    let pulled = json!([cursors.get(engine.personal_space()), cursors.get(&space.id)]);
+    if same && waits == Some(&pulled) {
+        return Ok(());
+    }
+    // Not while it's being handed over: the key names nobody as its next owner.
+    if !owns_keys(s, &space.id).await?
+        || list_owner(engine, &space.id)
+            .await?
+            .is_some_and(|o| o.next.is_some())
+    {
+        return Ok(());
+    }
+    let unvouched = everyone_holds(s, &space.id, version).await?.unvouched;
+    let now = if unvouched {
+        json!({ "at": at, "pulled": pulled })
+    } else {
+        json!({ "at": at })
+    };
+    engine
+        .storage
+        .update_meta(HOLDERS_SEEN, &mut |saved| {
+            let mut m = meta_map(saved.as_deref()).unwrap_or_default();
+            m.insert(space.id.clone(), now.clone());
+            Some(stringify(&Value::Object(m)))
+        })
+        .await
+        .map_err(EngineError::from)?;
+    Ok(())
+}
+
+/// What [`everyone_holds`] found.
+struct Holds {
+    /// Everyone holds the newest key version.
+    all: bool,
+    /// The list doesn't vouch for someone the server names in it, so they're sent nothing.
+    unvouched: bool,
+}
+
 /// `everyoneHolds`: whether everyone in a list holds its newest key version, as the list says.
 /// Those whose record says an older version, or none, get the newest key again (once per
 /// version: their invitation may have come from someone without it yet); a viewer counts once it
 /// was sent to them. Nobody does while someone invited hasn't answered.
-async fn everyone_holds<S: Sharer>(s: &S, id: &str, version: u64) -> Result<bool> {
+async fn everyone_holds<S: Sharer>(s: &S, id: &str, version: u64) -> Result<Holds> {
     let engine = s.engine();
     let res = s.members(id).await?;
     let mut all = res.invited.is_empty();
+    let mut unvouched = false;
     for p in &res.members {
         if p.user.id == s.me() {
             continue;
         }
-        if !sealable(&p.user)
-            || !(vouched(engine, id, &p.user).await? || back_in(s, id, &p.user).await?)
-        {
+        if !sealable(&p.user) {
             all = false;
+            continue;
+        }
+        if !(vouched(engine, id, &p.user).await? || back_in(s, id, &p.user).await?) {
+            all = false;
+            unvouched = true;
             continue;
         }
         // A viewer can't write a member record to say which version they hold.
@@ -2083,7 +2164,7 @@ async fn everyone_holds<S: Sharer>(s: &S, id: &str, version: u64) -> Result<bool
         all = false;
         send_again(s, id, &p.user, version).await?;
     }
-    Ok(all)
+    Ok(Holds { all, unvouched })
 }
 
 /// A map kept in meta ([`SENT_AGAIN`], [`KEYS_SEEN`]) as stored (`'{}'` for none).
