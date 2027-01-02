@@ -291,6 +291,28 @@ describe("a phone's task with a sheet open on it, each an entry of its own (AGvz
     expect(below()).toEqual(['/']);
   });
 
+  it.each([1, 2])(
+    "closed after a Forward onto %i closed sheets' entries, it leaves them and its own (r9nipAjU)",
+    async (sheets) => {
+      const { leave, sel } = await sheetOnTask();
+      const leaves = [leave];
+      for (let i = 1; i < sheets; i++) {
+        leaves.push(backEntry(() => {}));
+        await settle();
+      }
+      for (const one of leaves.reverse()) one();
+      await shows('/l/errands/t/plants');
+      back(-sheets);
+      await vi.waitFor(() => expect(router.state.layers).toHaveLength(sheets));
+      await settle();
+      sel.selectedId = null;
+      await settle();
+      await shows('/l/errands');
+      expect(router.state.sheet).toBeUndefined();
+      expect(below()).toEqual(['/']);
+    },
+  );
+
   it('another task opened right after takes its place, and Back comes to the list', async () => {
     const { leave, sel } = await sheetOnTask();
     leave();
