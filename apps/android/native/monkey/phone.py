@@ -85,6 +85,11 @@ class Node:
         return self.left <= x < self.right and self.top <= y < self.bottom
 
 
+def says(row):
+    """What a row of a text field says (the editor keeps an invisible letter before it)."""
+    return row.text.replace("\u200b", "") if row else None
+
+
 class Screen:
     """One look at it: its windows, the front one first, and their nodes."""
 

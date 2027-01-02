@@ -19,7 +19,7 @@ import threading
 import time
 import traceback
 
-from phone import BACK, ENTER, MOVE_END, OUT, PKG, Broken, Missed, Phone, cli, shell, tasks_there
+from phone import BACK, ENTER, MOVE_END, OUT, PKG, Broken, Missed, Phone, cli, says, shell, tasks_there
 
 # What a person taps only to leave the test: signing out, deleting everything, other apps, locks. And what makes
 # tasks by itself (start-go and settings-add-showcase: the tour's example list).
@@ -913,13 +913,13 @@ class User:
 
         def card_of(s):
             return s.text("more-menu") or self.card(s)  # (its open menu, over it, has the title too)
-        page, card, typed = was.text("list-title"), card_of(was), was.focused.text if was.focused else None
+        page, card, typed = was.text("list-title"), card_of(was), says(was.focused)
         # (Typed in the title, it's out of view with it: looked for once the title is back.)
         in_title = was.focused is not None and was.focused.tag == "card-title"
         do()
 
         def says_typed(s):
-            return not typed or any(typed == n.text for n in s.nodes)
+            return not typed or any(typed == says(n) for n in s.nodes)
 
         def back():
             s = self.show_title()

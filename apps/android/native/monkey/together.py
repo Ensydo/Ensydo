@@ -14,7 +14,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 from killed import Cases
-from phone import ENTER, MOVE_END, PKG, Broken, Missed, Phone, cli, shell, tasks_there
+from phone import ENTER, MOVE_END, PKG, Broken, Missed, Phone, cli, says, shell, tasks_there
 from user import typing_into
 
 BACKSPACE = 67
@@ -27,11 +27,6 @@ HALF = 0.4
 
 def paragraphs(text):
     return [p for p in text.split("\n\n") if p.strip()]
-
-
-def says(row):
-    """What a row of the notes says (the editor keeps an invisible letter before it)."""
-    return row.text.replace("\u200b", "") if row else None
 
 
 class Together(Cases):
