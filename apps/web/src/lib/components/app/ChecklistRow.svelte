@@ -4,7 +4,11 @@
   import { lineMotion } from '#lib/motion.svelte.js';
   import { TASK_CHECKBOX } from '#lib/checkbox.js';
   import { m } from '#lib/i18n.js';
-  import { ChecklistButton, ChecklistField } from '#lib/components/ui/checklist/index.js';
+  import {
+    ChecklistButton,
+    ChecklistField,
+    ChecklistText,
+  } from '#lib/components/ui/checklist/index.js';
   import { Checkbox } from '#lib/components/ui/checkbox/index.js';
   import { cn } from '#lib/utils.js';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
@@ -17,7 +21,10 @@
   import type { ChecklistItem } from '#lib/checklist.js';
   import { oneLine } from '#lib/one-line.js';
   import { holdUnsaved } from '#lib/unsaved.js';
+  import { titleParts } from '#lib/links.js';
+  import { openLink } from '#lib/open.js';
   import { tick } from 'svelte';
+  import TitleText from './TitleText.svelte';
 
   let {
     item,
@@ -76,21 +83,77 @@
   /** Touch: swiped left, it's deleted (with Undo), as a task row can be. */
   const swipe = $state({ dx: 0, active: false, armed: false });
   let field = $state<HTMLTextAreaElement | null>(null);
+  /** Its text as read, with its links (none to show: null) */
+  let shown = $state<HTMLElement | null>(null);
   /**
+   * A link in it opens, without ticking or editing the line. Pressed beside one, the line is edited.
    * Touch: the text takes no touches until the line is tapped, so holding it drags the line
    * instead of selecting a word; a tap puts the caret at its end.
    */
   function tapped(e: MouseEvent) {
-    if (!touchOnly() || editing || !field) return;
-    if ((e.target as Element).closest('button, a[href]')) return;
+    const on = e.target as Element;
+    const link = on.closest<HTMLAnchorElement>('a[href]');
+    if (link) {
+      // (A finger leaves no focus on it, which would show the line's x.)
+      if (touchOnly()) link.blur();
+      return void openLink(link.href);
+    }
+    if (editing || !field || on.closest('button')) return;
+    const touch = touchOnly();
+    if (!touch && !shown?.contains(on)) return;
+    // (Some of it was selected with the mouse, to copy it.)
+    const selected = getSelection();
+    if (!touch && selected?.isCollapsed === false && shown?.contains(selected.anchorNode)) return;
+    const at = touch ? null : writtenAt(e);
     field.focus();
-    field.setSelectionRange(field.value.length, field.value.length);
+    field.setSelectionRange(at ?? field.value.length, at ?? field.value.length);
+  }
+
+  /** Where in the text as it's written the shown one was clicked (null: past it, or not known) */
+  function writtenAt(e: MouseEvent): number | null {
+    const pos = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+    if (!shown || !pos || !shown.contains(pos.offsetNode)) return null;
+    const range = document.createRange();
+    range.setStart(shown, 0);
+    range.setEnd(pos.offsetNode, pos.offset);
+    // What's between the last link before it and the click is as it's written.
+    const before = [...shown.querySelectorAll('a')].filter((a) => range.intersectsNode(a));
+    const last = before.at(-1);
+    const end = parts.filter((p) => p.href)[before.length - 1]?.to ?? 0;
+    if (last?.contains(pos.offsetNode)) return end;
+    if (last) range.setStartAfter(last);
+    return end + range.toString().length;
   }
 
   const SAVE_DELAY_MS = 300;
+  const PRESS_OVER_MS = 100;
   // A local draft while typing, so remote updates don't fight with it.
   let draft = $state('');
   let editing = $state(false);
+  /**
+   * Something was pressed while it's written in: its links show once that press is over. Shown they
+   * can take fewer lines, and what was pressed would move away from under the finger.
+   */
+  let pressed = $state(false);
+  const parts = $derived(titleParts(draft));
+  const hasLinks = $derived(parts.some((p) => p.href));
+  const showsLinks = $derived(hasLinks && !editing && !pressed);
+  $effect(() => {
+    if (!editing || !hasLinks) return;
+    const press = () => {
+      pressed = true;
+      const over = () => {
+        removeEventListener('pointerup', over);
+        removeEventListener('pointercancel', over);
+        // (Its click comes right after.)
+        setTimeout(() => (pressed = false), PRESS_OVER_MS);
+      };
+      addEventListener('pointerup', over);
+      addEventListener('pointercancel', over);
+    };
+    addEventListener('pointerdown', press, true);
+    return () => removeEventListener('pointerdown', press, true);
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Typed and not saved yet: where it goes */
   let pending: ((text: string) => void) | null = null;
@@ -181,9 +244,15 @@
       aria-label={named(item.done ? m.mark_not_done() : m.mark_done(), item.text)}
       class={cn(TASK_CHECKBOX, 'mt-[0.53125rem] md:mt-[0.5rem]')}
     />
+    {#if showsLinks}
+      <ChecklistText bind:ref={shown} done={!!item.done}>
+        <TitleText title={draft} linksOpen={false} />
+      </ChecklistText>
+    {/if}
     <ChecklistField
       line
       done={!!item.done}
+      covered={showsLinks}
       bind:ref={field}
       class={cn(!editing && 'pointer-coarse:pointer-events-none')}
       aria-label={m.checklist_item()}

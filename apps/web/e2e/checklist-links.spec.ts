@@ -1,0 +1,224 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+import { addTask, clippedEdges, setUp, tasks, test, touchAgain } from './helpers';
+
+// Links in a checklist's lines, as in titles (RVjr348K): shown as their text, a link to a task as
+// its chip. Pressed they open, and neither tick, edit nor drag the line.
+
+const DOCS = 'https://example.com/docs';
+const LONG = `https://example.com/${'a-very-long-path-without-any-break'.repeat(6)}`;
+
+const detailOf = (a: Page) => a.getByTestId('task-detail').filter({ visible: true });
+const linesOf = (a: Page) => detailOf(a).getByTestId('checklist-item');
+const texts = (a: Page) => () =>
+  linesOf(a)
+    .getByLabel('Checklist item')
+    .evaluateAll((els) => els.map((e) => (e as HTMLTextAreaElement).value));
+
+/**
+ * Opens the task `title` and writes `lines` into its checklist. `touch`: with a finger (a click
+ * would switch the app to the mouse for good).
+ */
+async function write(a: Page, title: string, lines: string[], touch = false) {
+  const task = tasks(a).filter({ hasText: title }).getByTestId('task-title');
+  await (touch ? task.tap() : task.click());
+  const add = detailOf(a).getByTestId('checklist-add');
+  for (const [i, line] of lines.entries()) {
+    await add.fill(line);
+    await add.press('Enter');
+    await expect(linesOf(a)).toHaveCount(i + 1);
+  }
+  await expect.poll(texts(a)).toEqual(lines);
+  await add.blur();
+}
+
+/** Counts the pages opened from here on, without loading them. */
+async function opened(a: Page) {
+  await a.evaluate(() => {
+    const w = window as unknown as { opened: string[] };
+    w.opened = [];
+    window.open = (url) => {
+      w.opened.push(String(url));
+      return null;
+    };
+  });
+  return () => a.evaluate(() => (window as unknown as { opened: string[] }).opened);
+}
+
+/** The pixel right after the link's last letter */
+async function beside(link: Locator) {
+  const r = await link.evaluate((el) => {
+    const last = [...el.getClientRects()].at(-1)!;
+    return { x: last.right, y: last.top + last.height / 2 };
+  });
+  return { x: r.x + 8, y: r.y };
+}
+
+// @feature:tasks.checklist-links
+test('links in checklist lines: shown as in titles, open on a click, the line edited beside them as it is stored', async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-check-links-${Date.now()}`, (s) =>
+    s.tasks(s.inbox, [{ title: 'Shopping', checklistMode: true }]),
+  );
+  await addTask(a, 'Book the venue');
+  await tasks(a).filter({ hasText: 'Book the venue' }).getByTestId('task-title').click();
+  await expect(a).toHaveURL(/\/t\/[0-9A-Za-z]{8}$/);
+  const venue = a.url();
+  await a.keyboard.press('Escape');
+
+  const written = [
+    `Read [the docs](${DOCS}) today`,
+    `See ${venue}`,
+    '[bad](javascript:alert(1))',
+    LONG,
+  ];
+  await write(a, 'Shopping', written);
+  const lines = linesOf(a);
+  const link = lines.first().getByTestId('title-link');
+  await expect(link).toHaveText('the docs');
+  await expect(link).toHaveAttribute('href', DOCS);
+  await expect(lines.first()).toContainText('Read the docs today');
+  await expect(lines.nth(1).locator('.task-link')).toHaveText('Book the venue');
+  // Only what titles open is a link.
+  await expect(lines.nth(2).getByTestId('title-link')).toHaveCount(0);
+  await expect(lines.nth(2).getByLabel('Checklist item')).toHaveValue(written[2]!);
+  // A long address wraps inside the card.
+  const wide = (i: number) => lines.nth(i).evaluate((el) => [el.clientWidth, el.scrollWidth]);
+  expect(await wide(3)).toEqual(await wide(0));
+  const box = (await lines.nth(3).boundingBox())!;
+  const long = (await lines.nth(3).getByTestId('title-link').boundingBox())!;
+  expect(long.x + long.width).toBeLessThanOrEqual(box.x + box.width);
+  expect(long.height).toBeGreaterThan(30);
+  await expect.poll(() => clippedEdges(a, '[data-testid=checklist]')).toEqual([]);
+
+  // A click opens it: nothing ticked, nothing edited.
+  const opens = await opened(a);
+  await link.click();
+  await expect.poll(opens).toEqual([DOCS]);
+  const field = lines.first().getByLabel('Checklist item');
+  await expect(field).not.toBeFocused();
+  await expect(lines.first().getByRole('checkbox')).not.toBeChecked();
+
+  // Beside it the line is edited, as it's stored, the caret where the click was.
+  await lines
+    .first()
+    .getByText('today')
+    .evaluate((el) => {
+      const text = [...el.childNodes].findLast((n) => n.nodeType === Node.TEXT_NODE && n.nodeValue);
+      const range = document.createRange();
+      range.setStart(text!, 3);
+      range.setEnd(text!, 3);
+      const r = range.getBoundingClientRect();
+      Object.assign(window, { at: { x: r.x, y: r.y + r.height / 2 } });
+    });
+  const at = await a.evaluate(() => (window as unknown as { at: { x: number; y: number } }).at);
+  await a.mouse.click(at.x, at.y);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(written[0]!);
+  await expect(link).toHaveCount(0);
+  expect(await field.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(
+    written[0]!.indexOf('today') + 2,
+  );
+  // Left without typing: shown with its link again, what's stored unchanged.
+  await field.press('Tab');
+  await expect(link).toBeVisible();
+  expect(await texts(a)()).toEqual(written);
+
+  // A line that's only a link has room beside it to edit it.
+  const only = await beside(lines.nth(1).getByTestId('title-link'));
+  await a.mouse.click(only.x, only.y);
+  await expect(lines.nth(1).getByLabel('Checklist item')).toBeFocused();
+  await a.keyboard.type('!');
+  // Pressing the next line's box, which moves up once this line shows its chip again, ticks it.
+  await lines.nth(2).getByRole('checkbox').click();
+  await expect(detailOf(a).getByTestId('checklist-done')).toHaveText('Done (1)');
+  await expect(lines.nth(1).getByTestId('title-link')).toBeVisible();
+  expect((await texts(a)())[1]).toBe(`See ${venue}!`);
+
+  // The keyboard reaches the link on its own, before the line.
+  await lines.first().getByRole('checkbox').focus();
+  await a.keyboard.press('Tab');
+  await expect(link).toBeFocused();
+  await a.keyboard.press('Enter');
+  await expect.poll(opens).toEqual([DOCS, DOCS]);
+  await expect(field).not.toBeFocused();
+  await a.keyboard.press('Tab');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(written[0]!);
+
+  // Ticked, it keeps its link.
+  await lines.first().getByRole('checkbox').click();
+  await expect(detailOf(a).getByTestId('checklist-done')).toHaveText('Done (2)');
+  const ticked = detailOf(a).getByTestId('title-link').filter({ hasText: 'the docs' });
+  await ticked.click();
+  await expect.poll(opens).toEqual([DOCS, DOCS, DOCS]);
+  // A link to a task opens it right here.
+  await lines.locator('.task-link').click();
+  await expect(a).toHaveURL(venue);
+  expect(await opens()).toHaveLength(3);
+});
+
+// @feature:tasks.checklist-links
+test('phone: a tap on a link in a checklist line opens it, holding it drags the line', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 800 },
+  });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-check-links-phone-${Date.now()}`, (s) =>
+    s.tasks(s.inbox, [{ title: 'Picnic', checklistMode: true }]),
+  );
+  await touchAgain(a);
+  const docs = `[the docs](${DOCS})`;
+  await write(a, 'Picnic', ['milk', docs], true);
+  const lines = linesOf(a);
+  const opens = await opened(a);
+  const link = a.getByTestId('title-link').filter({ hasText: 'the docs', visible: true });
+  await link.tap();
+  await expect.poll(opens).toEqual([DOCS]);
+  await expect(lines.nth(1).getByLabel('Checklist item')).not.toBeFocused();
+  await expect(lines.nth(1).getByTestId('checklist-delete')).toBeHidden();
+
+  // Held on its link, the line is dragged to the top; the link stays closed.
+  const cdp = await ctx.newCDPSession(a);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x, y }] });
+  const from = (await link.boundingBox())!;
+  const to = (await lines.first().boundingBox())!;
+  const x = from.x + from.width / 2;
+  const y = from.y + from.height / 2;
+  await touch('touchStart', y);
+  await a.waitForTimeout(450);
+  for (let i = 1; i <= 12; i++) {
+    await touch('touchMove', y + ((to.y + to.height / 2 - 8 - y) * i) / 12);
+    await a.waitForTimeout(16);
+  }
+  await touch('touchEnd');
+  await expect.poll(texts(a)).toEqual([docs, 'milk']);
+  // (A click would come with the finger's lift.)
+  await a.waitForTimeout(200);
+  expect(await opens()).toEqual([DOCS]);
+
+  await expect(a.locator('html')).toHaveAttribute('data-pointer', 'touch');
+  // A tap beside it edits the line as it's stored, the caret at its end; there's room for one
+  // after a link as wide as the line too.
+  await detailOf(a).getByTestId('checklist-add').fill(LONG);
+  await detailOf(a).getByTestId('checklist-add').press('Enter');
+  await detailOf(a).getByTestId('checklist-add').blur();
+  for (const [i, text] of [docs, 'milk', LONG].entries()) {
+    const line = lines.nth(i);
+    await line.scrollIntoViewIfNeeded();
+    const box = (await line.boundingBox())!;
+    await a.touchscreen.tap(box.x + box.width - 14, box.y + 18);
+    const field = line.getByLabel('Checklist item');
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(text);
+    expect(await field.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(text.length);
+    await field.blur();
+  }
+  expect(await opens()).toEqual([DOCS]);
+  await ctx.close();
+});
