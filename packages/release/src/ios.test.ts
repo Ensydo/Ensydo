@@ -165,7 +165,16 @@ function built(dir: string) {
  * `recorder` is what records a test, in JavaScript, with the video's path as its argument; `nap` is
  * what the script's short waits take, in seconds; `drags`: the simulator's drag service starts;
  * `fails`: the test that fails. */
-function shots(part: string, recorder = '', nap = 0, drags = true, fails = '') {
+function shots(
+  part: string,
+  recorder = '',
+  nap = 0,
+  drags = true,
+  fails = '',
+  // Takes its time, as on a busy Mac.
+  sample = `/bin/sleep 0.5; echo stack >"\${@: -1}"`,
+  pgrep = 'echo 1',
+) {
   const dir = mkdtempSync(join(tmpdir(), 'ensydo-shots-'));
   built(dir);
   const command = (name: string, body: string) =>
@@ -198,9 +207,8 @@ function shots(part: string, recorder = '', nap = 0, drags = true, fails = '') {
       else echo "$t passed (1.0 seconds)."; fi ;;
     esac; done`,
   );
-  command('pgrep', 'echo 1');
-  // Takes its time, as on a busy Mac.
-  command('sample', `/bin/sleep 0.5; echo stack >"\${@: -1}"`);
+  command('pgrep', pgrep);
+  command('sample', sample);
   const out = join(dir, 'out');
   try {
     const printed = execFileSync('bash', [join(dir, 'scripts/shots.sh'), out, part], {
@@ -256,6 +264,26 @@ test("a UI test begins only once the failed one before it has its logs and the s
   expect(said).toContain(` | ${second} begins, kept: 1\n`);
   const tour = readFileSync(join(root, 'apps/ios/EnsydoUITests/TourTests.swift'), 'utf8');
   expect(tour).toContain('environment["READY"]');
+}, 60_000);
+
+test('a failed test whose app has no stack says why', () => {
+  const first = shots('tests-2').tests[0]!;
+  const said = (sample: string, pgrep?: string) => {
+    try {
+      shots('tests-2', '', 0, true, first, sample, pgrep);
+    } catch (e) {
+      return (e as { stdout: string }).stdout;
+    }
+    return '';
+  };
+  const ok = 'echo stack >"${@: -1}"';
+  expect(said(ok)).not.toContain(' | stacks: ');
+  expect(said(ok, '[ "$2" = backboardd ] && echo 1')).toMatch(
+    / \| stacks: \S+: none of Ensydo, it wasn't running any more\n/,
+  );
+  expect(said('echo "sample cannot examine process 1" >&2; exit 3')).toMatch(
+    / \| stacks: \S+: none of Ensydo \(1\): ended with 3: sample cannot examine process 1\n/,
+  );
 }, 60_000);
 
 test("no UI test runs before the simulator's drag service does", () => {

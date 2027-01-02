@@ -325,11 +325,17 @@ heard() {
 # waits for Metal, whose answer waits to free a glass backdrop. Every app then stands still, for good.
 # Only named here: the test stays red.
 stacks() {
-  local name=$1 process pid
+  local name=$1 process pid said
   for process in backboardd Ensydo; do
     # The simulator's: macOS has no backboardd of its own.
-    pid=$(pgrep -x "$process" | head -1) || continue
-    sample "$pid" 1 -mayDie -file "$out/$name-$process.txt" >/dev/null 2>&1 || true
+    if ! pid=$(pgrep -x "$process" | head -1); then
+      echo " | stacks: $name: none of $process, it wasn't running any more"
+      continue
+    fi
+    said=$(sample "$pid" 1 -mayDie -file "$out/$name-$process.txt" 2>&1) ||
+      said="ended with $?: $said"
+    [ -s "$out/$name-$process.txt" ] ||
+      echo " | stacks: $name: none of $process ($pid): $(tail -n 1 <<<"$said" | cut -c1-200)"
   done
   if stalled "$out/$name-backboardd.txt"; then
     echo "$name: SIMULATOR STALLED: its render server is locked up (see $name-backboardd.txt)" |
