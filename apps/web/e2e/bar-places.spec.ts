@@ -232,7 +232,13 @@ async function freshPhone(browser: Browser) {
     for (const n of LISTS) await s.list(n, { tasks: [`${n} task`] });
   });
   await a.setViewportSize({ width: 390, height: 844 });
-  await a.evaluate(() => localStorage.setItem('ensydo:pull-peeks', '0'));
+  // Only as the page starts again: set on this one, a phone already, its Inbox could show the hint
+  // before the reload, and one of the three was gone. (Once: a later start keeps the count.)
+  await a.addInitScript(() => {
+    if (sessionStorage.getItem('e2e:no-peeks-yet')) return;
+    sessionStorage.setItem('e2e:no-peeks-yet', '1');
+    localStorage.setItem('ensydo:pull-peeks', '0');
+  });
   await touchAgain(a);
   await expect(a.getByRole('heading', { level: 1 })).toHaveText('Inbox');
   await expect.poll(() => peeks(a), { message: 'the Inbox peeked' }).toBe(1);
