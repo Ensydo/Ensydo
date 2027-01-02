@@ -221,9 +221,8 @@ async fn missing_files(
         .iter()
         .map(|f| Ok((uuid(&f.space, "space")?, uuid(&f.id, "id")?)))
         .collect::<Result<Vec<_>, ApiError>>()?;
-    files_on(&state)?;
-    let db = state.pool.get().await?;
-    let missing = files::missing_files(&**db, caller.session.user.id, &asked).await?;
+    let files = files_on(&state)?;
+    let missing = files::missing_files(&state.pool, files, caller.session.user.id, &asked).await?;
     let missing: Vec<_> = missing
         .iter()
         .map(|(space, id)| json!({ "space": space.to_string(), "id": id.to_string() }))
