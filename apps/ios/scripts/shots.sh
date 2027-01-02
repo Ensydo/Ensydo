@@ -75,13 +75,18 @@ both() {
 xcrun simctl ui "$sim" appearance light
 if [ "$part" = all ] || [ "$part" = pictures ]; then
   # TRIAL, never to land: only the boards with events and routines.
+  held=$(mktemp -d)
+  python3 inspect/calendar.py "$held/team.ics"
+  python3 -m http.server 8090 --bind 127.0.0.1 --directory "$held" >/dev/null 2>&1 &
+  calendars=$!
+  events="-boardevents http://127.0.0.1:8090/team.ics"
   for by in due list; do
-    SETTLE=12 both "board-today-by-$by" -demo YES -routines YES -boardby "$by"
-    SETTLE=12 both "board-today-by-$by-no-routines" -demo YES -boardby "$by"
-    SETTLE=12 both "board-today-by-$by-no-cards" -demo YES -boardby "$by" -boardcards NO
-    SETTLE=12 both "board-upcoming-by-$by" -demo YES -tab upcoming -boardby "$by"
-    SETTLE=12 both "board-upcoming-by-$by-no-cards" -demo YES -tab upcoming -boardby "$by" -boardcards NO
+    SETTLE=15 both "board-today-by-$by" -demo YES -routines YES -boardby "$by" $events
+    SETTLE=15 both "board-today-by-$by-no-cards" -demo YES -routines YES -boardby "$by" -boardcards NO $events
+    SETTLE=15 both "board-upcoming-by-$by" -demo YES -tab upcoming -boardby "$by" $events
+    SETTLE=15 both "board-upcoming-by-$by-no-cards" -demo YES -tab upcoming -boardby "$by" -boardcards NO $events
   done
+  kill "$calendars"
   exit "$status"
   # As somebody opens it for the first time: nothing of the tests is in it.
   shot first-start
@@ -260,6 +265,8 @@ title testTitleMoves 105
 under-bar testRowUnderTheBar 55
 row-edges testRowsAtTheEdges 95
 upcoming-stays testUpcomingStays"
+# TRIAL, never to land: only the one that is new.
+tests="upcoming-board testUpcomingAsABoard"
 # The longest first, each to the part that has least to do so far: a new test joins one by itself.
 sixth() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v sixth="$1" '

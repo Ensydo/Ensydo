@@ -337,9 +337,12 @@ enum Launch {
 
   /// TRIAL, never to land. `-demo YES -boardby due`: Today or Upcoming as a board by that, for a picture;
   /// `-boardcards NO`: without cards.
-  @MainActor static func asBoard<Model>(_ page: Listing<Model>) async {
+  @MainActor static func asBoard<Model>(_ page: Listing<Model>, _ session: Session) async {
     guard let by = UserDefaults.standard.string(forKey: "boardby") else { return }
     for _ in 0..<100 where page.options == nil { try? await Task.sleep(for: .milliseconds(100)) }
+    if let link = UserDefaults.standard.string(forKey: "boardevents") {
+      session.addCalendar(link, name: "Team", color: "blue")
+    }
     page.isBoard = true
     for _ in 0..<100 where page.board == nil { try? await Task.sleep(for: .milliseconds(100)) }
     page.choose("group", .string(by))

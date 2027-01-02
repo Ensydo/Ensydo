@@ -24,7 +24,7 @@ struct TodayView: View {
         rows
       }
     }
-    .task { await Launch.asBoard(model) }
+    .task { await Launch.asBoard(model, session) }
     .header(
       String(localized: "Today"),
       about: model.shown.model.map {

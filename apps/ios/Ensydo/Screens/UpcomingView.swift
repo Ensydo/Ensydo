@@ -53,7 +53,7 @@ struct UpcomingView: View {
         rows
       }
     }
-    .task { await Launch.asBoard(model) }
+    .task { await Launch.asBoard(model, session) }
     .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top + 16 } action: { line = $1 }
     .header(
       Words.month(of: day), about: String(day.prefix(4)), root: true,
