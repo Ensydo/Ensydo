@@ -57,10 +57,11 @@ struct UpcomingView: View {
     .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top + 16 } action: { line = $1 }
     .header(
       Words.month(of: day), about: String(day.prefix(4)), root: true,
-      heading: model.shown.model.map { up in
-        !up.pinned.isEmpty || !up.parts.isEmpty || !up.events.days.isEmpty
-          || up.groups.contains { !$0.rows.isEmpty }
-      } ?? false,
+      heading: !model.isBoard
+        && model.shown.model.map { up in
+          !up.pinned.isEmpty || !up.parts.isEmpty || !up.events.days.isEmpty
+            || up.groups.contains { !$0.rows.isEmpty }
+        } ?? false,
       fixed: model.isBoard,
       tools: HStack(spacing: 0) {
         // There from the first frame, so that the header stays as it is from one view to the next.
