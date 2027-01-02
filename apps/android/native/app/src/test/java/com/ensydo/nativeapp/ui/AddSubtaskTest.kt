@@ -366,6 +366,9 @@ class AddSubtaskTest {
 private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagCount(tag: String) =
     onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size
 
+/** Enter as most on-screen keyboards send it from a field with the real Enter key: a line break typed (5o1XdPt2). */
+internal fun SemanticsNodeInteraction.enterAsText() = performTextInput("\n")
+
 /** Enter and then [key] on a keyboard with keys, both before the next frame. */
 @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 internal fun enterThen(field: SemanticsNodeInteraction, key: Key) = field.performKeyInput {

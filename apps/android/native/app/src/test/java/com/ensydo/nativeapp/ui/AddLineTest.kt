@@ -46,6 +46,20 @@ class AddLineTest {
         assertEquals("Pack the bag", line.take())
     }
 
+    // Enter sent as a line break (5o1XdPt2): told from a paste, also before the field is drawn empty.
+    @Test
+    fun aTypedLineBreakIsEnter() {
+        assertEquals(false, line.entered("Pack"))
+        assertEquals(true, line.entered("Pack\n"))
+        assertEquals("Pack", line.take())
+        assertEquals(false, line.entered("PackWax"))
+        assertEquals(true, line.entered("PackWax\n"))
+        assertEquals("Wax", line.take())
+        line.drawn()
+        assertEquals(false, line.entered("Jam\nButter\n"))
+        assertEquals("Jam Butter ", line.take())
+    }
+
     @Test
     fun whatsNewIsFoundInTheMiddleToo() {
         assertEquals("x", newIn("Pack", "Paxck"))
