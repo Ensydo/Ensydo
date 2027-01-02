@@ -201,17 +201,24 @@ const daysFrom = (a: string, b: string) =>
   Math.round((Date.parse(`${b}T00:00Z`) - Date.parse(`${a}T00:00Z`)) / 86_400_000);
 
 /**
- * `eventTime(e, day)` (calendars.ts) as the facts the native app words: its branches in its
+ * `eventTime(e, day, today)` (calendars.ts) as the facts the native app words: its branches in its
  * order, minutes for `hm`, the day and how far for `dayLabel`.
  */
-function timeOf(all: boolean, start: number, end: number, last: string | null, day: string) {
+function timeOf(
+  all: boolean,
+  start: number,
+  end: number,
+  last: string | null,
+  day: string,
+  today: string,
+) {
   if (all) {
     return last! > day
       ? {
           kind: 'until',
           day: last,
-          days: daysFrom(day, last!),
-          thisYear: last!.slice(0, 4) === day.slice(0, 4),
+          days: daysFrom(today, last!),
+          thisYear: last!.slice(0, 4) === today.slice(0, 4),
         }
       : { kind: 'allDay' };
   }
@@ -277,7 +284,7 @@ function events(today: string, day: string, now: number) {
       beganBefore: all ? (e.start as string) < day : localDate(new Date(start)) < day,
       endsAfter: all ? last! > day : localDate(new Date(end - 1)) > day,
       past: !all && end <= now,
-      time: timeOf(all, start, end, last, day),
+      time: timeOf(all, start, end, last, day, today),
     };
   };
   return {

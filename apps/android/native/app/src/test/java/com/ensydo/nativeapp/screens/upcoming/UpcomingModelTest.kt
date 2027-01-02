@@ -96,7 +96,7 @@ class UpcomingModelTest {
         val tomorrow = e.days[1].events
         assertEquals(listOf("Party"), tomorrow.chips.map { it.title })
         assertEquals(EventTime.UntilTime(2 * 60), tomorrow.chips[0].time)
-        assertEquals(EventTime.Until("2026-12-18", 1, true), e.days[2].events.chips[0].time)
+        assertEquals(EventTime.Until("2026-12-18", 3, true), e.days[2].events.chips[0].time)
         assertEquals(6, e.count)
         // The next tick: lunch's end (13:00 in Berlin).
         assertEquals(1_797_336_000_000L, e.nextChangeAt)

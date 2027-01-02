@@ -32,10 +32,9 @@
    * task of it, its attachments, add it to the user's calendar, its link. Loaded apart from the
    * start (LazyEventDetails).
    */
-  let { event, day, onmaketask }: { event: CalendarEvent; day: string; onmaketask: () => void } =
-    $props();
+  let { event, onmaketask }: { event: CalendarEvent; onmaketask: () => void } = $props();
 
-  const { shell, calendars } = getWorkspace();
+  const { shell, calendars, nav } = getWorkspace();
 
   /** Only web links open; anything else stays text. */
   const webLink = (s: string | null | undefined) => (s && /^https?:\/\//i.test(s) ? s : null);
@@ -126,7 +125,7 @@
         {event.title || m.untitled()}
       </h2>
       <p class="text-muted-foreground text-sm">
-        {dayLabel(startDay, day)} · {eventTime(event, startDay)}
+        {dayLabel(startDay, nav.today)} · {eventTime(event, startDay, nav.today)}
       </p>
       <p class="text-muted-foreground text-xs">
         {event.calendar.name} · {m.event_read_only()}{#if event.status === 'tentative'}

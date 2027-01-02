@@ -116,7 +116,7 @@
     class={className}
     {style}
     data-testid={testid}
-    onclick={() => (calendars.sheet = { event, day })}
+    onclick={() => (calendars.sheet = { event })}
   >
     {@render children()}
   </button>
@@ -128,7 +128,6 @@
     <Popover.Content class="w-80" align="start">
       <EventDetails
         {event}
-        {day}
         onmaketask={() => {
           open = false;
           void calendars.makeTask(event);

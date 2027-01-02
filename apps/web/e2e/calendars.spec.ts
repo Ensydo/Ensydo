@@ -375,6 +375,14 @@ test('Upcoming by date: each day’s events under its heading, above its tasks; 
   await expect(view.locator('[data-group-drop]')).toHaveCount(3);
   await expect(view.getByTestId('schedule')).toHaveCount(0);
 
+  // Its details name the day as it is from today, not from the day it's under (aANPPMy5)
+  await tomorrow.getByTestId('schedule-event').click();
+  const details = a.getByTestId('event-details');
+  await expect(details).toContainText('Tomorrow · ');
+  await expect(details).not.toContainText('Today');
+  await a.keyboard.press('Escape');
+  await expect(details).toHaveCount(0);
+
   // Grouped by list: the Inbox's group first, the week's events after it, by day.
   await viewOptions(a);
   await viewChoice(a, 'Group', 'List');
