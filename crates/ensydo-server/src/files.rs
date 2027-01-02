@@ -290,6 +290,19 @@ async fn exists(db: &impl GenericClient, space: Uuid, id: Uuid) -> Result<bool, 
         .is_some())
 }
 
+/// Whether a file stored just now has its row: if not, it has to go again. A delete of it that's
+/// running is waited for: it takes the file before its row is gone for everyone, so one stored in
+/// between would stay without a row.
+async fn recorded(db: &impl GenericClient, space: Uuid, id: Uuid) -> Result<bool, ApiError> {
+    Ok(db
+        .query_opt(
+            "select 1 from files where space_id = $1 and id = $2 for share",
+            &[&space, &id],
+        )
+        .await?
+        .is_some())
+}
+
 /// `addRow`: records a stored file within its list owner's quota, and makes its list if the
 /// server doesn't know it yet, within the lists limit. One at a time per owner, so two uploads
 /// can't both fit the quota's last bit. False if the file ID is taken.
@@ -427,7 +440,7 @@ async fn record_stored(pool: &Pool, files: &Files, f: NewFile) -> Result<bool, A
     match add_row(&mut db, files, f).await {
         Ok(added) => Ok(added),
         Err(err) => {
-            if !exists(&**db, f.space, f.id).await? {
+            if !recorded(&**db, f.space, f.id).await? {
                 files.store.delete(f.space, f.id).await?;
             }
             Err(err)
@@ -897,7 +910,7 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
             return Err(not_found());
         }
         // Deleted while it was copied: the copy goes too.
-        let there = exists(&**pool.get().await?, req.space, req.id).await?;
+        let there = recorded(&**pool.get().await?, req.space, req.id).await?;
         if !there {
             files.store.delete(req.space, req.id).await?;
         }
