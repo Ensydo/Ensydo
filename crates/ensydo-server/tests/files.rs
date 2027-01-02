@@ -172,6 +172,21 @@ impl Db {
         }
     }
 
+    /// Returns once `task` waits for what `tx` holds, or is done without waiting.
+    async fn blocked_or_done<T>(
+        &self,
+        task: &tokio::task::JoinHandle<T>,
+        tx: &deadpool_postgres::Transaction<'_>,
+    ) {
+        let sql = "select pg_backend_pid()";
+        let holder: i32 = tx.query_one(sql, &[]).await.unwrap().get(0);
+        let db = self.pool.get().await.unwrap();
+        let sql = "select 1 from pg_stat_activity where $1 = any(pg_blocking_pids(pid))";
+        while !task.is_finished() && db.query_opt(sql, &[&holder]).await.unwrap().is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
     async fn used(&self, user: Uuid) -> i64 {
         let db = self.pool.get().await.unwrap();
         used_bytes(&**db, user).await.unwrap()
@@ -473,6 +488,96 @@ async fn a_file_deleted_while_it_is_copied_again_leaves_nothing_stored() {
     copied.unwrap();
     assert!(db.rows(list).await.is_empty());
     assert!(!dir.join(list.to_string()).join(id.to_string()).exists());
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// A delete takes the file first, then its row: a copy that's stored in between goes too, instead
+/// of staying without a row.
+#[tokio::test]
+async fn a_copy_stored_while_a_delete_ends_goes_with_it() {
+    let Some(db) = Db::new().await else { return };
+    let (bucket, s3) = SlowBucket::new().await;
+    let (files, dir) = files_in(Some(s3));
+    let m = Moved::new(&db, &files).await;
+    copy_file_to(&db.pool, &files, m.to(new_id()))
+        .await
+        .unwrap();
+    let stored = format!("/files/{}/{}", m.list, m.file);
+    assert!(bucket.stored.lock().unwrap().contains(&stored));
+    bucket.go.add_permits(1);
+
+    let gate = Arc::new(Semaphore::new(0));
+    *bucket.on_put.lock().unwrap() = Some(gate.clone());
+    let (pool, again) = (db.pool.clone(), m.to(new_id()));
+    let store = files.clone();
+    let copy = tokio::spawn(async move { copy_file_to(&pool, &store, again).await });
+    bucket.putting.acquire().await.unwrap().forget();
+    // The delete has taken the file, and its row is about to go.
+    let mut conn = db.pool.get().await.unwrap();
+    let delete = conn.transaction().await.unwrap();
+    delete
+        .execute("delete from files where space_id = $1", &[&m.list])
+        .await
+        .unwrap();
+    bucket.stored.lock().unwrap().remove(&stored);
+    gate.add_permits(1);
+    db.blocked_or_done(&copy, &delete).await;
+    delete.commit().await.unwrap();
+    copy.await.unwrap().unwrap();
+    assert!(db.rows(m.list).await.is_empty());
+    assert!(!bucket.stored.lock().unwrap().contains(&stored));
+    drop(conn);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// The same for an upload that's refused once it's stored: the file that came another way is being
+/// deleted, so nothing stays.
+#[tokio::test]
+async fn a_refused_upload_stored_while_a_delete_ends_goes_with_it() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let bob = db.user("bob@example.com").await;
+    let list = db.list(ann).await;
+    db.member(list, bob, "editor").await;
+    let (files, dir) = files();
+    let up = upload(list, new_id(), bob);
+    let stored = dir.join(list.to_string()).join(up.id.to_string());
+
+    // Bob's upload is stored and waits to be recorded.
+    let mut conn = db.pool.get().await.unwrap();
+    let hold = conn.transaction().await.unwrap();
+    hold.execute("delete from space_members where user_id = $1", &[&bob])
+        .await
+        .unwrap();
+    hold.execute("select 1 from users where id = $1 for update", &[&bob])
+        .await
+        .unwrap();
+    let (pool, store) = (db.pool.clone(), files.clone());
+    let put = tokio::spawn(async move { put_file(&pool, &store, up, Body::from("sealed")).await });
+    db.waiting_for_a_row().await;
+    assert!(stored.exists());
+    let mut other = db.pool.get().await.unwrap();
+    other
+        .execute(
+            "insert into files (space_id, id, item_id, size) values ($1, $2, $2, 6)",
+            &[&list, &up.id],
+        )
+        .await
+        .unwrap();
+    let delete = other.transaction().await.unwrap();
+    delete
+        .execute("delete from files where space_id = $1", &[&list])
+        .await
+        .unwrap();
+    hold.commit().await.unwrap();
+    db.blocked_or_done(&put, &delete).await;
+    delete.commit().await.unwrap();
+    assert!(put.await.unwrap().is_err());
+    assert!(db.rows(list).await.is_empty());
+    assert!(!stored.exists());
+    drop((conn, other));
     std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
 }
