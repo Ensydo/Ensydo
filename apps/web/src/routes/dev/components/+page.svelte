@@ -581,7 +581,8 @@
       >
     </div>
     <div class="flex w-full items-start gap-2">
-      <ChecklistText>ChecklistText</ChecklistText><ChecklistText done>done</ChecklistText>
+      <ChecklistText>ChecklistText</ChecklistText><ChecklistText done>done</ChecklistText
+      ><ChecklistText room>room</ChecklistText>
       <ChecklistField line covered aria-label="ChecklistField covered" value="covered" />
     </div>
     <ChecklistButton look="fold"
