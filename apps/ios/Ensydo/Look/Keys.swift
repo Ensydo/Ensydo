@@ -509,6 +509,10 @@ private struct KeyCatcher: UIViewRepresentable {
           Front.escape(in: window)
           return true
         }
+        // TRIAL: as if the app had no such shortcut.
+        let without = UserDefaults.standard.string(forKey: "without")
+        if without == "shift", key.characters == "?" { return false }
+        if without == "command", key.charactersIgnoringModifiers == "k" { return false }
         if let command = KeyCommand(key) { return Front.command(command, in: window) }
         return Self.chord(key).map(taken) ?? false
       }

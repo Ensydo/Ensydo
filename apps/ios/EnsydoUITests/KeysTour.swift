@@ -15,6 +15,10 @@ nonisolated extension TourTests {
   @MainActor func testKeys() {
     let app = XCUIApplication()
     app.launchArguments = ["-demo", "YES", "-tab", "today", "-keyboard", "YES", "-toast", "20"]
+    if let without = ProcessInfo.processInfo.environment["WITHOUT"] {
+      app.launchArguments += ["-without", without]
+      print(" | proof: without \(without)")
+    }
     app.start()
     func see(_ e: XCUIElement, _ what: String) {
       XCTAssert(e.waitForExistence(timeout: 15), "no \(what)")
