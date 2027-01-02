@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.core.ListProgress
+import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.CommentFiles
 import com.ensydo.nativeapp.LocalAttachLaunchers
@@ -838,7 +839,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // Moved to another list it's another task there: the card goes on with that one.
                 val follow = remember { CardFollow(vm, ui, req.nonce) }
                 val first = remember { req.task?.id }
-                val card = follow.held(rememberCard(vm, req.task?.id, had = req.back && req.task?.id == first) { if (follow.closesFor(req.task?.id)) gone = true })
+                val card = follow.held(rememberCard(vm.screens, req.task?.id, had = req.back && req.task?.id == first) { if (follow.closesFor(req.task?.id)) gone = true })
                 if (follow.lost && !follow.moving) LaunchedEffect(Unit) { gone = true }
                 // @feature:attachments.text-search
                 req.task?.let { task ->
@@ -1368,7 +1369,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val whenId = rowWhen
         val dated = whenId?.let { id ->
             // Its task gone: closed, not left hidden and watched.
-            rememberCard(vm, id) { rowWhen = null }
+            rememberCard(vm.screens, id) { rowWhen = null }
         }
         WhenSheet(
             model = dated?.dates,
@@ -1573,13 +1574,15 @@ internal fun openInBrowser(context: android.content.Context, url: String) {
  * until the core has them. [onGone]: it was there ([had]: before Android ended the app) and isn't any more ([WhenGone]).
  */
 @Composable
-private fun rememberCard(vm: AppViewModel, taskId: String?, had: Boolean = false, onGone: () -> Unit): CardModel? {
+internal fun rememberCard(screens: ScreenSource, taskId: String?, had: Boolean = false, onGone: () -> Unit): CardModel? {
     if (taskId == null) return null
     val store = remember(taskId) { ViewModelStore() }
     DisposableEffect(store) { onDispose { store.clear() } }
     val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
-    val card = viewModel(owner) { CardViewModel(vm.screens, Route.Card(taskId)) }
-    val s by card.state.collectAsState()
+    val card = viewModel(owner) { CardViewModel(screens, Route.Card(taskId)) }
+    // (Each task's state its own: collected again for another task, it would start with what the last one's
+    // said, and "not read yet" right after a move would look like a task that was there and went.)
+    val s by key(taskId) { card.state.collectAsState() }
     key(taskId) { WhenGone(s, had, onGone) }
     return (s as? ScreenState.Ready)?.model
 }
