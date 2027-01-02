@@ -28,7 +28,7 @@ const comment = (item: unknown) =>
 
 /** T1 was there, and was deleted for good */
 const problems = (before: Rec[], after: Rec[], deleted = true) => {
-  const oracle = new Oracle([person]);
+  const oracle = new Oracle([person], () => '0.00');
   oracle.look(device, { records: [task('T1', {})], spaces: [] } as unknown as View);
   if (deleted) oracle.purged(task('T1', {}));
   const held = (records: Rec[]) => [{ device, view: { records, spaces: [] } as unknown as View }];
@@ -195,7 +195,7 @@ describe("a newer value a restored backup had under a moved task's old ID, for t
   const view = (records: Rec[]) =>
     ({ records, spaces: [], purges: [], rescued: '' }) as unknown as View;
   const changed = (was: Rec, before: Rec[], after: Rec[], restored: Rec[] | null = []) => {
-    const oracle = new Oracle([person]);
+    const oracle = new Oracle([person], () => '0.00');
     oracle.look(device, view([was]));
     if (restored) {
       oracle.backupsComeBack();
@@ -373,7 +373,7 @@ describe('which of two values stays, for the real clients test', () => {
   const view = (r: Rec) => ({ records: [r], spaces: [], purges: [], rescued: '' }) as View;
   /** Both were seen, one after the other, and `kept` is what's there at the end */
   const found = (seen: Rec[], kept: Rec) => {
-    const oracle = new Oracle([person]);
+    const oracle = new Oracle([person], () => '0.00');
     for (const r of seen) oracle.look(device, view(r));
     return oracle.check([{ device, view: view(kept) }]);
   };
@@ -403,7 +403,7 @@ describe('which of two values stays, for the real clients test', () => {
   ])('but not the smaller one, though written later (the larger one seen %s)', (_, seen) => {
     expect(found(seen, first)).toEqual([
       'inviteTimes R: lost goneAt = 1798755145882 (0myc4dday00344rkm0ruoh, ann-phone), ' +
-        "it's 1798755145871 (0myc4ddb5000w07va9s2t5)",
+        "it's 1798755145871 (0myc4ddb5000w07va9s2t5); last seen in R of the list u1 on ann-phone at 0.00",
     ]);
   });
 
@@ -454,7 +454,7 @@ describe('when two devices have the same record, for the real clients test', () 
         rescued: '',
       } as unknown as View,
     }));
-    const oracle = new Oracle([person]);
+    const oracle = new Oracle([person], () => '0.00');
     oracle.agree(held);
     return oracle.problems;
   };
