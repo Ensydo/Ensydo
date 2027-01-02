@@ -28,10 +28,12 @@ use ensydo_server::auth::create_password_user;
 use ensydo_server::config::{FilesConfig, S3Config};
 use ensydo_server::data_key::DataKey;
 use ensydo_server::db;
+use ensydo_server::error::ApiError;
 use ensydo_server::files::{
     Copy, Files, Upload, clean_up_files, copy_file_to, delete_file, forget_removed, get_file,
     missing_files, put_file, used_bytes,
 };
+use http_body_util::BodyExt as _;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio_postgres::types::ToSql;
@@ -575,7 +577,9 @@ async fn a_file_goes_on_with_its_items_new_id_in_the_same_list() {
     // The cleanup deleted the file and stopped before its row: missing, so the app uploads it.
     std::fs::remove_file(&at).unwrap();
     assert!(copy_file_to(&db.pool, &files, to_item()).await.is_err());
-    assert!(db.rows(list).await.is_empty());
+    let asked = [(list, id)];
+    let missing = missing_files(&db.pool, &files, ann, &asked).await;
+    assert_eq!(missing.unwrap(), asked);
     std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
 }
@@ -759,8 +763,7 @@ async fn only_who_may_write_a_list_changes_its_files() {
         .await
         .unwrap();
     let missing = async |user: Uuid| {
-        let conn = db.pool.get().await.unwrap();
-        missing_files(&**conn, user, &[(list, new_id())])
+        missing_files(&db.pool, &files, user, &[(list, new_id())])
             .await
             .unwrap()
             .len()
@@ -1006,10 +1009,13 @@ async fn a_copy_takes_no_file_away_from_a_task_that_still_has_it() {
     want.sort();
     assert_eq!(whose().await, want);
 
-    // The stored file is gone: so is its row, for the app to upload it again. The others stay.
+    // The stored file is gone: the app is told, and that it's missing, to upload it again. The
+    // others stay.
     std::fs::remove_file(dir.join(home.to_string()).join(one.1.to_string())).unwrap();
     assert!(copy(one, one, next).await.is_err());
-    want.retain(|row| (row.0, row.1) != one);
+    let all: Vec<_> = want.iter().map(|row| (row.0, row.1)).collect();
+    let missing = missing_files(&db.pool, &files, ann, &all).await;
+    assert_eq!(missing.unwrap(), [one]);
     assert_eq!(whose().await, want);
     std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
@@ -1325,7 +1331,7 @@ async fn files_that_wait_leave_the_quota_free_but_are_no_more_than_it() {
         put_file(&db.pool, &files, up, Body::from(vec![1; bytes])).await
     };
     let full = async || match put(new_id(), 400).await {
-        Err(ensydo_server::error::ApiError::Refused { code, .. }) => code == "quota",
+        Err(ApiError::Refused { code, .. }) => code == "quota",
         _ => false,
     };
     // Two rounds that ended before their records were pushed.
@@ -1676,6 +1682,10 @@ struct SlowBucket {
     go: Arc<Semaphore>,
     /// What's in it, by path.
     stored: Arc<Mutex<BTreeSet<String>>>,
+    /// Uploads that came.
+    putting: Arc<Semaphore>,
+    /// When set: uploads that may go on.
+    on_put: Arc<Mutex<Option<Arc<Semaphore>>>>,
 }
 
 impl SlowBucket {
@@ -1684,6 +1694,8 @@ impl SlowBucket {
             came: Arc::new(Semaphore::new(0)),
             go: Arc::new(Semaphore::new(0)),
             stored: Arc::default(),
+            putting: Arc::new(Semaphore::new(0)),
+            on_put: Arc::default(),
         };
         let app = Router::new()
             .fallback(Self::answer)
@@ -1706,6 +1718,11 @@ impl SlowBucket {
         let path = req.uri().path().to_owned();
         match *req.method() {
             Method::PUT => {
+                let gate = bucket.on_put.lock().unwrap().clone();
+                if let Some(gate) = gate {
+                    bucket.putting.add_permits(1);
+                    gate.acquire().await.unwrap().forget();
+                }
                 bucket.stored.lock().unwrap().insert(path);
             }
             Method::DELETE => {
@@ -1718,6 +1735,9 @@ impl SlowBucket {
                 done.await.unwrap();
                 return StatusCode::NO_CONTENT;
             }
+            _ if !bucket.stored.lock().unwrap().contains(&path) => {
+                return StatusCode::NOT_FOUND;
+            }
             _ => {}
         }
         StatusCode::OK
@@ -1726,6 +1746,252 @@ impl SlowBucket {
     fn holds(&self) -> usize {
         self.stored.lock().unwrap().len()
     }
+}
+
+/// A delete was cut off once the file was gone, before its row was (the server stopped): an upload
+/// of it, from a restored backup say, stores it again, on the disk and in a bucket. Another one
+/// then finds it there.
+#[tokio::test]
+async fn an_upload_stores_a_file_again_whose_row_outlived_it() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let (bucket, s3) = SlowBucket::new().await;
+    for s3 in [None, Some(s3)] {
+        let in_bucket = s3.is_some();
+        let (files, dir) = files_in(s3);
+        let list = db.list(ann).await;
+        let (first, second) = (upload(list, new_id(), ann), new_id());
+        let again = Upload {
+            item: second,
+            ..first
+        };
+        let put = |up| put_file(&db.pool, &files, up, Body::from("sealed"));
+        put(first).await.unwrap();
+        if in_bucket {
+            bucket.go.add_permits(1);
+        }
+        files.store.delete(list, first.id).await.unwrap();
+        assert!(!files.store.has(list, first.id).await.unwrap());
+
+        put(again).await.unwrap();
+        // (The bucket here keeps no bytes.)
+        let size = if in_bucket { 0 } else { 6 };
+        let got = bytes(&db, &files, list, first.id, ann).await;
+        assert_eq!(got, Some(size));
+        assert_eq!(db.rows(list).await, [first.id]);
+        assert_eq!(db.stands_for(list, first.id).await.0, second);
+        let err = put(again).await.unwrap_err();
+        assert!(
+            matches!(err, ApiError::Refused { code: "exists", .. }),
+            "{err:?}"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    db.finish().await;
+}
+
+/// The size of a file as a member gets it, read to its end.
+async fn bytes(db: &Db, files: &Files, list: Uuid, id: Uuid, user: Uuid) -> Option<usize> {
+    let file = get_file(&db.pool, files, list, id, user).await.ok()?;
+    let body = file.stream.collect().await.unwrap();
+    Some(body.to_bytes().len())
+}
+
+/// A delete was cut off with the file gone and its row left, and a restored task names the file
+/// again, so the cleanup never takes the row: the file is listed as missing, as one without a row
+/// is, and a device that has it uploads it. The row goes on for every record it stood for.
+#[tokio::test]
+async fn a_file_whose_row_outlived_it_is_asked_for_again() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    let (one, other) = (new_id(), new_id());
+    for item in [one, other] {
+        db.record(m.list, item, true).await;
+        copy_file_to(&db.pool, &files, m.to(item)).await.unwrap();
+    }
+    let here = upload(m.list, new_id(), m.user);
+    db.record(m.list, here.item, true).await;
+    put_file(&db.pool, &files, here, Body::from("sealed"))
+        .await
+        .unwrap();
+    let asked = [(m.list, m.file), (m.list, here.id), (m.other, m.file)];
+    let missing = async || {
+        let all = missing_files(&db.pool, &files, m.user, &asked).await;
+        all.unwrap()
+    };
+    assert!(missing().await.is_empty());
+
+    files.store.delete(m.list, m.file).await.unwrap();
+    db.age("40 days").await;
+    assert_eq!(db.clean(&files).await, 0);
+    assert_eq!(bytes(&db, &files, m.list, m.file, m.user).await, None);
+    assert_eq!(missing().await, [(m.list, m.file)]);
+
+    let stands = db.stands_for(m.list, m.file).await;
+    let up = Upload {
+        item: one,
+        ..upload(m.list, m.file, m.user)
+    };
+    let put = || put_file(&db.pool, &files, up, Body::from("sealed"));
+    // Two devices that have it at once: both are right to take it for stored.
+    for done in <[_; 2]>::from(tokio::join!(put(), put())) {
+        assert!(
+            matches!(done, Ok(()) | Err(ApiError::Refused { code: "exists", .. })),
+            "{done:?}"
+        );
+    }
+    assert_eq!(bytes(&db, &files, m.list, m.file, m.user).await, Some(6));
+    assert_eq!(db.stands_for(m.list, m.file).await, stands);
+    assert!(missing().await.is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// A copy into a list where only the file's row is left stores the file, also when the row goes on
+/// for its own record. With the source gone too, the app hears that there's no file.
+#[tokio::test]
+async fn a_copy_stores_a_file_again_whose_row_outlived_it() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    let (one, next) = (new_id(), new_id());
+    db.record(m.list, one, true).await;
+    // (As a duplicate: a move back under the same ID always takes the row.)
+    let copy = Copy {
+        id: new_id(),
+        ..m.to(one)
+    };
+    copy_file_to(&db.pool, &files, copy).await.unwrap();
+    let again = Copy { item: next, ..copy };
+    files.store.delete(m.list, copy.id).await.unwrap();
+
+    copy_file_to(&db.pool, &files, again).await.unwrap();
+    assert_eq!(bytes(&db, &files, m.list, copy.id, m.user).await, Some(6));
+    assert_eq!(db.stands_for(m.list, copy.id).await, (one, vec![next]));
+    // There already: nothing is copied, so the source isn't needed.
+    files.store.delete(m.other, m.file).await.unwrap();
+    copy_file_to(&db.pool, &files, again).await.unwrap();
+
+    files.store.delete(m.list, copy.id).await.unwrap();
+    let err = copy_file_to(&db.pool, &files, again).await.unwrap_err();
+    let not_found = |err: &ApiError| {
+        matches!(
+            err,
+            ApiError::Refused {
+                code: "not_found",
+                ..
+            }
+        )
+    };
+    assert!(not_found(&err), "{err:?}");
+    let asked = [(m.list, copy.id)];
+    let missing = missing_files(&db.pool, &files, m.user, &asked).await;
+    assert_eq!(missing.unwrap(), asked);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// The store fails to say whether a file is there: nobody hears that it is, and nothing is stored
+/// over it. The app keeps it and tries again.
+#[tokio::test]
+async fn a_file_the_store_says_nothing_about_is_not_taken_for_there() {
+    let Some(db) = Db::new().await else { return };
+    let (_, mut s3) = SlowBucket::new().await;
+    let (files, dir) = files_in(Some(s3.clone()));
+    let ann = db.user("ann@example.com").await;
+    let up = upload(db.list(ann).await, new_id(), ann);
+    let put = |files| put_file(&db.pool, files, up, Body::from("sealed"));
+    put(&files).await.unwrap();
+    // Nothing listens there.
+    s3.endpoint = "http://127.0.0.1:1".parse().unwrap();
+    let (down, down_dir) = files_in(Some(s3));
+    let err = put(&down).await.unwrap_err();
+    assert!(!matches!(err, ApiError::Refused { .. }), "{err:?}");
+    let asked = [(up.space, up.id)];
+    let missing = missing_files(&db.pool, &down, ann, &asked).await;
+    assert_eq!(missing.unwrap(), asked);
+    for dir in [dir, down_dir] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    db.finish().await;
+}
+
+/// The row of a lost file counts toward the quota already, so the file fits when it's stored
+/// again, even in an account over its quota by now, but not a larger one.
+#[tokio::test]
+async fn a_lost_file_stored_again_counts_once() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let list = db.list(ann).await;
+    let (mut files, dir) = files();
+    let size = 900;
+    let store = async |files: &Files, up, size: usize| {
+        put_file(&db.pool, files, up, Body::from(vec![1; size])).await
+    };
+    let ups: Vec<_> = (0..11).map(|_| upload(list, new_id(), ann)).collect();
+    for up in &ups {
+        store(&files, *up, size).await.unwrap();
+    }
+    files.store.delete(list, ups[0].id).await.unwrap();
+    assert!(store(&files, ups[0], size + 101).await.is_err());
+    assert!(!files.store.has(list, ups[0].id).await.unwrap());
+    Arc::get_mut(&mut files).unwrap().cfg.quota_bytes = 5000;
+    store(&files, ups[0], size).await.unwrap();
+    assert!(files.store.has(list, ups[0].id).await.unwrap());
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// A lost file is uploaded again while another device deletes it: the upload is never taken for
+/// done when the file is gone.
+#[tokio::test]
+async fn a_lost_file_deleted_while_it_is_stored_again_is_sent_again() {
+    let Some(db) = Db::new().await else { return };
+    let (bucket, s3) = SlowBucket::new().await;
+    let (files, dir) = files_in(Some(s3));
+    let ann = db.user("ann@example.com").await;
+    let list = db.list(ann).await;
+    let up = upload(list, new_id(), ann);
+    let put = || put_file(&db.pool, &files, up, Body::from("sealed"));
+    put().await.unwrap();
+    bucket.stored.lock().unwrap().clear();
+    *bucket.on_put.lock().unwrap() = Some(Arc::new(Semaphore::new(0)));
+    let gate = bucket.on_put.lock().unwrap().clone().unwrap();
+    let delete = async {
+        // The upload is past its checks and on its way to the store.
+        bucket.putting.acquire().await.unwrap().forget();
+        let delete = delete_file(&db.pool, &files, list, up.id, Some(up.item), ann);
+        let go = async {
+            bucket.came.acquire().await.unwrap().forget();
+            // The file arrives before the store deletes it, its row is still being deleted.
+            gate.add_permits(1);
+            db.waiting_for_a_row().await;
+            bucket.go.add_permits(1);
+        };
+        let (deleted, ()) = tokio::join!(delete, go);
+        deleted.unwrap();
+    };
+    let both = async { tokio::join!(put(), delete) };
+    let (stored, ()) = tokio::time::timeout(Duration::from_secs(10), both)
+        .await
+        .expect("the upload goes to the store, and the delete waits for its turn");
+    let there = files.store.has(list, up.id).await.unwrap();
+    assert!(!there, "the delete came last");
+    let err = stored.unwrap_err();
+    assert!(
+        matches!(err, ApiError::Refused { code: "busy", .. }),
+        "{err:?}"
+    );
+    // Whatever became of its row, the next try stores it.
+    *bucket.on_put.lock().unwrap() = None;
+    let asked = [(list, up.id)];
+    let missing = missing_files(&db.pool, &files, ann, &asked).await;
+    assert_eq!(missing.unwrap(), asked);
+    put().await.unwrap();
+    assert!(files.store.has(list, up.id).await.unwrap());
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
 }
 
 /// A phone asks to delete a file and hangs up while the store is at it: the file is gone, so its
@@ -1759,9 +2025,8 @@ async fn a_delete_goes_on_when_the_client_hangs_up() {
         .await
         .expect("the file and its row are gone");
     let asked = vec![(list, up.id)];
-    let conn = db.pool.get().await.unwrap();
-    assert_eq!(missing_files(&**conn, ann, &asked).await.unwrap(), asked);
-    drop(conn);
+    let missing = missing_files(&db.pool, &files, ann, &asked).await;
+    assert_eq!(missing.unwrap(), asked);
     std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
 }
