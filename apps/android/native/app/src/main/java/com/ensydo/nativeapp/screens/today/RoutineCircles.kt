@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.today
 
+import com.ensydo.nativeapp.screens.list.headingIcon
 import com.ensydo.nativeapp.screens.list.HEAD_HEIGHT
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -84,6 +85,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.tap
 
 /** A circle, the least room one takes in the row with the gap after it, the row's inset, and the ring's line. */
@@ -140,6 +142,8 @@ internal fun RoutineCircles(
                 .testTag("routines-all"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Ico(LucidePaths.Repeat, c.mutedForeground, headingIcon())
+            Spacer(Modifier.width(6.dp))
             Txt(stringResource(R.string.list_habits), Type.listSection, c.foreground)
             Spacer(Modifier.width(4.dp))
             Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
