@@ -7,6 +7,8 @@
 //! The lines live in the task's `checklist` map, written entry by entry
 //! ([`update_checklist`](super::items::update_checklist)).
 
+use std::collections::BTreeMap;
+
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -18,6 +20,7 @@ use super::{Result, fail, fields_of, iso_string, truthy};
 use crate::diff3::checkbox;
 use crate::ids::new_id;
 use crate::late_lines::{Noted, alone, box_of, boxed, in_notes};
+use crate::link_titles::with_link_titles;
 use crate::merge::{Obj, merge_typed};
 use crate::order::{order_between, orders_between};
 use crate::sync::engine::SyncEngine;
@@ -149,6 +152,77 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
         let also = Obj::new();
         if update_checklist_from(engine, id, &stored, &plan.changes, &also, body, now).await? {
             return Ok(Some(plan.line));
+        }
+    }
+    Err(fail(BUSY.to_owned()))
+}
+
+/// Which lines get their links' titles ([`title_links`]).
+#[derive(Debug, Clone)]
+pub enum Titled {
+    /// A new task's: all that still say one of these.
+    Saying(Vec<String>),
+    /// The one just written, if it still says `text`. Without an `id` (just added): the last open
+    /// one that says so, where lines are added.
+    One {
+        /// The line.
+        id: Option<String>,
+        /// What it says.
+        text: String,
+    },
+}
+
+/// Puts pages' `titles` (by address) into task `id`'s lines that `which` names, as its title and
+/// notes get them ([`with_link_titles`]): only links still written as their address
+/// change. Returns whether anything was written: not in a task that's gone or in the trash, nor in a
+/// line written on since.
+///
+/// # Errors
+/// As [`change`].
+pub async fn title_links<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    which: &Titled,
+    titles: &BTreeMap<String, String>,
+    now: f64,
+) -> Result<bool> {
+    for _ in 0..TRIES {
+        let Some(stored) = task_fields(engine, id).await? else {
+            return Ok(false);
+        };
+        if truthy(stored.get("deletedAt")) {
+            return Ok(false);
+        }
+        let map = stored.get("checklist").and_then(Value::as_object);
+        let lines = checklist_items(map);
+        let lines = || lines.iter().filter_map(Value::as_object);
+        let found: Vec<&Obj> = match which {
+            Titled::Saying(texts) => lines()
+                .filter(|l| texts.iter().any(|t| t == text_of(l)))
+                .collect(),
+            Titled::One { id: Some(id), text } => lines()
+                .filter(|l| id_of(l) == Some(id) && text_of(l) == text)
+                .collect(),
+            Titled::One { id: None, text } => lines()
+                .rfind(|l| !truthy(l.get("done")) && text_of(l) == text)
+                .into_iter()
+                .collect(),
+        };
+        let changes: IndexMap<String, Obj> = found
+            .into_iter()
+            .filter_map(|l| {
+                let was = text_of(l);
+                let next = with_link_titles(was, titles);
+                let mut c = Obj::new();
+                c.insert("text".into(), json!(next));
+                (next != was).then_some((id_of(l)?.to_owned(), c))
+            })
+            .collect();
+        if changes.is_empty() {
+            return Ok(false);
+        }
+        if update_checklist_from(engine, id, &stored, &changes, &Obj::new(), None, now).await? {
+            return Ok(true);
         }
     }
     Err(fail(BUSY.to_owned()))
