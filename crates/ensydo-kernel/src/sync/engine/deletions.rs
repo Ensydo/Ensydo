@@ -788,6 +788,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// is kept (Rescued), as with a purge (70gVtpZq), and what was moved into it stays where it
     /// was (`stay_unmoved`).
     pub(crate) async fn drop_space(&self, space_id: &str, keep: bool) -> Result<()> {
+        // First, as this may be cut off: in the list again by then, the user has it all pulled.
+        self.pull_from_the_start(&[space_id.to_owned()]).await?;
         let records = self.storage.by_space(space_id).await?;
         self.note_left(&records, keep).await?;
         if keep {
@@ -1949,17 +1951,27 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// not write or delete them): they're gone here but not there, so pull those spaces again
     /// from the start, within this sync.
     pub(crate) async fn refetch(&self, space_ids: &[String]) -> Result<()> {
+        self.pull_from_the_start(space_ids).await?;
+        self.st().again = true;
+        Ok(())
+    }
+
+    /// Has the next pull bring all of these spaces, as far as the user is in them. Their cursors are
+    /// kept at 0 rather than removed, so that it still drops those the user isn't in.
+    async fn pull_from_the_start(&self, space_ids: &[String]) -> Result<()> {
         let mut cursors = self.cursors().await?;
-        // Kept at 0 rather than removed, so a space left meanwhile is still dropped by the pull.
+        let mut changed = false;
         for id in space_ids {
-            if let Some(cursor) = cursors.get_mut(id) {
+            if let Some(cursor) = cursors.get_mut(id).filter(|c| **c != 0) {
                 *cursor = Value::from(0);
+                changed = true;
             }
         }
-        self.storage
-            .set_meta(meta::CURSORS, &serde_json::to_string(&cursors)?)
-            .await?;
-        self.st().again = true;
+        if changed {
+            self.storage
+                .set_meta(meta::CURSORS, &serde_json::to_string(&cursors)?)
+                .await?;
+        }
         Ok(())
     }
 

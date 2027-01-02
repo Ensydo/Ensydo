@@ -546,8 +546,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // for) and that's gone now was deleted, or the user left or was removed: dropped
         // before this page's cursors, which no longer name it, are saved. So a pull that
         // breaks off on a later page, or a drop that fails, still finds it gone next time
-        // (0pTdpHbX). Owned ones were deleted (an owner can't leave): remembered in case a
-        // restore brings them back.
+        // (0pTdpHbX), or pulls it from the start if the user is in it again. Owned ones were
+        // deleted (an owner can't leave): remembered in case a restore brings them back.
         let spaces: Vec<String> = page.spaces.iter().map(|s| s.id.clone()).collect();
         let gone: Vec<String> = known
             .iter()
