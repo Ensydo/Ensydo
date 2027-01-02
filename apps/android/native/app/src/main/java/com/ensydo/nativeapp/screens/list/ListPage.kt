@@ -1150,12 +1150,14 @@ internal fun PartHeadingRow(
     tapLabel: String? = null,
     /** Its counts in words (Completed's, with won't-do tasks). */
     counted: String? = null,
+    /** A quiet icon where the heading has none of its own (Today, where every heading has one). */
+    icon: List<String>? = null,
 ) {
     val look = groupLook(head)
     val hint = if (head is PartHead.Group && head.kind == "day") dayHint(head) else counted
     HeadingRow(
         headingText(head), folded, onTap, modifier,
-        icon = look.icon, iconColor = look.iconColor, iconFill = look.fill, tone = look.tone ?: tone, hint = hint,
+        icon = look.icon ?: icon, iconColor = look.iconColor ?: LocalColors.current.mutedForeground, iconFill = look.fill, tone = look.tone ?: tone, hint = hint,
         title = title, end = end, background = background, lead = lead, folds = folds, count = count, tapLabel = tapLabel,
     )
 }
