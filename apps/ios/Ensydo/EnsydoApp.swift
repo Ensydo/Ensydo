@@ -28,7 +28,7 @@ struct EnsydoApp: App {
           MainActor.assumeIsolated {
             guard !Self.stalled else { return }
             Self.stalled = true
-            DispatchQueue.main.async { usleep(UInt32(pause * 1_000_000)) }
+            DispatchQueue.main.async { Thread.sleep(forTimeInterval: pause) }
           }
         }
       }

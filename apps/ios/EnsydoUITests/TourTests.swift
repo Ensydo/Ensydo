@@ -179,12 +179,19 @@ nonisolated final class TourTests: XCTestCase {
     var after = 0.0
     var looks = 0
     var writing = 0
+    var silent = 0.0
+    var told = 0.0
+    let word = entries("focus").first { $0["what"] as? String == "iOS was told" }?["at"] as? Double
     let asked =
       entries("focus").last { ($0["what"] as? String ?? "").hasPrefix("asked") }?["at"] as? Double
     for one in entries("still") {
       let took = (one["to"] as? Double ?? 0) - (one["from"] as? Double ?? 0)
       total += took
       longest = max(longest, took)
+      if let word, let from = one["from"] as? Double, let to = one["to"] as? Double, to > word {
+        silent = max(silent, to - max(from, word))
+        told += to - max(from, word)
+      }
       if let asked, one["to"] as? Double ?? 0 > asked { after = max(after, took) }
       for look in one["looks"] as? [[String: Any]] ?? [] {
         looks += 1
@@ -193,8 +200,8 @@ nonisolated final class TourTests: XCTestCase {
       }
     }
     return String(
-      format: "stood %.2f longest %.2f as the new task opened %.2f looks %d writing %d", total, longest,
-      after, looks, writing)
+      format: "stood %.2f longest %.2f as the new task opened %.2f looks %d writing %d once told %.2f in all %.2f",
+      total, longest, after, looks, writing, silent, told)
   }
 
   // @feature:tasks.complete

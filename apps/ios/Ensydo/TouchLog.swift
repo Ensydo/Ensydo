@@ -107,6 +107,7 @@ enum FocusLog {
         (UITextView.textDidBeginEditingNotification, "field has it"),
         (UITextField.textDidEndEditingNotification, "field lost it"),
         (UITextView.textDidEndEditingNotification, "field lost it"),
+        (UIResponder.keyboardWillShowNotification, "iOS was told"),
         (UIResponder.keyboardDidShowNotification, "keyboard is up"),
         (UIResponder.keyboardDidHideNotification, "keyboard is gone"),
       ]

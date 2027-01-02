@@ -397,7 +397,9 @@ busy() { # <way> <block> <when>: the time the loudest have had of the processor,
 }
 # Fixed beforehand. wait: 4 launches for each pause, muted. The wait is the cause if every pause up to some
 # length keeps the keyboard and every one from some length on loses it, with iOS's "resignFirstResponder".
-# env against now: 5 launches each in turns. The switch takes the copying away if its looks are in
+# A keyboard lost without a pause, or with a shorter one than some that kept it, speaks against it.
+# env against now: 12 launches each, in turns. What counts is the longest standstill once iOS was told of
+# the keyboard ("once told"), and how many of them are over 1 s. And the switch takes the copying away if its looks are in
 # writev as seldom as with mute before (1 of 100).
 run() { # <way> <test> <times>
   TEST_RUNNER_WAY=$1 TEST_RUNNER_MUTE=NO TEST_RUNNER_TIMES=$3 \
@@ -413,10 +415,7 @@ run wait testTrialWait 1
 kill "$listener" || true
 grep -E "resignFirstResponder|set currentKeyboard|imeout|imed out" "$out/says-wait.txt" | cut -c12-200 | sed 's/^/ | HEARD /' | head -300 || true
 gzip -f "$out/says-wait.txt"
-for block in 1 2; do
-  run now testTrialMirror 3
-  run env testTrialMirror 3
-done
+for way in now env env now now env env now; do run "$way" testTrialMirror 3; done
 exit 0
 if [ "$part" != pictures ]; then
   only=()
