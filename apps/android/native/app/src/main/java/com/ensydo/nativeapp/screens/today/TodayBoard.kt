@@ -57,5 +57,6 @@ fun TodayBoard(
         onDropColumn = onDropColumn,
         columnWidth = columnWidth,
         chips = chips,
+        todayIcon = LucidePaths.CalendarCheck,
     )
 }

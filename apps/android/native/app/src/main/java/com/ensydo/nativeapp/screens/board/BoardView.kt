@@ -78,6 +78,7 @@ import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.HeadingIconButton
 import com.ensydo.nativeapp.screens.list.HeadingRow
 import com.ensydo.nativeapp.screens.list.ListOptions
+import com.ensydo.nativeapp.screens.list.isToday
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
@@ -191,6 +192,8 @@ fun BoardColumns(
     /** + dragged among the routines makes a new one there (not in an archived list, nor the Inbox). */
     takesRoutines: Boolean = routineTaps.add != null,
     onOpenEvent: (String) -> Unit = {},
+    /** The icon of the day today's column (Today's own); null: none, as the other days' (Upcoming). */
+    todayIcon: List<String>? = null,
 ) {
     // Who checked in to the board's routines today: its list's people, watched once.
     val faces = rememberRoutineFaces(board.routines, routineTaps.screens)
@@ -332,7 +335,7 @@ fun BoardColumns(
                 when (col) {
                     Shown.Schedule -> ScheduleColumn(board.schedule, cards, ui, onOpenEvent, Modifier.width(width), page)
                     Shown.Routines -> RoutinesColumn(board.routines, board.id.isEmpty(), routineAddLabel(board.id, board.name), routineTaps, faces, ui, Modifier.width(width), takesRoutines, page, cards)
-                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, board.options.view, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width), tone, page, onOpenEvent)
+                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, board.options.view, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width), tone, page, onOpenEvent, todayIcon)
                     is Shown.End -> Column(Modifier.width(width).fillMaxHeight().testTag("board-end")) {
                         if (col.add && onAddSection != null) AddSection(onAddSection)
                         col.done?.let {
@@ -543,6 +546,7 @@ private fun TasksColumn(
     tone: Color?,
     page: LazyListState?,
     onOpenEvent: (String) -> Unit,
+    todayIcon: List<String>?,
 ) {
     val c = LocalColors.current
     // (Saved with the page: the column is where it was after a task, another page or a restart.)
@@ -570,6 +574,7 @@ private fun TasksColumn(
                 title = if (section != null && menus?.renaming == section.id) ({ SectionNameField(menus) { menus.renamed(section, it) } }) else null,
                 end = if (section != null && menus != null) ({ ColumnMenu(section, column.count, menus, adds) }) else null,
                 background = if (cards) c.cardsColumn else c.background,
+                icon = todayIcon.takeIf { isToday(head) },
             )
             ColumnCards(ui, room, list, cards, Modifier.weight(1f, fill = false).onGloballyPositioned { drag.bounds[column.key] = Rect(it.positionInRoot(), it.size.toSize()) }) {
                 // The day's events, one item: the cards' places start after it ([BoardColumn.first]).
