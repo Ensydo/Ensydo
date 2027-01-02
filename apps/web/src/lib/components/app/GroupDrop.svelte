@@ -12,6 +12,7 @@
     id,
     empty = false,
     bare = false,
+    lineEnds = false,
     children,
   }: {
     /** The group's key */
@@ -24,6 +25,8 @@
      * until the group has the task in the data, it went in one frame after the drop (2rqOkqIl).
      */
     bare?: boolean;
+    /** It ends in an Add a task line (layout.css `data-line-ends`) */
+    lineEnds?: boolean;
     children: Snippet;
   } = $props();
 
@@ -53,6 +56,7 @@
     empty && droppable.isDropTarget && 'bg-selection',
   ]}
   data-group-drop={id}
+  data-line-ends={lineEnds || undefined}
   in:emptyIn|global
   data-over={(empty && droppable.isDropTarget) || undefined}
   {@attach droppable.attach}
