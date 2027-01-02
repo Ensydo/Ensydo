@@ -14,13 +14,28 @@ def at_what(looks):
     return [name[:120] for name in shared if not name.startswith("AttributeGraph ")][:6]
 
 
+def unseen(stills, down):
+    """How long a standstill around `down` can have been without being in the log any more: it keeps
+    the ten longest and the last thirty others (StillLog.swift). None when nothing was dropped."""
+    if len(stills) < 40:
+        return None
+    longest = sorted(stills, key=lambda one: one["from"] - one["to"])[:10]
+    others = [one for one in stills if one not in longest]
+    if others and down < others[0]["from"]:
+        return longest[-1]["to"] - longest[-1]["from"]
+    return None
+
+
 def tell(touches, stills):
     """Both by the device's clock."""
     for touch in touches[-3:]:
         down = touch["down"]
         over = max(touch.get(what) or down for what in ("up", "lifted", "carried"))
         near = [one for one in stills if one["to"] > down and one["from"] < over + 1]
-        if not near:
+        shorter = unseen(stills, down)
+        if shorter is not None:
+            yield f"around this touch: standstills under {shorter:.2f} s aren't in the log any more"
+        elif not near:
             yield "around this touch: the app never stood still"
         for one in near[:8]:
             yield (

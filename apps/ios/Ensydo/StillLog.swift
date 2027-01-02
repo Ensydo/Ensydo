@@ -185,7 +185,14 @@
               computed: computed(main) - before, starved: starved, looks: written))
           since = nil
           looks = []
-          if all.count > 30 { all.removeFirst() }
+          // The ten longest stay, however long ago they were; of the others the last thirty.
+          if all.count > 40 {
+            let longest = all.indices.sorted { all[$0].to - all[$0].from > all[$1].to - all[$1].from }
+              .prefix(10)
+            if let oldest = all.indices.first(where: { !longest.contains($0) }) {
+              all.remove(at: oldest)
+            }
+          }
           try? JSONEncoder().encode(all).write(
             to: URL(filePath: "/tmp/ensydo-still.json"), options: .atomic)
         }

@@ -341,3 +341,32 @@ test('a held row’s menu has only the app’s own pictures', () => {
   expect(priorities).toContain('ForEach');
   expect(menu + priorities).not.toMatch(/systemImage|systemName/);
 });
+
+test('a standstill the log has dropped is never told as none', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'still-'));
+  const stood = (from: number, seconds: number) => ({
+    from,
+    to: from + seconds,
+    computed: 0,
+    looks: [{ at: from, stack: ['drawing'] }],
+  });
+  const tell = (stills: unknown[]) => {
+    writeFileSync(join(dir, 'touches.json'), JSON.stringify([{ down: 100, up: 100.1 }]));
+    writeFileSync(join(dir, 'still.json'), JSON.stringify(stills));
+    const script = join(root, 'apps/ios/scripts/still.py');
+    const logs = [join(dir, 'touches.json'), join(dir, 'still.json')];
+    return execFileSync('python3', [script, 'name', ...logs], { encoding: 'utf8' });
+  };
+  const late = Array.from({ length: 30 }, (_, i) => stood(200 + i, 0.2));
+  const long = Array.from({ length: 10 }, (_, i) => stood(50 + i, 1 + i / 10));
+  try {
+    expect(tell(late)).toContain('the app never stood still');
+    // As many as it keeps: some may be gone.
+    expect(tell([...long, ...late])).toContain("under 1.00 s aren't in the log any more");
+    expect(tell([...long, ...late])).not.toContain('never stood still');
+    // A long one is still there, however many came after it.
+    expect(tell([...long.slice(1), stood(100.5, 7.2), ...late])).toContain('from +0.50 to +7.70 s');
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
