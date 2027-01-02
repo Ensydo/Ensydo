@@ -11,11 +11,15 @@
     reason = "the helpers outside #[test] fns; a panic fails the test"
 )]
 
+use ensydo_core::screens::arrange::{GroupKey, Grouping, Sorting, ViewConfig};
+use ensydo_core::screens::board::ColumnKey;
 use ensydo_core::screens::calendar_event::EventTime;
 use ensydo_core::screens::calendars::{
     CalendarOp, CalendarsScreen, Feeds, TodayEvents, UpcomingEvents,
 };
+use ensydo_core::screens::list::ListLook;
 use ensydo_core::screens::search_events::EventHit;
+use ensydo_core::screens::smart_board::{SmartBoard, SmartOf};
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, CachedCalendar, Core, Effect, Event, Request, StorageOp};
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -793,47 +797,280 @@ fn upcoming_s_events_move_with_the_clock() {
     assert_eq!(e.next_change_at, Some(midnight + 2 * HOUR));
 }
 
-/// Today and Upcoming as boards carry the same events as their lists (the web's `ScheduleBlock`
-/// above a smart view's board), and they move with the clock as theirs do.
-// @feature:views.smart-board
-#[test]
-fn todays_and_upcomings_boards_carry_their_events() {
-    use ensydo_core::screens::list::ListLook;
-    use ensydo_core::screens::smart_board::SmartOf;
-    let board = |of: SmartOf| ScreenKey::SmartBoard {
+/// The board of smart view `of`, its columns by `group`.
+fn board_by(of: SmartOf, group: Grouping) -> ScreenKey {
+    ScreenKey::SmartBoard {
         of,
-        look: ListLook::default(),
+        look: ListLook {
+            view: Some(ViewConfig {
+                group,
+                sort: Sorting::Manual,
+                ..ViewConfig::LIST
+            }),
+            ..ListLook::default()
+        },
+    }
+}
+
+fn board_at<'a>(core: &'a Core, key: &ScreenKey) -> &'a SmartBoard {
+    match core.screen(key) {
+        Some(Screen::SmartBoard(b)) => b,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The board's columns as the shells show them: a day's date (else the key), its events and its
+/// cards.
+fn columns_of(b: &SmartBoard) -> Vec<(String, usize, Vec<&str>)> {
+    b.columns
+        .iter()
+        .map(|c| {
+            let key = match &c.key {
+                ColumnKey::Group {
+                    group: GroupKey::Day { date, .. },
+                } => date.clone(),
+                ColumnKey::Group { group } => format!("{group:?}"),
+                other => format!("{other:?}"),
+            };
+            (
+                key,
+                c.events
+                    .as_ref()
+                    .map_or(0, |d| d.chips.len() + d.rows.len()),
+                c.rows.iter().map(|r| r.task.id.as_str()).collect(),
+            )
+        })
+        .collect()
+}
+
+/// A core with the week's calendar and the tasks of a list, each `(id, fields)`.
+fn with_tasks(tasks: &[(&str, serde_json::Value)]) -> Core {
+    let mut records = vec![
+        home(),
+        record("l", "l", "list", json!({ "name": "L", "order": "a" })),
+    ];
+    for (id, more) in tasks {
+        let mut fields = json!({ "kind": "task", "title": id, "order": id });
+        fields
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        records.push(record(id, "l", "item", fields));
+    }
+    let (mut core, out) = loaded(NOON, records);
+    let [(id, StorageOp::Calendars)] = storage(&out)[..] else {
+        panic!("{out:?}")
     };
-    let (mut core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &week_file(), NOON)]);
+    core.resolve(
+        id,
+        Answer::Calendars {
+            calendars: vec![kept("home", HOME_URL, &week_file(), NOON)],
+        },
+    )
+    .unwrap();
+    core
+}
+
+fn on(date: &str) -> serde_json::Value {
+    json!({ "start": { "date": date, "time": null } })
+}
+
+/// With nothing else shown, a board's events move with the clock by themselves: the list isn't
+/// there to have them told (aANPPMy5).
+// @feature:views.smart-board @feature:calendars.events-in-today
+#[test]
+fn a_boards_events_move_with_the_clock_without_the_list() {
     for of in [SmartOf::Today, SmartOf::Upcoming] {
-        core.update(ev(screens::Event::Show { key: board(of) }));
+        for group in [Grouping::Due, Grouping::List] {
+            let key = board_by(of.clone(), group);
+            let mut core = with_tasks(&[("a", on("2026-12-16"))]);
+            core.update(ev(screens::Event::Show { key: key.clone() }));
+            core.update(ev(screens::Event::Hide {
+                key: ScreenKey::today(),
+            }));
+            // Lunch ends.
+            let now = NOON + HOUR;
+            assert_eq!(board_at(&core, &key).events_change_at, Some(now));
+            let out = core.update(ev(screens::Event::Tick { now }));
+            assert!(told(&out).contains(&key), "{key:?}: {out:?}");
+            let b = board_at(&core, &key);
+            let today = b
+                .schedule
+                .first()
+                .or_else(|| b.columns.iter().find_map(|c| c.events.as_ref()))
+                .unwrap();
+            assert!(today.rows[0].past);
+            // And the next moment is one to come (a shell's timer waits for it).
+            assert!(b.events_change_at.is_some_and(|at| at > now));
+        }
+    }
+}
+
+/// By date each day's events are at the top of its column; a day with events and no tasks gets a
+/// column for them, in order among the others, and a card can be let go in it (aANPPMy5).
+// @feature:views.smart-board @feature:calendars.events-in-today
+#[test]
+fn a_board_by_date_has_each_days_events_in_its_column() {
+    let mut core = with_tasks(&[
+        ("a", on("2026-12-16")),
+        ("b", on("2026-12-19")),
+        ("c", on("2027-02-01")),
+    ]);
+    let key = board_by(SmartOf::Upcoming, Grouping::Due);
+    core.update(ev(screens::Event::Show { key: key.clone() }));
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::upcoming(),
+    }));
+    let list = upcoming_events(&core);
+    let b = board_at(&core, &key);
+    assert!(b.schedule.is_empty());
+    // The list's own events, day for day (one over several days is on each).
+    let days: Vec<_> = b.columns.iter().filter_map(|c| c.events.clone()).collect();
+    assert_eq!(days, list.days);
+    assert_eq!(b.events_change_at, list.next_change_at);
+    let got = columns_of(b);
+    let n = |date: &str| {
+        list.days
+            .iter()
+            .find(|d| d.date == date)
+            .map_or(0, |d| d.chips.len() + d.rows.len())
+    };
+    let expect: Vec<(String, usize, Vec<&str>)> = vec![
+        ("2026-12-15".into(), n("2026-12-15"), vec![]),
+        ("2026-12-16".into(), n("2026-12-16"), vec!["a"]),
+        ("2026-12-17".into(), n("2026-12-17"), vec![]),
+        ("2026-12-18".into(), n("2026-12-18"), vec![]),
+        ("2026-12-19".into(), 0, vec!["b"]),
+        ("2026-12-21".into(), n("2026-12-21"), vec![]),
+        ("Later".into(), 0, vec!["c"]),
+    ];
+    assert_eq!(got, expect);
+    let empty = &b.columns[2];
+    assert!(empty.count == 0 && empty.drops);
+    // An event ends: only that board's events move.
+    let out = core.update(ev(screens::Event::Tick { now: NOON + HOUR }));
+    assert!(told(&out).contains(&key), "{out:?}");
+    let b = board_at(&core, &key);
+    assert!(b.columns[0].events.as_ref().unwrap().rows[0].past);
+    assert_eq!(b.columns.len(), 7);
+}
+
+/// Today's board by date: today's events top the day's column, which is there without tasks too.
+// @feature:views.smart-board @feature:calendars.events-in-today
+#[test]
+fn todays_board_by_date_has_the_events_in_todays_column() {
+    let key = board_by(SmartOf::Today, Grouping::Due);
+    let show = || ev(screens::Event::Show { key: key.clone() });
+    let late = (
+        "late",
+        json!({ "deadline": { "date": "2026-12-10", "time": null } }),
+    );
+    let mut core = with_tasks(&[late.clone(), ("a", on("2026-12-15"))]);
+    core.update(show());
+    let n = events(&core).count;
+    assert_eq!(
+        columns_of(board_at(&core, &key)),
+        [
+            ("Overdue".to_owned(), 0, vec!["late"]),
+            ("2026-12-15".to_owned(), n, vec!["a"]),
+        ]
+    );
+    let mut core = with_tasks(&[late]);
+    core.update(show());
+    assert_eq!(
+        columns_of(board_at(&core, &key)),
+        [
+            ("Overdue".to_owned(), 0, vec!["late"]),
+            ("2026-12-15".to_owned(), n, vec![]),
+        ]
+    );
+}
+
+/// Grouped otherwise the events are a Schedule column of their own, the same as the lists', and
+/// move with the clock; without events there's none (aANPPMy5).
+// @feature:views.smart-board @feature:calendars.events-in-today
+#[test]
+fn a_board_not_by_date_has_a_schedule_column() {
+    let mut core = with_tasks(&[("a", on("2026-12-15"))]);
+    let keys = [SmartOf::Today, SmartOf::Upcoming].map(|of| board_by(of, Grouping::List));
+    for key in &keys {
+        core.update(ev(screens::Event::Show { key: key.clone() }));
     }
     core.update(ev(screens::Event::Show {
         key: ScreenKey::upcoming(),
     }));
-    let of_board = |core: &Core, of: SmartOf| match core.screen(&board(of)) {
-        Some(Screen::SmartBoard(b)) => (b.day_events.clone(), b.week_events.clone()),
-        other => panic!("{other:?}"),
+    let check = |core: &Core| {
+        let week = upcoming_events(core);
+        let today = board_at(core, &keys[0]);
+        assert_eq!(today.schedule, week.days[..1]);
+        assert_eq!(today.events_change_at, events(core).next_change_at);
+        let upcoming = board_at(core, &keys[1]);
+        assert_eq!(upcoming.schedule, week.days);
+        assert_eq!(upcoming.events_change_at, week.next_change_at);
+        for key in &keys {
+            assert!(
+                board_at(core, key)
+                    .columns
+                    .iter()
+                    .all(|c| c.events.is_none())
+            );
+        }
     };
-    assert_eq!(of_board(&core, SmartOf::Today), (Some(events(&core)), None));
-    // (The list's are under its days; the board's above its columns.)
-    let week_of = |core: &Core| UpcomingEvents {
-        by_day: false,
-        ..upcoming_events(core)
-    };
-    assert_eq!(
-        of_board(&core, SmartOf::Upcoming),
-        (None, Some(week_of(&core)))
-    );
+    check(&core);
     // Lunch ends: both boards are told, their past row struck through.
     let out = core.update(ev(screens::Event::Tick { now: NOON + HOUR }));
-    let changed = told(&out);
-    assert!(changed.contains(&board(SmartOf::Today)), "{out:?}");
-    assert!(changed.contains(&board(SmartOf::Upcoming)), "{out:?}");
-    let (day, _) = of_board(&core, SmartOf::Today);
-    assert!(day.unwrap().rows[0].past);
-    let (_, week) = of_board(&core, SmartOf::Upcoming);
-    assert_eq!(week, Some(week_of(&core)));
+    for key in &keys {
+        assert!(told(&out).contains(key), "{out:?}");
+        assert!(board_at(&core, key).schedule[0].rows[0].past);
+    }
+    check(&core);
+    // No calendar: no Schedule column.
+    let (mut core, _) = with_cache(NOON, vec![]);
+    core.update(ev(screens::Event::Show {
+        key: keys[0].clone(),
+    }));
+    assert!(board_at(&core, &keys[0]).schedule.is_empty());
+}
+
+/// The card's task, its date taken away, stays in its day's column by date, with the day's events
+/// as they are now: none once the calendar is hidden (aANPPMy5).
+// @feature:views.smart-board
+#[test]
+fn a_held_cards_day_has_the_events_of_now() {
+    let mut core = with_tasks(&[("a", on("2026-12-16"))]);
+    let key = board_by(SmartOf::Upcoming, Grouping::Due);
+    core.update(ev(screens::Event::Show { key: key.clone() }));
+    core.update(ev(screens::Event::CardTask {
+        id: Some("a".into()),
+    }));
+    let change = |core: &mut Core, r: LocalRecord| {
+        let out = core.update(ev(screens::Event::Changed {
+            ids: vec![r.id.clone()],
+        }));
+        let id = storage(&out)[0].0;
+        core.resolve(
+            id,
+            Answer::Many {
+                records: vec![Some(LocalRecord { rev: 2, ..r })],
+            },
+        )
+        .unwrap();
+    };
+    let day = |core: &Core| {
+        columns_of(board_at(core, &key))
+            .iter()
+            .find(|c| c.0 == "2026-12-16")
+            .map(|c| (c.1, c.2.len()))
+    };
+    assert_eq!(day(&core), Some((1, 1)));
+    let undated = json!({ "kind": "task", "title": "a", "order": "a" });
+    change(&mut core, record("a", "l", "item", undated));
+    assert_eq!(day(&core), Some((1, 1)));
+    change(
+        &mut core,
+        calendar("home", HOME_URL, json!({ "hidden": true })),
+    );
+    assert_eq!(day(&core), Some((0, 1)));
 }
 
 /// A record of `kind` in space `space`.

@@ -701,21 +701,21 @@ impl Screens {
                     }
                 }
                 Screen::SmartBoard(b) => {
-                    if let Some(had) = &mut b.day_events {
-                        let events = today
-                            .get_or_insert_with(|| calendars::today(&self.calendars, view, cx));
-                        if had != events {
-                            had.clone_from(events);
-                            changed.push(key.clone());
+                    let (days, at) = match b.of {
+                        smart_board::SmartOf::Today => today
+                            .get_or_insert_with(|| calendars::today(&self.calendars, view, cx))
+                            .clone()
+                            .into_days(&cx.today),
+                        smart_board::SmartOf::Upcoming => {
+                            let week = week.get_or_insert_with(|| {
+                                calendars::upcoming(&self.calendars, view, cx)
+                            });
+                            (week.days.clone(), week.next_change_at)
                         }
-                    }
-                    if let Some(had) = &mut b.week_events {
-                        let events = week
-                            .get_or_insert_with(|| calendars::upcoming(&self.calendars, view, cx));
-                        if had != events {
-                            had.clone_from(events);
-                            changed.push(key.clone());
-                        }
+                        smart_board::SmartOf::View { .. } => continue,
+                    };
+                    if smart_board::set_events(b, days, at) {
+                        changed.push(key.clone());
                     }
                 }
                 Screen::Tiles(t) => {

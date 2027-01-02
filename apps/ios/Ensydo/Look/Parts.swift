@@ -79,8 +79,11 @@ extension Heading where Mark == EmptyView, End == EmptyView {
 }
 
 extension Heading where Mark == Coloured<Glyph>, End == EmptyView {
-  init(_ title: String, icon: Icon, iconColor: Color, color: Color, filled: Double = 0) {
-    self.init(title: title, color: color) {
+  init(
+    _ title: String, icon: Icon, iconColor: Color, color: Color, filled: Double = 0,
+    hint: String? = nil
+  ) {
+    self.init(title: title, color: color, hint: hint) {
       Coloured(content: Glyph(icon, 18, filled: filled), color: iconColor)
     } end: {
       EmptyView()

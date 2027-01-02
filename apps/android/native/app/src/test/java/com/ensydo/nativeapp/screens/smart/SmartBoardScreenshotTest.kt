@@ -6,7 +6,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.calendar.EventTime
+import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.routines.sampleTodayRoutines
 import com.ensydo.nativeapp.screens.today.TodayBoard
+import com.ensydo.nativeapp.screens.today.TodayEvent
+import com.ensydo.nativeapp.screens.today.TodayEvents
+import com.ensydo.nativeapp.screens.upcoming.ScheduleDay
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.HeaderMenu
@@ -30,7 +36,27 @@ import org.robolectric.annotation.GraphicsMode
 class SmartBoardScreenshotTest {
     private val sample = SmartBoardModel.parse(JSONObject(javaClass.getResource("/smart-board-today.json")!!.readText()))
 
-    private fun capture(name: String, card: Boolean = false) = captureRoboImage("screenshots/$name.png") {
+    /** Its day's events (one all day, one over, one to come) and routines, with cards. */
+    private fun mixed(byDate: Boolean): SmartBoardModel {
+        fun event(key: String, title: String, color: String, past: Boolean, time: EventTime, call: String? = null, start: Long = 0) =
+            TodayEvent(key, title, color, false, call, start, past, time)
+        val day = ScheduleDay(
+            "2026-12-15", 0,
+            TodayEvents(
+                listOf(event("b", "Mia's birthday", "green", false, EventTime.AllDay)),
+                listOf(
+                    event("s", "Team stand-up", "blue", true, EventTime.Between(570, 585), "https://meet.example.com/a"),
+                    event("r", "Design review", "blue", false, EventTime.Between(930, 960), start = Long.MAX_VALUE),
+                ),
+            ),
+        )
+        val board = sample.board.copy(routines = sampleTodayRoutines, options = sample.board.options.copy(view = sample.board.options.view.copy(cards = true)))
+        if (!byDate) return sample.copy(board = board.copy(schedule = listOf(day)))
+        val today = board.columns.first { it.drops }.copy(key = "day", head = PartHead.Group("day", "2026-12-15", 0, 0, null, null), events = day)
+        return sample.copy(board = board.copy(columns = listOf(today), routines = emptyList()))
+    }
+
+    private fun capture(name: String, card: Boolean = false, sample: SmartBoardModel = this.sample) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             val ui = remember { Chrome().apply { if (card) headerMenu = HeaderMenu.View } }
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
@@ -55,4 +81,21 @@ class SmartBoardScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun options() = capture("today-board-options-light", card = true)
+
+    // Events and routines in columns like the tasks' (aANPPMy5); wide, to see them side by side.
+    // @feature:views.smart-board @feature:calendars.events-in-today @feature:board.habits-column
+    @Test
+    @Config(qualifiers = "w900dp-h600dp-xhdpi")
+    fun mixed() = capture("today-board-mixed-light", sample = mixed(byDate = false))
+
+    // @feature:views.smart-board @feature:calendars.events-in-today @feature:board.habits-column
+    @Test
+    @Config(qualifiers = "w900dp-h600dp-night-xhdpi")
+    fun mixedDark() = capture("today-board-mixed-dark", sample = mixed(byDate = false))
+
+    // By date the events are at the top of their day's column.
+    // @feature:views.smart-board @feature:calendars.events-in-today
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun mixedByDate() = capture("today-board-mixed-date-light", sample = mixed(byDate = true))
 }

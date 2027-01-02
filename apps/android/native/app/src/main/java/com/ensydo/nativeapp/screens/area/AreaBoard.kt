@@ -147,7 +147,7 @@ fun AreaBoard(
             key = { if (it < first) ROUTINES else board.columns[it - first].id },
         ) { i ->
             if (i < first) {
-                RoutinesColumn(board.routines, false, addLabel, routineTaps, faces, ui, Modifier.fillMaxWidth())
+                RoutinesColumn(board.routines, false, addLabel, routineTaps, faces, ui, Modifier.fillMaxWidth(), cards = cards)
             } else {
                 ListColumn(board.columns[i - first], cards, lines, board.options.view, ui, onOpenList, onOpenTask, onCheck, Modifier.fillMaxWidth(), page)
             }
@@ -167,7 +167,7 @@ fun AreaBoard(
         ) {
             if (routines) {
                 item(key = ROUTINES, contentType = ROUTINES) {
-                    RoutinesColumn(board.routines, false, addLabel, routineTaps, faces, ui, Modifier.width(width))
+                    RoutinesColumn(board.routines, false, addLabel, routineTaps, faces, ui, Modifier.width(width), cards = cards)
                 }
             }
             items(board.columns, key = { it.id }, contentType = { "column" }) { col ->
