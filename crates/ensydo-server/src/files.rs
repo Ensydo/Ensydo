@@ -25,7 +25,7 @@ use uuid::Uuid;
 
 use crate::config::FilesConfig;
 use crate::error::ApiError;
-use crate::storage::{LOOK_TIMEOUT, Store, StoredFile, partial_of, remove};
+use crate::storage::{LOOK_TIMEOUT, Look, Store, StoredFile, partial_of, remove};
 
 /// How many files without an item [`clean_up_files`] looks up at a time.
 const CLEANUP_BATCH: i64 = 500;
@@ -513,8 +513,13 @@ pub async fn put_file(pool: &Pool, files: &Files, req: Upload, body: Body) -> Re
     if lost {
         // Its row was there all along: deleted for another record meanwhile, the file may be gone
         // again. The app keeps it then, and tries once more.
-        if !files.store.has(req.space, req.id).await? {
-            return Err(refused(StatusCode::SERVICE_UNAVAILABLE, "busy"));
+        match files.store.look(req.space, req.id).await? {
+            Look::There => {}
+            Look::Gone => return Err(refused(StatusCode::SERVICE_UNAVAILABLE, "busy")),
+            Look::Refused(err) => {
+                log_refused(&err);
+                return Err(refused(StatusCode::SERVICE_UNAVAILABLE, "busy"));
+            }
         }
     } else if !added {
         return Err(refused(StatusCode::CONFLICT, "exists"));
@@ -543,7 +548,7 @@ async fn may_put(pool: &Pool, files: &Files, req: &Upload, size: u64) -> Result<
         // Unless it was being deleted, which `claim` waited for: then it's stored anew.
         if claimed.is_some() {
             drop(db);
-            if files.store.has(req.space, req.id).await? {
+            if !lost(files, req.space, req.id).await? {
                 return Err(refused(StatusCode::CONFLICT, "exists"));
             }
             counted = Some(u64::try_from(row.try_get::<_, i64>("size")?).unwrap_or(0));
@@ -629,13 +634,35 @@ pub async fn get_list_file(
     files.store.get(space, id).await?.ok_or_else(not_found)
 }
 
+/// Whether the store lost a file that has a row. Where the bucket won't say, its row counts:
+/// nothing is stored over the file.
+async fn lost(files: &Files, space: Uuid, id: Uuid) -> Result<bool, ApiError> {
+    Ok(match files.store.look(space, id).await? {
+        Look::There => false,
+        Look::Gone => true,
+        Look::Refused(err) => {
+            log_refused(&err);
+            false
+        }
+    })
+}
+
+/// Names a refused look in the log: lost files stay lost until the bucket's key may list it.
+fn log_refused(err: &ApiError) {
+    tracing::error!(
+        "the bucket refuses to say whether a file is there (may its key list the bucket?), so \
+         lost files aren't recognised and can't be stored again: {err:?}"
+    );
+}
+
 /// How many files [`missing_files`] asks the store about at once.
 const LOOKS: usize = 16;
 
 /// `missingFiles`: of these files, the ones that aren't there in lists the user may add files
 /// to: what a device uploads again after a restored database or backup. That's those without a
 /// row, and those whose row outlived the file (see [`put_file`]), so the store is asked about each,
-/// [`LOOKS`] at a time. One it can't say anything about counts as missing: the upload then does.
+/// [`LOOKS`] at a time. One it fails to look at counts as missing: the upload then says so. Where
+/// the bucket won't say, the row counts.
 ///
 /// # Errors
 /// The database fails; `busy` when the store takes longer than [`LOOK_TIMEOUT`].
@@ -683,14 +710,21 @@ pub async fn missing_files(
         .collect::<Result<_, tokio_postgres::Error>>()?;
     // No connection is held while the store answers.
     drop(db);
-    let failed = AtomicBool::new(false);
+    // (What goes wrong is logged once per request: it does for each file.)
+    let (failed, refused_one) = (AtomicBool::new(false), AtomicBool::new(false));
     let look = futures_util::stream::iter(asked)
         .map(async |f| {
             let there = have.contains(&f)
-                && match files.store.has(f.0, f.1).await {
-                    Ok(there) => there,
+                && match files.store.look(f.0, f.1).await {
+                    Ok(Look::There) => true,
+                    Ok(Look::Gone) => false,
+                    Ok(Look::Refused(err)) => {
+                        if !refused_one.swap(true, Ordering::Relaxed) {
+                            log_refused(&err);
+                        }
+                        true
+                    }
                     Err(err) => {
-                        // (Once per request: a bucket that refuses does so for each.)
                         if !failed.swap(true, Ordering::Relaxed) {
                             tracing::error!("couldn't look whether a file is there: {err:?}");
                         }
@@ -849,7 +883,7 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
         // The cleanup or a delete may have taken the file and not got to its row (a stop, a lost
         // answer): copied again, the row never points at a file that isn't there. Of a row that
         // goes on for its own item, only a lost file is copied.
-        if !names && files.store.has(req.space, req.id).await? {
+        if !names && !lost(files, req.space, req.id).await? {
             return Ok(());
         }
         let there = files
@@ -859,7 +893,7 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
         // A source that's gone leaves the one here as it is. If there's none either (the source may
         // be the file itself: a restored record goes on under another ID in its list), the row
         // waits for the upload of a device that has the file ([`missing_files`] lists it).
-        if !there && !files.store.has(req.space, req.id).await? {
+        if !there && lost(files, req.space, req.id).await? {
             return Err(not_found());
         }
         // Deleted while it was copied: the copy goes too.
