@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -71,9 +72,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -97,6 +98,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -108,8 +110,10 @@ import com.ensydo.nativeapp.CardLines
 import com.ensydo.nativeapp.CheckLine
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.notes.ChipTransformation
+import com.ensydo.nativeapp.notes.LinkTap
 import com.ensydo.nativeapp.notes.NoteLink
 import com.ensydo.nativeapp.notes.NoteLinkContext
+import com.ensydo.nativeapp.notes.NoteLinkMenu
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesModel
 import com.ensydo.nativeapp.notes.linkAt
@@ -122,9 +126,12 @@ import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -530,8 +537,8 @@ private fun stepActions(step: (up: Boolean) -> (() -> Unit)?): List<CustomAccess
  * holding it anywhere ([drag]), but by its words while it's typed in, which a hold selects. A swipe to the left
  * deletes it (stock Material 3 swipe, the card's own row), past 110 dp or 35 % of its width as on
  * the web (or with Material's flick), and not while it's being typed in (the finger moves the caret then).
- * Until it's typed in, its links show as a title's do and a tap on one opens it (RVjr348K); typed in,
- * it shows what's stored.
+ * Until it's typed in, its links show as a title's do (RVjr348K) and a tap on one shows its menu, as on
+ * the title's ([NoteLinkMenu], T31YgrjM); typed in, it shows what's stored.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -568,6 +575,8 @@ private fun Line(
     // And as it was when the field was entered: what the links in it are new against.
     var before by remember(line.id) { mutableStateOf(line.text) }
     var focused by remember { mutableStateOf(false) }
+    // What it said before a link's menu changed it, until the change is back from the core.
+    val behind = remember(line.id) { mutableListOf<String>() }
     // Its ✕ was tapped: what's typed in it since isn't kept, nor is it deleted again as it's left.
     var gone by remember(line.id) { mutableStateOf(false) }
     // Its text field's menu closes only as the field is left: the focus goes to [aside] and straight back, which
@@ -602,7 +611,9 @@ private fun Line(
     val owner = LocalLifecycleOwner.current
     // Another device's edit shows, unless this line is being typed in.
     LaunchedEffect(line.text) {
-        if (!focused) {
+        // (Nor a text from before a link's menu changed it: the next change would be made from that.)
+        if (!focused && line.text !in behind) {
+            behind.clear()
             typed = TextFieldValue(line.text)
             was = line.text
         }
@@ -672,6 +683,38 @@ private fun Line(
             keepTyped()
         }
     }
+    val scope = rememberCoroutineScope()
+    var menu by remember(line.id) { mutableStateOf<LineLinkMenu?>(null) }
+    val stops = remember { LinkFocus() }
+    val box = remember { FocusRequester() }
+    fun show(link: NoteLink, at: IntOffset, key: Boolean = false) {
+        menu = LineLinkMenu(LinkTap(link, link.text.orEmpty(), at), typed.text.substring(link.from, link.to), if (key) pieces.indexOf(link) else null)
+    }
+    // @feature:tasks.checklist-links
+    /**
+     * The menu's Edit and Remove (no [href]: the text stays), of that link alone. It's looked up again in the
+     * text as it is by now: changed meanwhile, the rest of it stays; without the link, nothing changes.
+     */
+    fun rewrite(of: LineLinkMenu, text: String, href: String?) {
+        val core = notesCore ?: return
+        scope.launch {
+            while (true) {
+                val now = typed.text
+                val (next, links) = withContext(Dispatchers.Default) {
+                    core.relink(now, of.raw, of.tap.link.from, text, href).let { it to it?.let(core::titleLinks)?.let(NotesModel::parseTitleLinks).orEmpty().size }
+                }
+                if (typed.text != now) continue
+                if (next == null || next == now || focused) return@launch
+                behind += now
+                typed = TextFieldValue(next)
+                was = next
+                onTap(ChecklistTap.Edit(line.id, next, now))
+                // By key, the focus goes back to the link, or to the box if that was its end.
+                if (of.key != null) if (of.key < links) stops.back = of.key else runCatching { box.requestFocus() }
+                return@launch
+            }
+        }
+    }
     val most = with(LocalDensity.current) { 110.dp.toPx() }
     val swipe = rememberSwipeToDismissBoxState(positionalThreshold = { width -> minOf(most, width * 0.35f) })
     val tap by rememberUpdatedState(onTap)
@@ -731,6 +774,7 @@ private fun Line(
                     .size(width = BOX, height = lineRoom())
                     .wrapContentWidth(Alignment.End, unbounded = true)
                     .size(width = BOX + BOX_REACH, height = lineRoom())
+                    .focusRequester(box)
                     .toggleable(line.done, interactionSource = null, indication = FocusRing, role = Role.Checkbox) {
                         // A line being typed in keeps its text first (the blur's Edit), then ticks.
                         if (focused) focus.clearFocus()
@@ -750,7 +794,7 @@ private fun Line(
             Box(Modifier.weight(1f)) {
                 Box(Modifier.focusRequester(aside).focusProperties { canFocus = steppedAside }.focusTarget())
                 // (Before the text, so Tab comes to them first: in the text they're gone. Drawn over it.)
-                if (!focused && shown != null) laidOut?.let { LinkStops(shown, it, pad, links::open) }
+                if (!focused && shown != null) laidOut?.let { LinkStops(shown, it, pad, stops) { link, at, key -> show(link, at, key) } }
                 TextInput(
                     value = typed,
                     onValueChange = ::says,
@@ -772,7 +816,11 @@ private fun Line(
                             if (focused && !it.isFocused && !gone) {
                                 if (typed.text.isNotBlank()) keep() else if (owner.blurAdds()) onTap(ChecklistTap.Delete(line.id))
                             }
-                            if (!focused && it.isFocused) before = typed.text
+                            if (!focused && it.isFocused) {
+                                before = typed.text
+                                behind.clear()
+                                stops.back = null
+                            }
                             focused = it.isFocused
                             if (!focused) left = null
                         }
@@ -794,7 +842,10 @@ private fun Line(
                     keyboard?.show()
                 }
                 val nowShown by rememberUpdatedState(shown)
-                val open by rememberUpdatedState(links::open)
+                val onLink by rememberUpdatedState { link: NoteLink, p: Offset ->
+                    val bottom = laidOut?.let { it.getLineBottom(it.getLineForVerticalPosition(p.y)) } ?: p.y
+                    show(link, IntOffset(p.x.roundToInt(), (bottom + with(density) { pad.toPx() }).roundToInt()))
+                }
                 /** A tap puts the cursor where it landed (the web's `tapped`), [from] down in the line; a hold is the line's. */
                 fun taps(from: () -> Offset) = Modifier.pointerInput(line.id) {
                     detectTapGestures(
@@ -803,7 +854,7 @@ private fun Line(
                             val p = at + from() - Offset(0f, pad.toPx())
                             val linked = nowShown
                             val link = linked?.linkAt(laidOut, p)
-                            if (link != null) return@detectTapGestures open(link)
+                            if (link != null) return@detectTapGestures onLink(link, p)
                             val to = laidOut?.takeIf { linked != null || it.lineCount <= MAX_ROWS }?.getOffsetForPosition(p)
                             edit(to?.let { linked?.stored(it) ?: it } ?: typed.text.length)
                         },
@@ -816,6 +867,18 @@ private fun Line(
                 } else if (words != null && typed.text.isNotEmpty()) {
                     // Typed in, its words do; what's empty beside them is still the line's. (Empty, a hold offers Paste.)
                     BesideWords(words, pad, ::taps, Modifier.matchParentSize())
+                }
+                menu?.let { of ->
+                    NoteLinkMenu(
+                        of.tap,
+                        onOpen = { links.open(of.tap.link) },
+                        onSave = if (notesCore == null) null else { text, href -> rewrite(of, text, href) },
+                        onRemove = if (notesCore == null) null else { { rewrite(of, of.tap.text, null) } },
+                        onDismiss = {
+                            menu = null
+                            stops.back = of.key?.takeIf { it < pieces.size }
+                        },
+                    )
                 }
             }
             Box(Modifier.size(width = REMOVE, height = lineRoom())) {
@@ -890,27 +953,56 @@ private class ShownLinks(text: String, val links: List<NoteLink>, val chips: Chi
     }
 }
 
-/** A line's links for TalkBack and a keyboard, each on its own, over its words. A finger's tap is the line's ([ShownLinks.linkAt]). */
+/** The menu of a line's link: the link's own part of the text as written, and which one it is if a key opened it. */
+private class LineLinkMenu(val tap: LinkTap, val raw: String, val key: Int?)
+
+/** Which of a line's links a keyboard's focus goes back to. */
+private class LinkFocus {
+    var back by mutableStateOf<Int?>(null)
+}
+
+/** [text] with the link written as [raw], the one nearest to [from], rewritten ([NotesCore.replaceTitleLink]); null: there's none any more, or [href] is no address the core takes for a link. */
+private fun NotesCore.relink(text: String, raw: String, from: Int, to: String, href: String?): String? =
+    NotesModel.parseTitleLinks(titleLinks(text))
+        .filter { text.substring(it.from, it.to) == raw }
+        .minByOrNull { abs(it.from - from) }
+        ?.let { link ->
+            replaceTitleLink(text, link.from, link.to, to, href).takeIf { next ->
+                href == null || NotesModel.parseTitleLinks(titleLinks(next)).any { it.from == link.from }
+            }
+        }
+
+/** A line's links for TalkBack and a keyboard, each on its own, over its words: [open] with the place below it. A finger's tap is the line's ([ShownLinks.linkAt]). */
 @Composable
-private fun LinkStops(shown: ShownLinks, layout: TextLayoutResult, pad: Dp, open: (NoteLink) -> Unit) {
+private fun LinkStops(shown: ShownLinks, layout: TextLayoutResult, pad: Dp, focus: LinkFocus, open: (NoteLink, IntOffset, key: Boolean) -> Unit) {
     val density = LocalDensity.current
-    for (link in shown.links) {
+    val back = remember { FocusRequester() }
+    LaunchedEffect(focus.back, shown, layout) {
+        val link = shown.links.getOrNull(focus.back ?: return@LaunchedEffect) ?: return@LaunchedEffect
+        // (Changed just now, its words aren't laid out yet: it has no place to take the focus.)
+        if (shown.place(link, layout) == null) return@LaunchedEffect
+        runCatching { back.requestFocus() }
+        focus.back = null
+    }
+    for ((i, link) in shown.links.withIndex()) {
         val (says, at) = remember(shown, layout, link) { shown.place(link, layout) } ?: continue
         val name = link.text?.takeIf { link.task == null || !link.bare } ?: says.trim().trimStart('▢', '☑').trim()
         val source = remember { MutableInteractionSource() }
         with(density) {
+            val below = IntOffset(at.left.roundToInt(), (pad.toPx() + at.bottom).roundToInt())
             Box(
                 Modifier
                     .zIndex(1f)
                     .absolutePadding(left = at.left.coerceAtLeast(0f).toDp(), top = pad + at.top.coerceAtLeast(0f).toDp())
                     .size(at.width.toDp(), at.height.toDp())
-                    .onEnterKey { open(link) }
+                    .then(if (i == focus.back) Modifier.focusRequester(back) else Modifier)
+                    .onEnterKey { open(link, below, true) }
                     .indication(source, FocusRing)
                     .focusable(interactionSource = source)
                     .semantics {
                         role = Role.Button
                         contentDescription = name
-                        onClick { open(link); true }
+                        onClick { open(link, below, false); true }
                     }
                     .testTag("checklist-link"),
             )

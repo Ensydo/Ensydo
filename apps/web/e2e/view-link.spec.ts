@@ -96,6 +96,13 @@ test('read-only link: made, opened without an account, live, turned off', async 
   const fares = panel.getByTestId('detail-checklist').getByRole('link');
   await expect(fares).toHaveCount(1);
   await expect(fares).toHaveAttribute('href', 'https://example.com/fares');
+  // Only to read: the menu offers to open and copy (T31YgrjM).
+  await fares.hover();
+  const menu = viewer.getByTestId('link-menu');
+  await expect(menu.getByTestId('link-menu-open')).toBeVisible();
+  await expect(menu.getByRole('button')).toHaveCount(1);
+  await viewer.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
   await expect(panel.getByTestId('comment-author')).toHaveText(owner);
   await expect(panel.getByTestId('comment')).toContainText('Booked them');
   await expect(panel.getByTestId('detail-facts')).toBeVisible();

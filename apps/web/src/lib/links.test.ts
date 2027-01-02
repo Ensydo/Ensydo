@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { plainTitle, replaceTitleLink, safeHref, titleParts, type TitlePart } from './links';
+import {
+  plainTitle,
+  replaceLinkAgain,
+  replaceTitleLink,
+  safeHref,
+  titleParts,
+  type TitlePart,
+} from './links';
 
 describe('titleParts', () => {
   it('finds Markdown links and plain URLs', () => {
@@ -29,6 +36,25 @@ describe('titleParts', () => {
     expect(plainTitle('Call [Ann](tel:1) re [plan](https://p.io)')).toBe(
       'Call [Ann](tel:1) re plan',
     );
+  });
+});
+
+describe('replaceLinkAgain', () => {
+  const docs = '[docs](https://a.io/)';
+  it('finds the link where it is now, the nearest of several', () => {
+    const link = { raw: docs, from: 5 };
+    expect(replaceLinkAgain(`Read ${docs}`, link, 'docs')).toBe('Read docs');
+    expect(replaceLinkAgain(`Today read ${docs} twice`, link, 'x', 'https://b.io/')).toBe(
+      'Today read [x](https://b.io/) twice',
+    );
+    expect(replaceLinkAgain(`${docs} or ${docs}`, { raw: docs, from: 24 }, 'docs')).toBe(
+      `${docs} or docs`,
+    );
+  });
+  it('changes nothing when the link is gone or changed', () => {
+    const link = { raw: docs, from: 5 };
+    expect(replaceLinkAgain('Read docs', link, 'docs')).toBeNull();
+    expect(replaceLinkAgain('Read [docs](https://b.io/)', link, 'docs')).toBeNull();
   });
 });
 

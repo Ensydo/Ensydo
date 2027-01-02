@@ -1,5 +1,7 @@
 # Links in checklist lines open with a tap
 
+> **Superseded in part** by [Links in checklist lines have the other links' menu](links-in-checklist-lines-have-the-other-links-menu.md): a tap shows the link's menu (open, copy, edit, remove), it doesn't open it at once.
+
 A checklist's line shows its links as a task's title does (RVjr348K), found by the same code: the
 web's `TitleText` over `links.ts`, the core's `titleLinks` on each line (`screens/task.rs`), which is
 worked out for the screen and never stored.

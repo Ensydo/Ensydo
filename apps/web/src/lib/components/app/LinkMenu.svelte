@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -26,6 +27,7 @@
     text,
     at,
     hover = false,
+    keys = false,
     onopen,
     onsave,
     onremove,
@@ -37,6 +39,8 @@
     at: DOMRect;
     /** Shown for the mouse resting on the link: goes once it's moved away from both, unless used */
     hover?: boolean;
+    /** Opened with a key: the focus goes in. Whoever shows it takes it back to the link. */
+    keys?: boolean;
     onopen: () => void;
     /** Left out: the link can't be changed here (a comment), no Edit */
     onsave?: (text: string, href: string) => void;
@@ -84,6 +88,12 @@
       document.removeEventListener('pointermove', move);
     };
   });
+
+  function cancel() {
+    editing = false;
+    // (Its button goes: by key, the focus is the menu's again.)
+    if (keys && !sheet) void tick().then(() => content?.querySelector('a')?.focus());
+  }
 
   function save(e: SubmitEvent) {
     e.preventDefault();
@@ -133,7 +143,14 @@
 
 {#snippet editForm(inSheet: boolean)}
   <form class="flex flex-col gap-2 {inSheet ? 'px-3 pb-1' : 'p-1'}" onsubmit={save}>
-    <Input bind:value={newText} aria-label={m.link_text()} placeholder={m.link_text()} />
+    <Input
+      bind:value={newText}
+      aria-label={m.link_text()}
+      placeholder={m.link_text()}
+      {@attach (el) => {
+        if (keys && !inSheet) el.focus({ preventScroll: true });
+      }}
+    />
     <Input
       bind:value={newHref}
       aria-label={m.format_link_url()}
@@ -145,9 +162,7 @@
       }}
     />
     <div class="flex justify-end gap-1">
-      <Button variant="ghost" size="sm" onclick={() => (editing = false)}
-        >{m.action_cancel()}</Button
-      >
+      <Button variant="ghost" size="sm" onclick={cancel}>{m.action_cancel()}</Button>
       <Button type="submit" size="sm" disabled={!valid}>{m.action_save()}</Button>
     </div>
   </form>
@@ -216,7 +231,7 @@
       align="start"
       sideOffset={6}
       collisionPadding={8}
-      onOpenAutoFocus={(e) => e.preventDefault()}
+      onOpenAutoFocus={(e) => keys || e.preventDefault()}
       onCloseAutoFocus={(e) => e.preventDefault()}
       class="w-80 gap-0 p-1.5"
       data-link-menu
