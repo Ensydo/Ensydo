@@ -361,6 +361,8 @@ final class Front {
   /// Whether it was something for what's in front. Heard twice, it's one press here too. While
   /// letters are being put together (Japanese, Chinese) nothing is.
   static func command(_ what: KeyCommand, in window: UIWindow?) -> Bool {
+    // TRIAL: as if the app had no Command+K, whichever of its three ways hears it.
+    if what == .palette, UserDefaults.standard.string(forKey: "without") == "command" { return false }
     guard !UIResponder.composing else { return false }
     if let last, last.what == what, last.at.duration(to: .now) < .milliseconds(200) { return true }
     guard let front = first(in: window), front.does(what) else { return false }
@@ -512,7 +514,6 @@ private struct KeyCatcher: UIViewRepresentable {
         // TRIAL: as if the app had no such shortcut.
         let without = UserDefaults.standard.string(forKey: "without")
         if without == "shift", key.characters == "?" { return false }
-        if without == "command", key.charactersIgnoringModifiers == "k" { return false }
         if let command = KeyCommand(key) { return Front.command(command, in: window) }
         return Self.chord(key).map(taken) ?? false
       }
