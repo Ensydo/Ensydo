@@ -113,7 +113,7 @@
   data-group-drop={grouped?.key}
 >
   {#if grouped}
-    {@const look = groupLook(grouped.key, name, nav.today)}
+    {@const look = groupLook(grouped.key, name, nav.today, nav.current)}
     <SectionHeader
       section={null}
       label={name}
