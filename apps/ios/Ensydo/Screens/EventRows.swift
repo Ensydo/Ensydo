@@ -153,9 +153,14 @@ extension Words {
   }
 
   private static func last(_ day: String, days: Int, thisYear: Bool) -> String {
-    // "until tomorrow": small inside the sentence.
-    if days == 1 { return String(localized: "tomorrow") }
-    if days < 7 { return dayName(day, days: days) }
+    // "until tomorrow": small inside the sentence. Before today: an event's details, once it's over.
+    switch days {
+    case 0: return String(localized: "today")
+    case 1: return String(localized: "tomorrow")
+    case -1: return String(localized: "yesterday")
+    case 2..<7: return dayName(day, days: days)
+    default: break
+    }
     let form = Date.FormatStyle.dateTime.day().month(.abbreviated)
     return date(day).formatted(thisYear ? form : form.year())
   }

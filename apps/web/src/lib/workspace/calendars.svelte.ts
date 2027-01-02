@@ -144,7 +144,7 @@ export class Calendars {
   occurrences = $state.raw(new Map<string, CalendarOccurrence[]>());
   states = $state.raw(new Map<string, CalendarState>());
   /** The event whose details show in the sheet (phones; desktop uses popovers) */
-  sheet = $state<{ event: CalendarEvent; day: string } | null>(null);
+  sheet = $state<{ event: CalendarEvent } | null>(null);
   /**
    * Desktop: an event search opened (zwPKuwNj). The calendar goes to its day (CalendarPage) and the
    * event's popover opens there (EventButton), which clears this.
@@ -219,7 +219,7 @@ export class Calendars {
   open = (event: CalendarEvent) => {
     const day = eventDay(event);
     if (this.w.shell.phone) {
-      this.sheet = { event, day };
+      this.sheet = { event };
       return;
     }
     this.reveal = { key: event.key, calendarId: event.calendar.id, day };

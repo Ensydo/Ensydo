@@ -1467,8 +1467,8 @@ fn schedule_of(
         let time = if o.all_day {
             match &last_date {
                 Some(last) if cmp_utf16(last, day).is_gt() => EventTime::Until {
-                    days: days_between(day, last).unwrap_or(0),
-                    this_year: last.get(..4) == day.get(..4),
+                    days: days_between(&cx.today, last).unwrap_or(0),
+                    this_year: last.get(..4) == cx.today.get(..4),
                     day: last.clone(),
                 },
                 _ => EventTime::AllDay,

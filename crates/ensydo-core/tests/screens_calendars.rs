@@ -732,7 +732,8 @@ fn upcoming_shows_the_week_by_day_seen_from_each_day() {
                     "Fair",
                     EventTime::Until {
                         day: "2026-12-18".into(),
-                        days: 1,
+                        // From today, not from the 17th: "until Friday", not "until tomorrow"
+                        days: 3,
                         this_year: true,
                     },
                 )],
