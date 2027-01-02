@@ -440,7 +440,7 @@ class PlusDragComposeTest : NotesComposeTest() {
         val still = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
         rule.mainClock.advanceTimeBy(300)
         assertEquals("stays in the middle", still, state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset)
-        val beside = (ui.plus.drop?.spot as PlusSpot.Next).beside.id.removePrefix("r").toInt()
+        val beside = (ui.plus.drop?.spot as PlusSpot.Next).beside.id!!.removePrefix("r").toInt()
         assertTrue("$beside is in sight", beside >= state.firstVisibleItemIndex - 4)
         dragNow2(Offset(200f, 200f))
         rule.mainClock.advanceTimeBy(3000)

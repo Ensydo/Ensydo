@@ -244,6 +244,7 @@ fn the_board_key_round_trips_and_reads_without_a_look() {
         count: 0,
         list_name: None,
         drops: false,
+        events: None,
     })
     .unwrap();
     assert_eq!(

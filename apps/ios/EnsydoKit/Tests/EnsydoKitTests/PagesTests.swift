@@ -68,6 +68,35 @@ struct PagesTests {
     #expect(day.rows.next(after: 30) == nil)
   }
 
+  // @feature:calendars.events-in-today
+  // @feature:views.smart-board
+  @Test func aBoardsEventsAreAColumnOrInTheirDays() throws {
+    let day = """
+      {"date":"2026-12-28","days":1,"chips":[],"rows":[{"key":"d","calendarId":"c","title":"E",
+      "color":"teal","free":false,"joinUrl":null,"allDay":false,"startMs":1,"endMs":9,
+      "past":false,"time":{"kind":"at","start":700}}]}
+      """
+    func board(_ rest: String) throws -> SmartBoard {
+      let text = """
+        {"today":"2026-12-27","routines":[],"options":{"group":"due","sort":"manual","dir":"asc",
+        "dirApplies":false,"groupings":["due"],"sortings":["manual"],"lines":0,"lineChoices":[],
+        "notes":false,"changed":[],"doneMode":"off","view":{"cards":true}},\(rest)}
+        """
+      return try JSONDecoder().decode(SmartBoard.self, from: Data(text.utf8))
+    }
+
+    let apart = try board(#""schedule":[\#(day)],"columns":[]"#)
+    #expect(apart.schedule?.map(\.date) == ["2026-12-28"])
+
+    let byDate = try board(
+      #""columns":[{"key":{"kind":"group","group":{"kind":"day","date":"2026-12-28","days":1}},"rows":[],"count":0,"drops":true,"events":\#(day)}]"#
+    )
+    #expect(byDate.schedule == nil)
+    let column = try #require(byDate.columns.first)
+    #expect(column.events?.rows.map(\.key) == ["d"])
+    #expect(column.cards.isEmpty && column.takes)
+  }
+
   func day(bars: [Int], items: Int, more: Int = 0) throws -> CalendarMonth.Day {
     let each = (0..<items).map {
       #"{"key":"k\#($0)","kind":"task","taskId":"t","listId":"l","title":"T","color":null,"free":false,"done":false,"due":false}"#

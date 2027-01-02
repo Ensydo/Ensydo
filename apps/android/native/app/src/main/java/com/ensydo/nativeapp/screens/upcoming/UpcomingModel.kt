@@ -29,7 +29,13 @@ import java.time.temporal.ChronoUnit
  * Upcoming's, in [UpcomingEvents.count]).
  */
 @Immutable
-data class ScheduleDay(val date: String, val days: Long, val events: TodayEvents)
+data class ScheduleDay(val date: String, val days: Long, val events: TodayEvents) {
+    companion object {
+        fun parse(json: JSONObject) = ScheduleDay(json.getString("date"), json.getLong("days"), TodayEvents.parse(json))
+
+        fun parseAll(a: JSONArray?): List<ScheduleDay> = if (a == null) emptyList() else (0 until a.length()).map { parse(a.getJSONObject(it)) }
+    }
+}
 
 /**
  * The calendars' events of the week ahead (calendars.rs `UpcomingEvents`): the days with any, in
@@ -48,11 +54,7 @@ data class UpcomingEvents(
     companion object {
         fun parse(json: JSONObject?): UpcomingEvents {
             if (json == null) return UpcomingEvents()
-            val a = json.optJSONArray("days") ?: JSONArray()
-            val days = (0 until a.length()).map { i ->
-                val d = a.getJSONObject(i)
-                ScheduleDay(d.getString("date"), d.getLong("days"), TodayEvents.parse(d))
-            }
+            val days = ScheduleDay.parseAll(json.optJSONArray("days"))
             val next = if (json.isNull("nextChangeAt")) null else json.getLong("nextChangeAt")
             return UpcomingEvents(days, next, json.optInt("count"), json.optBoolean("byDay"))
         }

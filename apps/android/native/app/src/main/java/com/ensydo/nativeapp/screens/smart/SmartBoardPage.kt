@@ -5,7 +5,6 @@ import com.ensydo.nativeapp.screens.list.FilterBar
 import com.ensydo.nativeapp.ui.LocalMixedLists
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,9 +35,9 @@ import com.ensydo.nativeapp.ui.stayingHeight
 /**
  * A smart view as a board (Today, Upcoming, Anytime, Someday, Assigned, a tag's; Sk7dTdLv): the
  * page's header, the filter chips (Completed: its completed tasks in the columns or not, the web's
- * `showViewDone`), then, filling the page under the header, Today's or Upcoming's calendar events
- * in a box of their own ([BoardSchedule]) and the core's columns drawn by the list board's
- * [BoardColumns], Today's routines first. Nothing is grouped here: the core laid the
+ * `showViewDone`), then, filling the page under the header, the core's columns drawn by the list
+ * board's [BoardColumns]: Today's and Upcoming's calendar events and Today's routines each have one
+ * before the tasks' (by date, the events are in their days'). Nothing is grouped here: the core laid the
  * columns out ([SmartBoardModel]), as wide as its look says on a tablet. [empty] stands in for the columns while there are none.
  * Stateless, so the screenshot test draws it from a fixed model.
  */
@@ -59,7 +58,7 @@ fun SmartBoardPage(
     routineTaps: RoutineTaps = RoutineTaps(),
     /** The page filter (⋮'s Filter tasks): its field under the title while it's open. */
     pageFilter: PageFilter? = null,
-    /** A calendar event's tap above the columns (Today's, Upcoming's): its details. */
+    /** A calendar event's tap (Today's, Upcoming's): its details. */
     onOpenEvent: (String) -> Unit = {},
     /**
      * A card held and let go in a column (the core's batch `dropColumn`): another one, or a new
@@ -79,7 +78,7 @@ fun SmartBoardPage(
     val filters: (@Composable () -> Unit)? = (state as? ScreenState.Ready)?.model?.takeIf { it.chips.any }?.let { m ->
         { FilterBar(m.chips, ChipTaps(chips.filter, { onShowDone(m.board.options.doneMode == DoneMode.Off) }, chips.onReset, chips.onFilter)) }
     }
-    val columns = (state as? ScreenState.Ready)?.model?.board?.let { it.columns.isNotEmpty() || it.routines.isNotEmpty() } == true
+    val columns = (state as? ScreenState.Ready)?.model?.board?.empty == false
     Box(Modifier.fillMaxSize()) {
         Page(
             head,
@@ -101,44 +100,37 @@ fun SmartBoardPage(
                     val model = state.model
                     // (The filter chips are in the header; an empty item, which the rows' indices count.)
                     if (filters != null) item(key = "filter-bar", contentType = "filter-bar") {}
-                    if (model.board.columns.isEmpty() && model.board.routines.isEmpty()) {
-                        // The day's or the week's events above the words, as the web's.
-                        item(key = "schedule", contentType = "schedule") { BoardSchedule(model, onOpenEvent) }
+                    if (model.board.empty) {
                         item(key = "empty", contentType = "empty") { empty(model) }
                     } else {
-                        // A board fills the page under its header: the day's or the week's events
-                        // in their box at its top, then its columns; each scrolls on its own. Its
-                        // cards show their lists' colours, where the lists ask for it.
+                        // A board fills the page under its header, each column scrolling on its
+                        // own. Its cards show their lists' colours, where the lists ask for it.
                         // @feature:lists.color-on-tasks
                         item(key = "board", contentType = "board") { CompositionLocalProvider(LocalMixedLists provides true) {
-                            Column(
-                                underHeader(insetPx),
-                            ) {
-                                BoardSchedule(model, onOpenEvent)
-                                BoardColumns(
-                                    model.board,
-                                    // (No Completed column: shown, completed tasks are in the columns.)
-                                    showDone = false,
-                                    ui = ui,
-                                    onOpenTask = onOpenTask,
-                                    onCheck = onCheck,
-                                    routineTaps = routineTaps,
-                                    state = boardState,
-                                    page = listState,
-                                    // The board's own width, else this device's (phones page through the columns).
-                                    columnWidth = columnWidth ?: model.board.options.columnWidth,
-                                    // A card let go in a column: the slot's part is that column's key; a
-                                    // selected one takes the others selected along.
-                                    onDrop = onDropColumn?.let { drop ->
-                                        { id, slot ->
-                                            val from = model.board.columns.firstOrNull { c -> c.cards.any { it.id == id } }?.group
-                                            val with = if (id in picked) picked.filter { it != id } else emptyList()
-                                            if (from != null) drop(ColumnDrop(id, from, slot, model.of, with))
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
+                            BoardColumns(
+                                model.board,
+                                // (No Completed column: shown, completed tasks are in the columns.)
+                                showDone = false,
+                                ui = ui,
+                                onOpenTask = onOpenTask,
+                                onCheck = onCheck,
+                                routineTaps = routineTaps,
+                                state = boardState,
+                                page = listState,
+                                // The board's own width, else this device's (phones page through the columns).
+                                columnWidth = columnWidth ?: model.board.options.columnWidth,
+                                // A card let go in a column: the slot's part is that column's key; a
+                                // selected one takes the others selected along.
+                                onDrop = onDropColumn?.let { drop ->
+                                    { id, slot ->
+                                        val from = model.board.columns.firstOrNull { c -> c.cards.any { it.id == id } }?.group
+                                        val with = if (id in picked) picked.filter { it != id } else emptyList()
+                                        if (from != null) drop(ColumnDrop(id, from, slot, model.of, with))
+                                    }
+                                },
+                                onOpenEvent = onOpenEvent,
+                                modifier = underHeader(insetPx),
+                            )
                         } }
                     }
                 }
