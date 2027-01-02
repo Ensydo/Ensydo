@@ -9,8 +9,9 @@ struct RoutineEditorSheet: View {
   @State private var editor: RoutineEditor
   @State private var path: [Part] = []
   @State private var saving = false
-  /// The name of a new one was given the keyboard.
+  /// The name of a new one was given the keyboard; `asked`: and again, where iOS didn't.
   @State private var began = false
+  @State private var asked = false
   @FocusState private var naming: Bool
   @FocusState private var describing: Bool
   @Environment(Session.self) private var session
@@ -31,7 +32,17 @@ struct RoutineEditorSheet: View {
     NavigationStack(path: $path) {
       Group {
         if let page = editor.page {
-          main(page).onAppear { if id == nil, !began { (naming, began) = (true, true) } }
+          main(page)
+            .onAppear {
+              guard id == nil, !began else { return }
+              (naming, began) = (true, true)
+              FocusLog.asked()
+            }
+            .task {
+              guard id == nil, !asked else { return }
+              asked = true
+              await FirstField.ask(unless: { !path.isEmpty || saving }) { naming = true }
+            }
         } else {
           Color.clear
         }

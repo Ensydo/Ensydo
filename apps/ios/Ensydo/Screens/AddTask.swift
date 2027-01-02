@@ -472,6 +472,9 @@ struct AddSheet: View {
         }
       }
     }
+    .task {
+      await FirstField.ask(unless: { gone || closing || noting || choosing }) { focus = .title }
+    }
     .onDisappear(perform: keep)
     .modifier(KeyLevel(kind: .keeps, save: { add() }))
     .unsaved(ready || copying)

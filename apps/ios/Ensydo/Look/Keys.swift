@@ -538,6 +538,21 @@ private struct KeyCatcher: UIViewRepresentable {
   }
 }
 
+/// The keyboard for a page that opens with a field to type in.
+enum FirstField {
+  /// Asks again until a field has it, for five seconds. iOS puts the keyboard away while something is
+  /// dragged and brought it back up to 3 s after the drop: a page opened by one asked too early, and
+  /// stayed without.
+  static func ask(unless elsewhere: () -> Bool, _ focus: () -> Void) async {
+    for _ in 0..<20 {
+      try? await Task.sleep(for: .milliseconds(250))
+      if Task.isCancelled || UIResponder.typing || Sheets.leaving || elsewhere() { return }
+      FocusLog.asked()
+      focus()
+    }
+  }
+}
+
 extension KeyPress {
   /// The keys held with it. Caps Lock is none of them.
   var held: EventModifiers { modifiers.intersection([.command, .shift, .option, .control]) }
