@@ -49,8 +49,9 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
   const random = new Random(o.seed);
   const log: string[] = [];
   const from = Date.now();
+  const time = () => ((Date.now() - from) / 1000).toFixed(2);
   const say = (what: string) => {
-    log.push(`${((Date.now() - from) / 1000).toFixed(2).padStart(7)} ${what}`);
+    log.push(`${time().padStart(7)} ${what}`);
     // (As it goes: a run that hangs ends without the rest of this.)
     appendFileSync(join(o.dir, 'log.txt'), `${log.at(-1)}\n`);
     if (process.env.LOUD) console.log(log.at(-1));
@@ -66,7 +67,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
     password: `${name}'s long password`,
     user: '',
   }));
-  const oracle = new Oracle(people);
+  const oracle = new Oracle(people, time);
   const problems = oracle.problems;
   const attached = new Map<string, Buffer>();
   const counts = new Map<string, number>();
