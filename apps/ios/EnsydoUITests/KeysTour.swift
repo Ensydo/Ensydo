@@ -186,3 +186,86 @@ nonisolated extension TourTests {
       "Escape wasn't sent: \(error?.localizedDescription ?? "")")
   }
 }
+
+/// Never lands. A key of the keyboard's page, by its usage, as the hardware's: how long it's down.
+nonisolated private func hid(_ device: AnyObject, _ usage: UInt32, _ seconds: Double) -> Bool {
+  let (make, send) = (
+    NSSelectorFromString("deviceEventWithPage:usage:duration:"), NSSelectorFromString("performDeviceEvent:error:")
+  )
+  typealias Make = @convention(c) (AnyObject, Selector, UInt32, UInt32, Double) -> AnyObject?
+  typealias Send = @convention(c) (AnyObject, Selector, AnyObject, UnsafeMutablePointer<NSError?>?) -> Bool
+  guard let kind: AnyClass = NSClassFromString("XCDeviceEvent"), let maker = class_getClassMethod(kind, make),
+    let object = device as? NSObject, object.responds(to: send),
+    let event = unsafeBitCast(method_getImplementation(maker), to: Make.self)(kind, make, 0x07, usage, seconds)
+  else { return false }
+  var error: NSError?
+  return unsafeBitCast(object.method(for: send), to: Send.self)(device, send, event, &error)
+}
+
+nonisolated extension TourTests {
+  /// Never lands: Shift is lost in every launch after the first that used it. Which way isn't?
+  @MainActor func testShiftArms() {
+    struct Entry: Decodable { let at: Double; let what: String }
+    func said() -> [String] {
+      guard let log = try? Data(contentsOf: URL(filePath: "/tmp/ensydo-focus.json")) else { return [] }
+      let all = (try? JSONDecoder().decode([Entry].self, from: log)) ?? []
+      return all.map(\.what).filter { $0.hasPrefix("the page got") }
+    }
+    let names = ["typeKey, twice", "Shift tapped first", "hardware Shift", "typeKey ?", "Command K"]
+    var tried = [0, 0, 0, 0, 0]
+    var wrong = [0, 0, 0, 0, 0]
+    nonisolated(unsafe) let device: AnyObject = XCUIDevice.shared
+    let start = Date.now
+    var turn = 0
+    while Date.now.timeIntervalSince(start) < 26 * 60 {
+      let arm = (turn / 2) % names.count
+      // Every other launch only uses Shift, as a test before would.
+      let before = turn % 2 == 0
+      turn += 1
+      let app = XCUIApplication()
+      app.launchArguments = ["-demo", "YES", "-tab", "today", "-keyboard", "YES", "-toast", "20"]
+      app.terminate()
+      try? FileManager.default.removeItem(atPath: "/tmp/ensydo-focus.json")
+      app.start()
+      guard app.buttons["check Water the plants"].waitForExistence(timeout: 30) else {
+        print(" | arms: launch \(turn): no Today")
+        continue
+      }
+      let there: Bool
+      if before {
+        app.typeKey("/", modifierFlags: .shift)
+        there = app.staticTexts["keys"].waitForExistence(timeout: 5)
+        print(" | arms: launch \(turn), before: \(there ? "overview" : "NONE"): \(said().joined(separator: "; "))")
+        continue
+      }
+      switch arm {
+      case 1:
+        if !hid(device, 0xE1, 0.05) { print(" | arms: Shift wasn't sent") }
+        Thread.sleep(forTimeInterval: 0.5)
+        app.typeKey("/", modifierFlags: .shift)
+      case 2:
+        DispatchQueue.global().async { if !hid(device, 0xE1, 1.5) { print(" | arms: Shift wasn't held") } }
+        Thread.sleep(forTimeInterval: 0.5)
+        if !hid(device, 0x38, 0.05) { print(" | arms: the key wasn't sent") }
+      case 3: app.typeKey("?", modifierFlags: [])
+      case 4: app.typeKey("k", modifierFlags: .command)
+      default: app.typeKey("/", modifierFlags: .shift)
+      }
+      let came = arm == 4 ? app.searchFields.firstMatch : app.staticTexts["keys"]
+      there = came.waitForExistence(timeout: 6)
+      tried[arm] += 1
+      if !there { wrong[arm] += 1 }
+      print(
+        " | arms: launch \(turn), \(names[arm]): \(there ? "came" : "NONE"): \(said().joined(separator: "; "))")
+      if arm == 0, !there {
+        let sofar = said().count
+        app.typeKey("/", modifierFlags: .shift)
+        let second = app.staticTexts["keys"].waitForExistence(timeout: 6)
+        print(
+          " | arms: launch \(turn), a second press: \(second ? "came" : "NONE"): "
+            + said().dropFirst(sofar).joined(separator: "; "))
+      }
+    }
+    for (n, name) in names.enumerated() { print(" | arms: \(name): \(wrong[n]) wrong of \(tried[n])") }
+  }
+}
