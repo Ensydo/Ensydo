@@ -229,6 +229,8 @@ test('phone: a menu and its task closed at once leave the list, on a reload and 
   await a.evaluate(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
   await touchAgain(a);
   await phoneView(a, 'Work');
+  // (The address follows the list's first frame: read at once, it's still Today's, AGvzrtMO.)
+  await expect(a).toHaveURL(/\/l\/[^/]+$/);
   const list = new URL(a.url()).pathname;
   const card = a.getByTestId('inline-detail');
   await tasks(a).filter({ hasText: 'Prepare roadmap' }).getByTestId('task-title').tap();
@@ -269,6 +271,8 @@ test("phone: after Forward to where a task's sheet was open, closing the task le
     await s.list('Work', { tasks: ['Prepare roadmap', 'Reply to Maya'] });
   });
   await phoneView(a, 'Work');
+  // (The address follows the list's first frame: read at once, it's still Today's, AGvzrtMO.)
+  await expect(a).toHaveURL(/\/l\/[^/]+$/);
   const list = new URL(a.url()).pathname;
   const detail = a.getByTestId('task-detail').filter({ visible: true });
   const title = tasks(a).filter({ hasText: 'Prepare roadmap' }).getByTestId('task-title');
