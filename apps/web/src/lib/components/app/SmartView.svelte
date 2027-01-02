@@ -77,6 +77,7 @@
   {@attach scrollEdge}
   data-testid="smart-view"
   data-add-rows
+  data-even-headings={current === 'today' || undefined}
 >
   <!-- A saved filter's description, as a list's (ListView; GiCPzQ4c) -->
   {#if nav.savedFilter}<div class="mb-2 max-sm:ps-3 md:px-2">
@@ -138,5 +139,6 @@
       showList
       showSection
       older={current === 'anytime' ? '' : undefined}
+      marked={current === 'today'}
     />{:else if viewDone && model.doneMode === 'inline' && current === 'anytime'}<ShowOlder />{/if}
 </div>
