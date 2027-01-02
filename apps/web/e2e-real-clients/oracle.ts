@@ -14,6 +14,7 @@ import {
   notedInbox,
   ownInboxes,
   timeOf,
+  type Act,
   type Device,
   type Payload,
   type Person,
@@ -90,6 +91,13 @@ export function canonical(v: unknown): string {
   return JSON.stringify(v) ?? 'null';
 }
 
+/** What a person did, from when until when */
+export interface Did {
+  act: Act;
+  from: number;
+  until: number;
+}
+
 /** What a device has */
 export interface Held {
   device: Device;
@@ -120,6 +128,12 @@ export class Oracle {
   readonly #purged = new Set<string>();
   /** `user list`: who lost the right to write there, at some time */
   readonly #shutOut = new Set<string>();
+  /** When somebody left each list, or was taken out of it */
+  readonly #left = new Map<string, number[]>();
+  /** `user list`: since when they may not write there */
+  readonly #noWriting = new Map<string, number>();
+  /** When each person said yes to an invitation */
+  readonly #accepted = new Map<Person, number[]>();
   /** Lists each person ever had, or was invited to */
   readonly #allowed = new Map<Person, Set<string>>();
   /** `user list`: how often they were invited there */
@@ -148,6 +162,7 @@ export class Oracle {
   }
   /** (An invitation from before they were taken out may be what they say yes to.) */
   accepts(p: Person) {
+    this.#accepted.set(p, [...(this.#accepted.get(p) ?? []), Date.now()]);
     for (const at of this.#removed.keys())
       if (at.startsWith(`${p.user} `) && this.#invites.get(at)! > 1) this.#back(at);
   }
@@ -183,11 +198,43 @@ export class Oracle {
   shutOut(user: string, list: string) {
     this.#shutOut.add(`${user} ${list}`);
   }
+  /** Somebody leaves the list now, or is taken out */
+  leaves(list: string) {
+    this.#left.set(list, [...(this.#left.get(list) ?? []), Date.now()]);
+  }
+  /** From now on they may write there, or not any more */
+  mayWrite(user: string, list: string, may: boolean) {
+    const at = `${user} ${list}`;
+    if (may) this.#noWriting.delete(at);
+    else if (!this.#noWriting.has(at)) this.#noWriting.set(at, Date.now());
+  }
+  /**
+   * What the log says of a move refused since its mover may not write in that list: from when on,
+   * and when they said yes to an invitation after that (to which list, they don't say).
+   */
+  refusedMove(p: Person, error: string, at: (ms: number) => string, did?: Did) {
+    if (did?.act.do !== 'move' || !/`edit` ended with 1: [^]*HTTP 403 no_access\s*$/.test(error))
+      return null;
+    const { list } = did.act;
+    const since = this.#noWriting.get(`${p.user} ${list}`) ?? Infinity;
+    if (since > did.until) return null;
+    const accepted = (this.#accepted.get(p) ?? []).filter((at) => at >= since && at <= did.until);
+    return `move to ${list} refused (403) by ${at(did.until)}: ${p.name} may not write there since ${at(since)}, and accepted invitations after that at ${accepted.map(at).join(', ') || 'no time'}`;
+  }
   /**
    * An error the app may show: what somebody asked for was about a list they had just been taken
-   * out of, or a task that was there or was deleted for good.
+   * out of, or a task that was there or was deleted for good. With what they did, from when until
+   * when: a list handed over while somebody left it.
    */
-  rightlyRefused(p: Person, error: string) {
+  rightlyRefused(p: Person, error: string, did?: Did) {
+    if (did?.act.do === 'handOver') {
+      const { list } = did.act;
+      if (
+        error.includes(`\`owner\` ended with 1: `) &&
+        error.trimEnd().endsWith(`POST /spaces/${list}/shares: HTTP 409`)
+      )
+        return !!this.#left.get(list)?.some((at) => at >= did.from && at <= did.until);
+    }
     const [, kind, id] = /Error: No (list|item) ([0-9a-f-]{36})\b/.exec(error) ?? [];
     if (!id) return false;
     const out = (list: string) => this.#shutOut.has(`${p.user} ${list}`);
