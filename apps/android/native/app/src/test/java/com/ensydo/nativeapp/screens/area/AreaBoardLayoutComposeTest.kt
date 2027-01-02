@@ -3,7 +3,10 @@ package com.ensydo.nativeapp.screens.area
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -34,10 +37,12 @@ import org.robolectric.annotation.Config
 class AreaBoardLayoutComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
 
+    private var shown by mutableStateOf(sampleAreaBoard)
+
     private fun board() = rule.setContent {
         EnsydoTheme {
             Box(Modifier.fillMaxSize()) {
-                AreaBoard(sampleAreaBoard, remember { Chrome() }, { opened += it }, {}, { _, _ -> }, Modifier.fillMaxSize())
+                AreaBoard(shown, remember { Chrome() }, { opened += it }, {}, { _, _ -> }, Modifier.fillMaxSize())
             }
         }
     }
@@ -79,6 +84,28 @@ class AreaBoardLayoutComposeTest : NotesComposeTest() {
         assertTrue("a nudge back", inTheMiddle("ops"))
         flick(-0.25f, 300)
         assertTrue("back", inTheMiddle("site"))
+    }
+
+    /** A first column that comes after the others is what the area opens on, until it's turned (aANPPMy5). */
+    // @feature:areas.board
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun onAPhoneAFirstColumnThatComesLateIsWhatItOpensOn() {
+        fun inTheMiddle(id: String) = count("area-column-$id") > 0 &&
+            rule.onNodeWithTag("area-column-$id").getBoundsInRoot().let { it.left < 206.dp && it.right > 206.dp }
+        val (site, ops) = sampleAreaBoard.columns
+        shown = sampleAreaBoard.copy(columns = listOf(ops))
+        board()
+        await { count("area-column-ops") > 0 }
+        shown = sampleAreaBoard.copy(columns = listOf(site, ops))
+        rule.waitForIdle()
+        assertTrue("opens on the first", inTheMiddle("site"))
+        rule.onNodeWithTag("board").performTouchInput { flickBy(0.25f, 200) }
+        rule.waitForIdle()
+        assertTrue("turned", inTheMiddle("ops"))
+        shown = sampleAreaBoard.copy(columns = listOf(site.copy(id = "late", name = "Late"), site, ops))
+        rule.waitForIdle()
+        assertTrue("stays", inTheMiddle("ops"))
     }
 
     // @feature:areas.board

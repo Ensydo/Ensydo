@@ -221,6 +221,7 @@ fun BoardColumns(
     LaunchedEffect(ui, inView) { ui.boardSection = inView }
     DisposableEffect(ui) { onDispose { ui.boardSection = null } }
     val drag = remember { BoardDrag() }
+    OpensFirst(state, shown.firstOrNull()?.key, held = drag.card != null)
     // (Read at the tap.)
     val inSight by rememberUpdatedState { viewed?.let { drag.lists[it.key] } }
     DisposableEffect(ui, drag) {

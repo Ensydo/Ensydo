@@ -50,6 +50,7 @@ import com.ensydo.nativeapp.screens.board.BoardCardView
 import com.ensydo.nativeapp.screens.board.BoardColumn
 import com.ensydo.nativeapp.screens.board.ColumnCards
 import com.ensydo.nativeapp.screens.board.ColumnsJump
+import com.ensydo.nativeapp.screens.board.OpensFirst
 import com.ensydo.nativeapp.screens.board.RoutinesColumn
 import com.ensydo.nativeapp.screens.board.columnGround
 import com.ensydo.nativeapp.screens.board.columnWidth as boardColumnWidth
@@ -131,7 +132,9 @@ fun AreaBoard(
     val turning = rememberCoroutineScope()
     var at by remember { mutableStateOf(Rect.Zero) }
     val sized = modifier.fillMaxWidth().onGloballyPositioned { at = it.boundsInRoot() }.testTag("board")
+    val start = if (routines) ROUTINES else board.columns.firstOrNull()?.id
     if (isPhone()) {
+        OpensFirst(pager, start)
         PlusTurns(
             ui, turning, { at },
             can = { if (it < 0) pager.canScrollBackward else pager.canScrollForward },
@@ -155,6 +158,7 @@ fun AreaBoard(
     } else {
         val width = boardColumnWidth(columnWidth ?: board.options.columnWidth)
         val state = rememberLazyListState()
+        OpensFirst(state, start)
         PlusTurns(
             ui, turning, { at },
             can = { if (it < 0) state.canScrollBackward else state.canScrollForward },

@@ -5,6 +5,7 @@
   import { sectionGroups } from '@ensydo/kernel';
   import { sortTasks } from '#lib/arrange.js';
   import { m } from '#lib/i18n.js';
+  import { opensFirst } from '#lib/board-first.js';
   import { columnRoom } from '#lib/column-room.js';
   import { scrollFade } from '#lib/scroll-fade.js';
   import { boardPan, boardWheel, keepOpenCardInSight } from '#lib/workspace/board.svelte.js';
@@ -35,6 +36,7 @@
   bind:this={boardUi.boardEl}
   {@attach boardWheel}
   {@attach boardPan}
+  {@attach opensFirst(nav.lookKey, () => drag.dragging)}
   style:--col-w="{boardUi.columnWidth}px"
   data-testid="board"
   data-area-board

@@ -33,9 +33,12 @@ function ics(): string {
 
 let server: Server;
 let feed = '';
+/** The feed answers once this is done */
+let answer = Promise.resolve();
 test.beforeAll(async () => {
-  server = createServer((_, res) =>
-    res.writeHead(200, { 'content-type': 'text/calendar' }).end(ics()),
+  server = createServer(
+    (_, res) =>
+      void answer.then(() => res.writeHead(200, { 'content-type': 'text/calendar' }).end(ics())),
   );
   // (Against the Docker image: as in calendars.spec.ts.)
   const host = process.env.E2E_FEED_HOST;
@@ -199,3 +202,49 @@ test('phone: + dropped into a day with only events adds the task on that day', a
   await expect(third.getByTestId('task-title')).toHaveText(['Pack the bag']);
   await ctx.close();
 });
+
+/** Where a column begins on the board, from the board's own left edge */
+const fromLeft = async (a: Page, column: Locator) =>
+  Math.round((await column.boundingBox())!.x - (await a.getByTestId('board').boundingBox())!.x);
+
+for (const phone of [true, false])
+  // @feature:views.smart-board @feature:calendars.events-in-today
+  test(`${phone ? 'phone' : 'desktop'}: a board opens on its first column, also when its events come late; scrolled, it stays where it is`, async ({
+    browser,
+  }) => {
+    for (const scrolled of [false, true]) {
+      let arrive = () => {};
+      answer = new Promise((r) => (arrive = r));
+      const { ctx, a } = await open(browser, phone, async (s) => {
+        const lists = await Promise.all(['A', 'B', 'C', 'D', 'E'].map((n) => s.list(n)));
+        for (const list of lists)
+          await s.tasks(list, [{ title: `Task ${list}`, start: at(localDay(0)) }]);
+        await createHabit(s.engine, { name: 'Drink water', order: 'a0', startDate: localDay(-7) });
+        s.open('/today');
+      });
+      await asBoards(a, 'list');
+      await expect(columns(a)).toHaveCount(6);
+      const schedule = a.getByTestId('schedule');
+      await expect(schedule).toHaveCount(0);
+      const to = phone ? columns(a).nth(1) : columns(a).last();
+      if (scrolled) {
+        await a.getByTestId('board').hover();
+        await to.evaluate((el) =>
+          el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' }),
+        );
+      }
+      await settled(a);
+      const seen = a.getByTestId('board').getByTestId('column').first();
+      const before = await fromLeft(a, seen);
+
+      arrive();
+      await expect(schedule).toBeAttached();
+      await settled(a);
+      if (scrolled) expect(Math.abs((await fromLeft(a, seen)) - before)).toBeLessThanOrEqual(1);
+      else {
+        await expect(schedule).toBeInViewport({ ratio: 1 });
+        expect(await a.getByTestId('board').evaluate((el) => el.scrollLeft)).toBe(0);
+      }
+      await ctx.close();
+    }
+  });
