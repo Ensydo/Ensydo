@@ -35,6 +35,7 @@ use ensydo_kernel::order::{order_between, orders_between};
 use ensydo_kernel::quickadd::{
     self, Due, ListName, Reading, parse_marks, parse_note_marks, parse_quick_add,
 };
+use ensydo_kernel::repo::checklist::Titled;
 use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{create_item, new_checklist};
@@ -177,7 +178,25 @@ pub enum Event {
         id: String,
         /// Each address's page title.
         titles: BTreeMap<String, String>,
+        /// A new task's checklist lines, as added, whose links get their titles too.
+        #[serde(default)]
+        lines: Vec<String>,
+        /// A checklist line just written in a task that exists: only its links get their titles,
+        /// not the ones in the title, the notes and the other lines.
+        #[serde(default)]
+        line: Option<WrittenLine>,
     },
+}
+
+/// A checklist line that was just written ([`Event::LinkTitles`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WrittenLine {
+    /// The line; none for one just added, whose id the shell doesn't know.
+    #[serde(default)]
+    pub id: Option<String>,
+    /// What it says: changed since, it stays as it is.
+    pub text: String,
 }
 
 /// A new task's card's notes and checklist (`NewTaskDraft.svelte` `submit`'s `body`,
@@ -1403,7 +1422,25 @@ pub fn update(
             };
             return subtask(adds, screens, host, now, parent, line, fx);
         }
-        Event::LinkTitles { now, id, titles } => return link_titles(host, now, id, titles, fx),
+        Event::LinkTitles {
+            now,
+            id,
+            titles,
+            lines,
+            line,
+        } => {
+            let (only_line, which) = match line {
+                Some(l) => (
+                    true,
+                    Titled::One {
+                        id: l.id,
+                        text: l.text,
+                    },
+                ),
+                None => (false, Titled::Saying(lines)),
+            };
+            return link_titles(host, now, id, titles, which, only_line, fx);
+        }
     };
     let cx = screens.cx_at(input.now).into_owned();
     let view = screens.view();
@@ -1598,19 +1635,37 @@ fn subtask(
     });
 }
 
-/// [`Event::LinkTitles`]: the task's title and notes with the titles in, written when they
-/// changed (`updateItem`).
+/// [`Event::LinkTitles`]: the task's title, notes (not with `only_line`) and the lines `which` names
+/// with the titles in, written when they changed (`updateItem`).
 fn link_titles(
     host: &mut sync::Host,
     now: i64,
     id: String,
     titles: BTreeMap<String, String>,
+    which: Titled,
+    only_line: bool,
     fx: &mut Effects<'_>,
 ) {
     host.run_task(now, fx, move |engine| async move {
         let done = match engine {
             Some(engine) => {
                 async {
+                    #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+                    let at = now as f64;
+                    let lined = !matches!(&which, Titled::Saying(l) if l.is_empty())
+                        && ensydo_kernel::repo::checklist::title_links(
+                            engine.as_ref(),
+                            &id,
+                            &which,
+                            &titles,
+                            at,
+                        )
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    let ids = |wrote: bool| if wrote { vec![id.clone()] } else { Vec::new() };
+                    if only_line {
+                        return Ok(ids(lined));
+                    }
                     let titled = |fields: &Obj| {
                         let mut changes = Obj::new();
                         if truthy(fields.get("deletedAt")) {
@@ -1633,7 +1688,7 @@ fn link_titles(
                         .and_then(|p| p.get("fields").and_then(Value::as_object).map(titled))
                         .is_some_and(|changes| !changes.is_empty());
                     if !due {
-                        return Ok(Vec::new());
+                        return Ok(ids(lined));
                     }
                     // Made again from the text as the write finds it: what was typed since stays.
                     let mut changed = false;
@@ -1649,12 +1704,12 @@ fn link_titles(
                     .await
                     .map_err(|e| e.to_string())?;
                     if !changed {
-                        return Ok(Vec::new());
+                        return Ok(ids(lined));
                     }
                     if let Some((old, new)) = body {
                         engine.rewrote(&id, "body", old, new);
                     }
-                    Ok::<_, String>(vec![id.clone()])
+                    Ok::<_, String>(ids(true))
                 }
                 .await
             }

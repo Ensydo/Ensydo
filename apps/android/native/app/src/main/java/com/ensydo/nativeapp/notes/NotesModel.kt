@@ -209,14 +209,15 @@ data class NotesModel(
         }
 
         /** A task title's links (the core's `titleLinks`), as pieces of the card's title field. Off the main thread. */
-        fun parseTitleLinks(json: String): List<NoteLink> {
-            val a = JSONArray(json)
-            return List(a.length()) { i ->
+        fun parseTitleLinks(json: String): List<NoteLink> = parseTitleLinks(JSONArray(json))
+
+        /** The same of an array in a screen's JSON (a checklist line's). */
+        fun parseTitleLinks(a: JSONArray): List<NoteLink> =
+            List(a.length()) { i ->
                 val o = a.getJSONObject(i)
                 val url = o.getString("url")
                 NoteLink(o.getInt("from"), o.getInt("to"), url, url, o.optString("task").ifEmpty { null }, o.optBoolean("bare"), text = o.getString("text"), app = o.optBoolean("app"))
             }
-        }
 
         /** A caret from the core's JSON. */
         fun parseCaret(o: JSONObject): NoteCaret =

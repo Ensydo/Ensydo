@@ -968,6 +968,40 @@ fn card_lists_the_tasks_its_title_links_to_too() {
     );
 }
 
+/// A checklist's lines say where their links are, open and ticked, and the tasks those point to
+/// are in the card's too (RVjr348K).
+// @feature:tasks.checklist-links
+#[cfg(feature = "markdown")]
+#[test]
+fn card_finds_the_links_in_its_checklists_lines() {
+    use ensydo_kernel::links::link_code;
+    let id = "2f6c1b52-8a41-4d36-9a27-5e9d3c1b7a40";
+    let url = format!("https://app.ensydo.com/t/{}", link_code(id));
+    let v = card_view(
+        &json!({ "checklist": {
+            "c1": { "fields": { "text": "See [docs](https://x.org)", "done": false, "order": "a0" } },
+            "c2": { "fields": { "text": "Milk, [no](javascript:alert(1))", "done": false, "order": "a1" } },
+            "c3": { "fields": { "text": url, "done": true, "order": "a2" } },
+        } }),
+        vec![item(id, "l", &json!({ "title": "Trip" }))],
+    );
+    let c = card(&v);
+    let links = |l: &task::CheckItem| -> Vec<(String, String)> {
+        (l.title_links.iter())
+            .map(|k| (k.text.clone(), k.url.clone()))
+            .collect()
+    };
+    assert_eq!(c.checklist[0].text, "See [docs](https://x.org)");
+    assert_eq!(
+        links(&c.checklist[0]),
+        [("docs".to_owned(), "https://x.org/".to_owned())]
+    );
+    assert!(c.checklist[1].title_links.is_empty());
+    assert_eq!(links(&c.checklist_done[0])[0].1, url);
+    assert_eq!(c.linked.len(), 1);
+    assert_eq!(c.linked[0].title, "Trip");
+}
+
 #[cfg(feature = "markdown")]
 #[test]
 fn card_lists_the_tasks_its_comments_link_to_too() {
