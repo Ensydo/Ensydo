@@ -2,9 +2,12 @@ package com.ensydo.nativeapp.screens.calendar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.board.CARD_GAP
+import com.ensydo.nativeapp.screens.board.cardBox
 import com.ensydo.nativeapp.screens.routines.dayInText
 import com.ensydo.nativeapp.screens.routines.dayLabel
 import com.ensydo.nativeapp.screens.today.TodayEvent
@@ -123,13 +128,53 @@ internal fun EventRowView(e: TodayEvent, onOpen: (String) -> Unit, tag: String =
     }
 }
 
-/** The "now" line under the titles, in Today's colour. */
+/**
+ * An event on a board's card: its calendar's colour down its side (hollow when it's marked free),
+ * the title, the time under it, a camera for a call; else as its row ([EventRowView]).
+ */
+// @feature:calendars.events-in-today @feature:board.cards
 @Composable
-internal fun NowLine() {
+private fun EventCardView(e: TodayEvent, onOpen: (String) -> Unit, tag: String) {
+    val c = LocalColors.current
+    val density = LocalRowDensity.current
+    val tone = c.tone(e.color) ?: c.tone("blue")!!
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .cardBox(true)
+            .tap { onOpen(e.key) }
+            .testTag("event-$tag")
+            .height(IntrinsicSize.Min)
+            .padding(start = 8.dp, end = 12.dp, top = density.top, bottom = density.bottom)
+            .alpha(if (e.past) PAST_ALPHA else 1f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val bar = Modifier.width(4.dp).fillMaxHeight()
+        val round = RoundedCornerShape(2.dp)
+        Box(if (e.free) bar.border(1.dp, tone.fill, round) else bar.background(tone.fill, round))
+        Column(Modifier.padding(start = 10.dp).weight(1f)) {
+            BasicText(
+                e.title.ifEmpty { stringResource(R.string.untitled) },
+                style = Type.rowTitle.copy(
+                    color = c.foreground,
+                    textDecoration = if (e.past) TextDecoration.LineThrough else null,
+                ),
+                maxLines = atLarge(2),
+                overflow = TextOverflow.Ellipsis,
+            )
+            Txt(scheduleTime(e.time), Type.xs.copy(fontFeatureSettings = "tnum"), c.mutedForeground, Modifier.testTag("event-time-$tag"))
+        }
+        if (e.joinUrl != null) Ico(LucidePaths.Video, c.mutedForeground, 14.dp, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+/** The "now" line under the titles ([cards]: as wide as the cards), in Today's colour. */
+@Composable
+internal fun NowLine(cards: Boolean = false) {
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(start = 8.dp + 8.dp + 30.dp, end = 16.dp)
+            .then(if (cards) Modifier.padding(horizontal = 4.dp) else Modifier.padding(start = 8.dp + 8.dp + 30.dp, end = 16.dp))
             .height(2.dp)
             .background(LocalColors.current.today, RoundedCornerShape(1.dp))
             .testTag("schedule-now"),
@@ -152,25 +197,32 @@ internal fun ScheduleDayView(
     onOpen: (String) -> Unit,
     /** Under its own name; else (Upcoming by date) under a heading of the tasks'. */
     named: Boolean = true,
+    /** On a board that shows cards: each event is one. */
+    cards: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val c = LocalColors.current
-    Column(Modifier.fillMaxWidth().testTag("schedule-day-$date")) {
+    Column(modifier.fillMaxWidth().testTag("schedule-day-$date"), Arrangement.spacedBy(if (cards) CARD_GAP else 0.dp)) {
         if (named) {
             // (A week's days are all this year's: the weekday names them.)
             Txt(
                 dayLabel(date, days, thisYear = true),
                 DAY_HEADING,
                 c.mutedForeground,
-                Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp).semantics { heading() },
+                (if (cards) Modifier.padding(horizontal = 4.dp) else Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)).semantics { heading() },
             )
         }
-        chips.forEach { e -> EventRowView(e, onOpen, "$date/${e.key}") }
+        chips.forEach { e -> EventOnDay(e, cards, onOpen, "$date/${e.key}") }
         rows.forEachIndexed { i, e ->
-            if (now != null && nowBefore(rows, i, now)) NowLine()
-            EventRowView(e, onOpen, "$date/${e.key}")
+            if (now != null && nowBefore(rows, i, now)) NowLine(cards)
+            EventOnDay(e, cards, onOpen, "$date/${e.key}")
         }
     }
 }
+
+@Composable
+private fun EventOnDay(e: TodayEvent, cards: Boolean, onOpen: (String) -> Unit, tag: String) =
+    if (cards) EventCardView(e, onOpen, tag) else EventRowView(e, onOpen, tag)
 
 /** The time now (ms), moved on at each minute's start (the web's once a minute): the "now" line's. */
 @Composable

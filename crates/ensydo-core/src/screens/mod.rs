@@ -1853,10 +1853,13 @@ impl Screens {
                 board.map_or(Screen::Missing, |mut b| {
                     match of {
                         smart_board::SmartOf::Today => {
-                            b.day_events = Some(calendars::today(&self.calendars, v, cx));
+                            let (days, at) =
+                                calendars::today(&self.calendars, v, cx).into_days(&cx.today);
+                            smart_board::set_events(&mut b, days, at);
                         }
                         smart_board::SmartOf::Upcoming => {
-                            b.week_events = Some(calendars::upcoming(&self.calendars, v, cx));
+                            let week = calendars::upcoming(&self.calendars, v, cx);
+                            smart_board::set_events(&mut b, week.days, week.next_change_at);
                         }
                         smart_board::SmartOf::View { view } => {
                             b.tag_color = self.tag_color_of(view);

@@ -60,7 +60,7 @@ internal fun plusGroupOf(head: PartHead?): PlusGroup? = when (head) {
 /** Where + let go in a list adds its task (the core's add `Place`). */
 @Immutable
 sealed interface PlusSpot {
-    /** Right above or below a row (`Place.beside`). */
+    /** Right above or below a row (`Place.beside`), or in a group of a view without one ([Beside.group]). */
     data class Next(val beside: Beside) : PlusSpot
 
     /** At the end of section [id] (its heading, folded or empty too; "": no section), of [list] on an area's board, which has several (null: the list on screen). */
@@ -218,7 +218,7 @@ internal fun plusSpotAt(spots: Map<PlusSpot, Float>, y: Float, top: Float = Floa
 
 /** The new task's (or [note]'s) card + let go on [spot] opens; it grows from there when it was dragged there ([origin]). */
 internal fun cardAt(spot: PlusSpot, note: Boolean = false, groups: Map<String, PlusGroup> = emptyMap(), origin: CardOrigin = CardOrigin.None): CardRequest = when (spot) {
-    is PlusSpot.Next -> CardRequest(null, origin, beside = spot.beside.copy(group = groups[spot.beside.id]), note = note)
+    is PlusSpot.Next -> CardRequest(null, origin, beside = spot.beside.copy(group = spot.beside.group ?: groups[spot.beside.id]), note = note)
     is PlusSpot.Section -> CardRequest(null, origin, section = spot.id, list = spot.list, note = note)
     PlusSpot.Pinned -> CardRequest(null, origin, pinned = true, note = note)
     // (A routine's opens its editor: [plusDropsOn].)
@@ -331,7 +331,7 @@ internal fun Chrome.plusAim() {
     val kept = d.drop?.spot?.takeIf { spot != null && gap != null && spots[spot]?.let { s -> abs(gap - s) < 1f } == true }
     d.drop = (kept ?: spot)?.let {
         if (it is PlusSpot.Routine) return@let PlusDrop(it, notes = false)
-        val notes = plusNotes && (it as? PlusSpot.Next)?.let { n -> plusGroups[n.beside.id]?.dated } != true
+        val notes = plusNotes && (it as? PlusSpot.Next)?.let { n -> (n.beside.group ?: plusGroups[n.beside.id])?.dated } != true
         // A notebook holds notes alone too (notes.notebook).
         val tasks = plusTasks && listShown?.notebook != true
         PlusDrop(it, note = notes && (!tasks || p.x - d.left - d.side > (d.width - 2 * d.side) * TASK_SHARE), notes = notes, tasks = tasks)
