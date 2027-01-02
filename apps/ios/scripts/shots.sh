@@ -291,6 +291,7 @@ stop_recording() {
 # that doesn't answer. Listened to from the start: asking afterwards takes minutes, under the next test.
 # And when a finger goes away without being lifted: a test's finger is a device of its own, and once in a
 # while backboardd loses that device first. The app then gets a cancelled touch, and rightly does nothing.
+# How each was set up too: two threads doing it at once is how one gets lost (scripts/lost-finger.py).
 listener=
 listen() {
   xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate 'process == "druid" OR
@@ -298,7 +299,9 @@ listen() {
     ((process == "Ensydo" OR process == "SpringBoard") AND
       (category CONTAINS[c] "drag" OR subsystem CONTAINS[c] "drag")) OR
     (process == "backboardd" AND (eventMessage CONTAINS "digitizer did disappear" OR
-      eventMessage CONTAINS "canceling paths contacts"))' \
+      eventMessage CONTAINS "canceling paths contacts" OR eventMessage CONTAINS "init: <BKDirectTouchState" OR
+      eventMessage CONTAINS "unknown digitizer" OR
+      eventMessage CONTAINS "previous touch down or range-in event"))' \
     </dev/null >"$out/ios-says.txt" 2>&1 &
   listener=$!
 }
@@ -310,6 +313,7 @@ heard() {
     # Not the log's own first line, which repeats what it was asked for.
     grep "backboardd\[.*canceling paths contacts.*touching" "$out/ios-says.txt" | cut -c1-23 |
       sed 's/^/ | touch: backboardd cancelled a finger that was down, UTC /' || true
+    OUT=$out python3 scripts/lost-finger.py tell "$out/ios-says.txt" "$out/tests.log" || true
     gzip -f "$out/ios-says.txt"
   else
     rm -f "$out/ios-says.txt"
@@ -341,7 +345,7 @@ stalled() {
 }
 # Reads xcodebuild's lines and starts and stops a video as each test does.
 record_each() {
-  local line test name
+  local line test name started
   while IFS= read -r line; do
     case $line in
     # With -test-iterations, "started (Iteration 1 of 3).".
@@ -350,6 +354,7 @@ record_each() {
       test=${line#*TourTests }
       test=${test%%]*}
       name=$(awk -v test="$test" '$2 == test { print $1 }' <<<"$tests")
+      started=$(date +%s)
       # The last test's touches: this one may launch the app without the log.
       rm -f /tmp/ensydo-touches.json /tmp/ensydo-focus.json /tmp/ensydo-redraws.json \
         /tmp/ensydo-still.json /tmp/ensydo-free.json
@@ -363,6 +368,7 @@ record_each() {
       python3 scripts/tally.py note "$name" "$out/tally.txt" || true
       case $line in
       *" failed ("*)
+        OUT=$out python3 scripts/lost-finger.py note "$name" "$test" "$started" || true
         python3 scripts/touches.py "$name" || true
         python3 scripts/focus.py "$name" || true
         python3 scripts/redraws.py "$name" || true

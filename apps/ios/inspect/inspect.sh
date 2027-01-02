@@ -135,7 +135,10 @@ recorder=$!
 # What iOS says of the keyboard, and of a finger it lost (scripts/shots.sh, `listen`): kept when it's red.
 xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate '
   (process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard") OR
-  (process == "backboardd" AND eventMessage CONTAINS "canceling paths contacts")' \
+  (process == "backboardd" AND (eventMessage CONTAINS "digitizer did disappear" OR
+    eventMessage CONTAINS "canceling paths contacts" OR eventMessage CONTAINS "init: <BKDirectTouchState" OR
+    eventMessage CONTAINS "unknown digitizer" OR
+    eventMessage CONTAINS "previous touch down or range-in event"))' \
   </dev/null >"$out/ios-says.txt" 2>&1 &
 listener=$!
 # For the count at the end, of green tests too (scripts/tally.py).
@@ -146,16 +149,23 @@ note_test() {
 # As each test fails: when its field had the focus and lost it, and how long the app stood still. The
 # next test starts new logs.
 watch_tests() {
-  local line
+  local line test started
   while IFS= read -r line; do
     case $line in
-    *"Test Case "*" started"*) rm -f /tmp/ensydo-touches.json /tmp/ensydo-focus.json /tmp/ensydo-still.json ;;
+    *"Test Case "*" started"*)
+      rm -f /tmp/ensydo-touches.json /tmp/ensydo-focus.json /tmp/ensydo-still.json
+      started=$(date +%s)
+      ;;
     *"Test Case "*" passed ("*) note_test "$line" ;;
     *"Test Case "*" failed ("*)
       note_test "$line"
-      python3 scripts/focus.py login || true
-      python3 scripts/still.py login || true
-      cp /tmp/ensydo-still.json "$out/login-still.json" 2>/dev/null || true
+      test=${line#*Tests }
+      test=${test%%]*}
+      OUT=$out python3 scripts/lost-finger.py note "$test" "$test" "$started" || true
+      python3 scripts/focus.py "$test" || true
+      python3 scripts/still.py "$test" || true
+      cp /tmp/ensydo-touches.json "$out/$test-touches.json" 2>/dev/null || true
+      cp /tmp/ensydo-still.json "$out/$test-still.json" 2>/dev/null || true
       ;;
     esac
   done
@@ -190,6 +200,7 @@ if [ "$status" != 0 ]; then
     >"$out/app.log" 2>&1 || true
   grep "backboardd\[.*canceling paths contacts.*touching" "$out/ios-says.txt" | cut -c1-23 |
     sed 's/^/ | touch: backboardd cancelled a finger that was down, UTC /' || true
+  OUT=$out python3 scripts/lost-finger.py tell "$out/ios-says.txt" "$out/login.log" || true
   # Read before a later start of the app writes one of its own.
   sleep 10
   crashes
