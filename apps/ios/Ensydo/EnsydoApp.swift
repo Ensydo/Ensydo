@@ -9,6 +9,8 @@ struct EnsydoApp: App {
   @Environment(\.scenePhase) private var scene
 
   #if targetEnvironment(simulator)
+    private static var stalled = false
+
     // TRIAL, never to land: where the log's copies go, and with -mute YES, to nowhere.
     init() {
       let kind = lseek(2, 0, SEEK_CUR) < 0 ? "a pipe or a terminal" : "a file"
@@ -17,6 +19,19 @@ struct EnsydoApp: App {
         .map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " ")
       try? "its stderr is \(kind), env \(names)"
         .write(toFile: "/tmp/ensydo-env.txt", atomically: true, encoding: .utf8)
+      // TRIAL: the app stands still for so long right after it told iOS of its keyboard.
+      let pause = UserDefaults.standard.double(forKey: "stall")
+      if pause > 0 {
+        NotificationCenter.default.addObserver(
+          forName: UIResponder.keyboardWillShowNotification, object: nil, queue: nil
+        ) { _ in
+          MainActor.assumeIsolated {
+            guard !Self.stalled else { return }
+            Self.stalled = true
+            DispatchQueue.main.async { usleep(UInt32(pause * 1_000_000)) }
+          }
+        }
+      }
       guard UserDefaults.standard.bool(forKey: "mute") else { return }
       let nowhere = open("/dev/null", O_WRONLY)
       if nowhere >= 0 { dup2(nowhere, 2) }

@@ -9,6 +9,9 @@ nonisolated final class TourTests: XCTestCase {
 
   @MainActor private func launch(_ arguments: String...) -> XCUIApplication {
     let app = XCUIApplication()
+    if ProcessInfo.processInfo.environment["WAY"] == "env" {
+      app.launchEnvironment["OS_ACTIVITY_DT_MODE"] = "NO"
+    }
     app.launchArguments = arguments
     app.start()
     return app
@@ -26,6 +29,32 @@ nonisolated final class TourTests: XCTestCase {
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
     XCTAssert(
       app.buttons["view more"].waitForNonExistence(timeout: 15), "the options are still open")
+  }
+
+  // TRIAL, never to land: for how long may the app stand still once it told iOS of its keyboard?
+  @MainActor func testTrialWait() {
+    let pauses: [Double] = [6, 2, 8, 0, 4, 5, 3, 7]
+    for round in 0..<4 {
+      for (place, _) in pauses.enumerated() {
+        let pause = pauses[(place * 3 + round * 5) % pauses.count]
+        for name in ["still", "focus"] {
+          try? FileManager.default.removeItem(atPath: "/tmp/ensydo-\(name).json")
+        }
+        let app = launch(
+          "-demo", "YES", "-list", "Moving to the new flat", "-mute", "YES", "-stall", "\(pause)")
+        let add = app.buttons["add"].firstMatch
+        let there = add.waitForExistence(timeout: 30)
+        let begun = stamp()
+        if there { add.tap() }
+        // Nothing is asked of the app meanwhile: only its own pause holds it.
+        look(pause + 7)
+        let kept = app.keyboards.firstMatch.exists
+        print(
+          " | WAIT \(pause) round \(round) at \(begun) there \(there) kept \(kept) \(stood())"
+            + " focus [\(focused())]")
+        app.terminate()
+      }
+    }
   }
 
   // TRIAL, never to land: how long the app stands still as the new task opens, and who keeps the keyboard.

@@ -395,67 +395,27 @@ busy() { # <way> <block> <when>: the time the loudest have had of the processor,
       m = split($0, b, "/"); s[b[m]] += x } END { for (k in s) print s[k], k }' | sort -rn | head -14 |
     sed "s/^/ | CPU $1 $2 $3 /"
 }
-case $part in
-tests-1) trial=testTrialMirror ;;
-*) trial=testTrialTaps ;;
-esac
-echo " | APSD $(pusher | tr '\n' ' ')"
-ps -Ao pid=,comm= | grep apsd | sed 's/^/ | APSD all /' || true
-ways=(now mute quiet)
-for block in 0 1 2 3; do
-  for turn in 0 1 2; do
-    way=${ways[$(((turn + block) % 3))]}
-    listener=
-    hark debug "$way-$block"
-    mute=NO
-    if [ "$way" = mute ]; then mute=YES; fi
-    if [ "$way" = quiet ]; then
-      for p in $(pusher); do kill -STOP "$p"; done
-      for p in $(pusher); do echo " | APSD quiet $p $(ps -o state= -p "$p")"; done
-    fi
-    sleep 5
-    busy "$way" "$block" from
-    TEST_RUNNER_WAY=$way TEST_RUNNER_MUTE=$mute TEST_RUNNER_TIMES=4 \
-      xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
-      -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-      -only-testing:"EnsydoUITests/TourTests/$trial" 2>&1 | tee -a "$out/trial.log" |
-      grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
-    busy "$way" "$block" to
-    if [ "$way" = quiet ]; then
-      for p in $(pusher); do kill -CONT "$p"; done
-    fi
-    if [ -n "$listener" ]; then
-      kill "$listener" || true
-      wait "$listener" 2>/dev/null || true
-      for what in signalKeyboardChanged keyboardArbiterClientHandle "handleKeyboardChange: resignFirstResponder" \
-        "canceling paths contacts:.* touching;" "digitizer did" \
-        "unknown digitizer" "previous touch down" druid; do
-        echo " | HEARD $way $block: $what $(grep -c "$what" "$out/says-$way-$block.txt" || true)"
-      done
-      # What everything said around each doubled screen and each lost finger, in the simulator and on
-      # the Mac: read afterwards, so it slows nothing down.
-      python3 scripts/trial.py "$out/says-$way-$block.txt" "$out/trial.log" "$way" "$block" >"$out/screens.txt" || true
-      grep "^ | " "$out/screens.txt" || true
-      { grep "^at " "$out/screens.txt" || true; } | head -3 | while read -r _ day at sender; do
-        echo " | DOUBLED OR LOST $way $block $at $sender"
-        python3 - "$day $at" <<'PY' >"$out/around.txt"
-import datetime, sys
-at = datetime.datetime.strptime(sys.argv[1], "%Y-%m-%d %H:%M:%S.%f")
-for s in (-3, 2):
-    print((at + datetime.timedelta(seconds=s)).strftime("%Y-%m-%d %H:%M:%S"))
-PY
-        from=$(sed -n 1p "$out/around.txt")
-        to=$(sed -n 2p "$out/around.txt")
-        name="$way-$block-${at:0:2}${at:3:2}${at:6:2}${at:9:3}"
-        xcrun simctl spawn "$sim" log show --style compact --info --debug --start "$from" --end "$to" \
-          </dev/null 2>/dev/null | gzip >"$out/around-$name.txt.gz" || true
-        log show --style compact --info --debug --start "$from" --end "$to" --predicate \
-          'process CONTAINS "Simulator" OR process CONTAINS "testmanagerd" OR process == "xcodebuild"' \
-          </dev/null 2>/dev/null | gzip >"$out/around-$name-mac.txt.gz" || true
-      done || true
-      gzip -f "$out/says-$way-$block.txt"
-    fi
-  done
+# Fixed beforehand. wait: 4 launches for each pause, muted. The wait is the cause if every pause up to some
+# length keeps the keyboard and every one from some length on loses it, with iOS's "resignFirstResponder".
+# env against now: 5 launches each in turns. The switch takes the copying away if its looks are in
+# writev as seldom as with mute before (1 of 100).
+run() { # <way> <test> <times>
+  TEST_RUNNER_WAY=$1 TEST_RUNNER_MUTE=NO TEST_RUNNER_TIMES=$3 \
+    xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+    -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
+    -only-testing:"EnsydoUITests/TourTests/$2" 2>&1 | tee -a "$out/trial.log" |
+    grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
+}
+xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate \
+  'subsystem CONTAINS "KeyboardArbiter" OR category CONTAINS "KeyboardArbiter"' </dev/null >"$out/says-wait.txt" 2>&1 &
+listener=$!
+run wait testTrialWait 1
+kill "$listener" || true
+grep -E "resignFirstResponder|set currentKeyboard|imeout|imed out" "$out/says-wait.txt" | cut -c12-200 | sed 's/^/ | HEARD /' | head -300 || true
+gzip -f "$out/says-wait.txt"
+for block in 1 2; do
+  run now testTrialMirror 3
+  run env testTrialMirror 3
 done
 exit 0
 if [ "$part" != pictures ]; then
