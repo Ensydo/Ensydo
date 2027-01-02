@@ -695,9 +695,9 @@ pub async fn restore_files_with<St: StorageAdapter, T: Transport, Sh: Shell>(
         .map(|r| r.id.clone())
         .collect();
     // A move puts its files on the list before it writes their record: those stay on it.
+    let recent = |at: i64| at.abs_diff(engine.wall()) < FILE_WAIT_MS;
     let waits = |c: &FileCheck| {
-        c.since
-            .is_some_and(|at| at.abs_diff(engine.wall()) < FILE_WAIT_MS)
+        c.since.is_some_and(recent)
             && !refs
                 .iter()
                 .any(|r| r.id == c.file.id && r.space == c.file.space)
@@ -734,9 +734,14 @@ pub async fn restore_files_with<St: StorageAdapter, T: Transport, Sh: Shell>(
             upload(&put, &mut round, &r).await?;
         }
     }
+    // A record the server never takes (a list this user only views now) holds them for a day; one
+    // it takes later puts them on the list again (`check_files_of`).
+    let held = |c: &&FileCheck| unsent.contains(&c.file.id) && c.since.is_none_or(recent);
+    let held: Vec<FileRef> = checks.iter().filter(held).map(|c| c.file.clone()).collect();
+    engine.files_wait(&held).await?;
     let done: Vec<FileRef> = done
         .into_iter()
-        .filter(|f| !round.again.contains(&f.id) && !unsent.contains(&f.id))
+        .filter(|f| !round.again.contains(&f.id) && !held.contains(f))
         .collect();
     if !done.is_empty() {
         engine.files_checked(&done).await?;

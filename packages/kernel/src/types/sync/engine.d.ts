@@ -19,7 +19,7 @@ import { type FileRef, type FileTransport, type Transport } from './transport';
 /** A file to look for on the server, and the record it belongs to (filesToCheck) */
 export type FileCheck = FileRef & {
   item: string;
-  /** When a move put it there ahead of its record (ms) */
+  /** When a move put it there ahead of its record, or it was first looked for without one on the server (ms) */
   since?: number;
 };
 export type SyncStatus = 'idle' | 'syncing' | 'error';

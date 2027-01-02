@@ -763,6 +763,40 @@ describe('files of records the server took late (hlkvLLvN)', () => {
     expect(await engine.filesToCheck()).toEqual([]);
   });
 
+  it('looks for a file whose task never gets there for a day, and again once it does', async () => {
+    const { store, asked, state, engine, list } = await online();
+    store.missing = async (files) => {
+      asked.push(files);
+      return state.refusing ? [] : files.filter((f) => !store.files.has(`${f.space}/${f.id}`));
+    };
+    state.refusing = true;
+    const item = await createItem(engine, list, { title: 'Passport', order: 'a0' });
+    const file = { name: 'a', type: '', data: bytes('a') };
+    const a = await addAttachment(engine, item, file, state.now);
+    const copy = store.files.get(`${list}/${a}`)!;
+    store.files.clear();
+    await engine.lookForFile(list, a, item);
+    // (However long the device was offline first.)
+    state.now += 48 * HOUR;
+    for (const hours of [0, 23]) {
+      state.now += hours * HOUR;
+      await sync(engine);
+      expect(await restoreFiles(engine, async () => copy)).toEqual({ uploaded: 0, failed: 0 });
+      expect(await engine.filesToCheck()).toHaveLength(1);
+    }
+    state.now += 2 * HOUR;
+    await restoreFiles(engine, async () => copy);
+    expect(await engine.filesToCheck()).toEqual([]);
+    asked.length = 0;
+    expect(await restoreFiles(engine, async () => copy)).toBeNull();
+    expect(asked).toEqual([]);
+
+    state.refusing = false;
+    await engine.sync();
+    expect(await restoreFiles(engine, async () => copy)).toEqual({ uploaded: 1, failed: 0 });
+    expect(await engine.filesToCheck()).toEqual([]);
+  });
+
   it('asks nothing for a file whose task went up right away, or an older task that got one', async () => {
     const { asked, state, engine, list } = await online();
     const item = await createItem(engine, list, { title: 'Passport', order: 'a0' });
