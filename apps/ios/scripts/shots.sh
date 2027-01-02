@@ -365,54 +365,78 @@ record_each() {
   done
   stop_recording
 }
-# TRIAL, never to land. Fixed beforehand: three ways, taking turns, 6 blocks of 4 launches each, and
-# 7 taps in each launch, then one choice in the held plus. now: as today. plain: our listener without debug lines. mute: as today, the
-# app's stderr to nowhere. The copying is the cause if with "mute" no keyboard is lost, nothing stands
-# still over 1 s as the new task opens, and "now" shows either. Else open. Our listener has a part in
-# it if "plain" stands still clearly less than "now" (medians). Fingers taken away are counted for
-# each; too few taps to say they're gone.
+# TRIAL, never to land. Fixed beforehand: three ways, taking turns, on each Mac. now: as today. mute:
+# as today, the app's stderr to nowhere. quiet: as today, the simulator's push service (apsd) paused,
+# which without a device's identity reconnects some 30 times a second.
+# tests-1, the keyboard: 4 blocks of 4 launches for each way. What a way takes away is the cause if with
+# it no keyboard is lost, nothing stands still over 1 s as the new task opens, and "now" shows either.
+# Else open. tests-2 and tests-3, lost fingers: 4 blocks of 330 s of taps for each way, both Macs added
+# up. A way is the repair if it has no doubled screen and no lost finger and "now" has at least five
+# for as many taps. Else open.
 rm -f "$out/trial.log"
 hark() {
   local level=()
-  [ "$1" = debug ] && level=(--level debug)
+  if [ "$1" = debug ]; then level=(--level debug); fi
   xcrun simctl spawn "$sim" log stream ${level[@]+"${level[@]}"} --style compact --predicate 'process == "druid" OR
     (process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard") OR
     ((process == "Ensydo" OR process == "SpringBoard") AND
       (category CONTAINS[c] "drag" OR subsystem CONTAINS[c] "drag")) OR
     (process == "backboardd" AND (eventMessage CONTAINS "digitizer did disappear" OR
-      eventMessage CONTAINS "canceling paths contacts"))' \
+      eventMessage CONTAINS "canceling paths contacts" OR eventMessage CONTAINS "unknown digitizer" OR
+      eventMessage CONTAINS "previous touch down"))' \
     </dev/null >"$out/says-$2.txt" 2>&1 &
   listener=$!
 }
-ways=(now plain mute)
-for block in 0 1 2 3 4 5; do
+# The simulator's own push service, asked of the simulator itself, never the Mac's.
+pusher() { xcrun simctl spawn "$sim" launchctl list </dev/null | awk '$3 ~ /apsd$/ && $1 ~ /^[0-9]+$/ { print $1 }' || true; }
+busy() { # <way> <block> <when>: the time the loudest have had of the processor, and the load
+  echo " | LOAD $1 $2 $3 $(date +%T) $(sysctl -n vm.loadavg)"
+  ps -Ao time=,comm= | awk '{ t = $1; $1 = ""; n = split(t, a, ":"); x = 0; for (i = 1; i <= n; i++) x = x * 60 + a[i]
+      m = split($0, b, "/"); s[b[m]] += x } END { for (k in s) print s[k], k }' | sort -rn | head -14 |
+    sed "s/^/ | CPU $1 $2 $3 /"
+}
+case $part in
+tests-1) trial=testTrialMirror ;;
+*) trial=testTrialTaps ;;
+esac
+echo " | APSD $(pusher | tr '\n' ' ')"
+ps -Ao pid=,comm= | grep apsd | sed 's/^/ | APSD all /' || true
+ways=(now mute quiet)
+for block in 0 1 2 3; do
   for turn in 0 1 2; do
     way=${ways[$(((turn + block) % 3))]}
     listener=
-    case $way in
-    now | mute) hark debug "$way-$block" ;;
-    plain) hark plain "$way-$block" ;;
-    esac
+    hark debug "$way-$block"
     mute=NO
-    case $way in mute) mute=YES ;; esac
-    sleep 2
+    if [ "$way" = mute ]; then mute=YES; fi
+    if [ "$way" = quiet ]; then
+      for p in $(pusher); do kill -STOP "$p"; done
+      for p in $(pusher); do echo " | APSD quiet $p $(ps -o state= -p "$p")"; done
+    fi
+    sleep 5
+    busy "$way" "$block" from
     TEST_RUNNER_WAY=$way TEST_RUNNER_MUTE=$mute TEST_RUNNER_TIMES=4 \
       xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
       -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-      -only-testing:EnsydoUITests/TourTests/testTrialMirror 2>&1 | tee -a "$out/trial.log" |
+      -only-testing:"EnsydoUITests/TourTests/$trial" 2>&1 | tee -a "$out/trial.log" |
       grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
+    busy "$way" "$block" to
+    if [ "$way" = quiet ]; then
+      for p in $(pusher); do kill -CONT "$p"; done
+    fi
     if [ -n "$listener" ]; then
       kill "$listener" || true
       wait "$listener" 2>/dev/null || true
       for what in signalKeyboardChanged keyboardArbiterClientHandle "handleKeyboardChange: resignFirstResponder" \
-        "canceling paths contacts:.* touching;" "digitizer did" druid; do
+        "canceling paths contacts:.* touching;" "digitizer did" \
+        "unknown digitizer" "previous touch down" druid; do
         echo " | HEARD $way $block: $what $(grep -c "$what" "$out/says-$way-$block.txt" || true)"
       done
       # What everything said around each doubled screen and each lost finger, in the simulator and on
       # the Mac: read afterwards, so it slows nothing down.
       python3 scripts/trial.py "$out/says-$way-$block.txt" "$out/trial.log" "$way" "$block" >"$out/screens.txt" || true
       grep "^ | " "$out/screens.txt" || true
-      { grep "^at " "$out/screens.txt" || true; } | head -12 | while read -r _ day at sender; do
+      { grep "^at " "$out/screens.txt" || true; } | head -3 | while read -r _ day at sender; do
         echo " | DOUBLED OR LOST $way $block $at $sender"
         python3 - "$day $at" <<'PY' >"$out/around.txt"
 import datetime, sys

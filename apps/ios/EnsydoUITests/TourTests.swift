@@ -55,14 +55,18 @@ nonisolated final class TourTests: XCTestCase {
         close.tap()
         if close.waitForNonExistence(timeout: 10) { closed += 1 } else { break }
       }
-      let add = app.buttons["new task"].firstMatch
+      let add = app.buttons["add"].firstMatch
       let there = add.waitForExistence(timeout: 30)
       if there {
         print(" | TAP \(way) plus \(stamp())")
         add.tap()
       }
       let keys = app.keyboards.firstMatch.waitForExistence(timeout: 15)
-      look(3)
+      // Looked at the whole while, as a test's own checks do: the looking is what stands still.
+      for _ in 0..<4 {
+        _ = app.field("new task").exists
+        look(0.5)
+      }
       let kept = app.keyboards.firstMatch.exists
       let says = (try? String(contentsOfFile: "/tmp/ensydo-env.txt", encoding: .utf8)) ?? "?"
       print(
@@ -70,6 +74,11 @@ nonisolated final class TourTests: XCTestCase {
           + " \(stood()) focus [\(focused())]")
       if round == 1 { print(" | ENV \(way) \(says)") }
       // testAsk's tap, after everything measured: a choice in the held plus.
+      // (Only once in a group: XCTest waits a minute for the open menu.)
+      guard round == 1 else {
+        app.terminate()
+        continue
+      }
       print(" | TAP \(way) beside \(stamp())")
       app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.12)).tap()
       look(2)
@@ -90,6 +99,25 @@ nonisolated final class TourTests: XCTestCase {
       print(" | HELD \(way) \(round) \(held)")
       app.terminate()
     }
+  }
+
+  // TRIAL, never to land: many taps on a place where nothing is, for the fingers the simulator loses.
+  @MainActor func testTrialTaps() {
+    let given = ProcessInfo.processInfo.environment
+    let way = given["WAY"] ?? "?"
+    let app = launch(
+      "-demo", "YES", "-list", "Moving to the new flat", "-mute", given["MUTE"] ?? "NO")
+    see(app.any("open Order internet for the new flat"), "the list", 30)
+    let place = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.03))
+    let begun = Date()
+    print(" | TAP \(way) stress \(stamp())")
+    var taps = 0
+    while Date().timeIntervalSince(begun) < 330 {
+      place.tap()
+      taps += 1
+    }
+    print(" | TAPPED \(way) \(taps) in \(Int(Date().timeIntervalSince(begun))) s")
+    app.terminate()
   }
 
   private func stamp() -> String {
