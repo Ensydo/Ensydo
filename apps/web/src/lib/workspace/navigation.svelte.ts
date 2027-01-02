@@ -724,7 +724,11 @@ export class Navigation {
           setTimeout(letGo, 1500);
           // (The last closed task's Back still on its way leaves this one's entry, which took that
           // one's place: a second Back went on past the list.)
-          if (this.#lateBack?.to !== target) void goBack();
+          // (After a Forward onto the entry of a sheet closed long before, that one lies on top of
+          // the task's: both are left. One Back landed on the task's own, and the closed task's
+          // address stayed, for a reload to open it again, r9nipAjU.)
+          const over = page.state.layers?.length ?? 0;
+          if (this.#lateBack?.to !== target) void goBack(false, 1 + over);
           return;
         }
         const opening = phone && sameView && !!selectedId && (sheetEntry || !from.task);

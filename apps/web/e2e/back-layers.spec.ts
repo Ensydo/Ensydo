@@ -1,7 +1,9 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import type { Seeder } from './seed';
 import {
+  deleteFromDetail,
   emailOf,
+  entriesLanded,
   layers,
   localDay,
   openAccount,
@@ -252,6 +254,64 @@ test('phone: a menu and its task closed at once leave the list, on a reload and 
   await expect(heading(a)).toHaveText('Work');
   await expect(tasks(a)).toHaveCount(2);
   await expect(a.getByTestId('task-detail')).toHaveCount(0);
+  await a.goBack();
+  await expect(heading(a)).toHaveText('Today');
+  await ctx.close();
+});
+
+// (r9nipAjU) Forward comes to the entry of a sheet closed before, on top of the task's: closing the
+// task left only that one. Its address stayed, a reload opened it again, and Back did nothing.
+// @feature:tasks.open-details
+test("phone: after Forward to where a task's sheet was open, closing the task leaves its address, for a reload and Back too", async ({
+  browser,
+}) => {
+  const { ctx, a } = await phone(browser, 'forward-task', async (s) => {
+    await s.list('Work', { tasks: ['Prepare roadmap', 'Reply to Maya'] });
+  });
+  await phoneView(a, 'Work');
+  const list = new URL(a.url()).pathname;
+  const detail = a.getByTestId('task-detail').filter({ visible: true });
+  const title = tasks(a).filter({ hasText: 'Prepare roadmap' }).getByTestId('task-title');
+
+  /** Opens the task, its When and closes that again, then goes Forward to where it was open */
+  const openAndForward = async () => {
+    await title.tap();
+    await expect(detail).toHaveCount(1);
+    await entriesLanded(a);
+    await detail.getByRole('button', { name: /^When\b/ }).tap();
+    await expect(a.getByTestId('due-editor')).toBeVisible();
+    await expect.poll(() => layers(a)).toBe(1);
+    await a.keyboard.press('Escape');
+    await expect(a.getByTestId('due-editor')).toHaveCount(0);
+    await expect.poll(() => layers(a)).toBe(0);
+    await entriesLanded(a);
+    await a.goForward();
+    await expect.poll(() => layers(a)).toBe(1);
+  };
+  const left = async () => {
+    await expect(detail).toHaveCount(0);
+    await expect.poll(() => new URL(a.url()).pathname).toBe(list);
+    await entriesLanded(a);
+    await a.reload();
+    await expect(heading(a)).toHaveText('Work');
+    await expect(a.getByTestId('task-detail')).toHaveCount(0);
+  };
+
+  await test.step('closed', async () => {
+    await openAndForward();
+    await a.keyboard.press('Escape');
+    await left();
+    await expect(tasks(a)).toHaveCount(2);
+  });
+
+  await test.step('deleted', async () => {
+    await openAndForward();
+    await deleteFromDetail(detail);
+    await left();
+    await expect(tasks(a)).toHaveCount(1);
+  });
+
+  // Both tasks' entries are gone: one Back is the page before.
   await a.goBack();
   await expect(heading(a)).toHaveText('Today');
   await ctx.close();
