@@ -32,7 +32,7 @@ use crate::repo::habits::{log_payload, log_ref};
 use crate::repo::items::{CopyIds, MAX_FORMER_IDS, NewIds, NoMoved, move_tree, update_item};
 use crate::repo::write::{TRASH_DAYS, key_id_for, update_fields};
 use crate::repo::{DAY_MS, fail, fields_of, str_field, truthy, type_of};
-use crate::sync::engine::{EngineError, FileCheck, RecordRef, Rescued, SyncEngine};
+use crate::sync::engine::{EngineError, FileCheck, RecordRef, Rescued, SyncEngine, meta};
 use crate::sync::shell::Shell;
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
@@ -1561,6 +1561,8 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
 
     // What was deleted for good: nothing is copied under such an ID again.
     let gone = engine.purged_ids().await?;
+    // What a look here began to move and may not have got through: once more, into the same copy.
+    let begun = engine.queue::<String>(meta::FOLLOWING).await?;
     let mut followed = false;
     for r in &all {
         if is_cut.contains(r.id.as_str()) {
@@ -1611,12 +1613,21 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
         // Already moved by another device, whose purge of this one follows; never purged from
         // here, as that device may still be copying what's under it. (Or before the rename to
-        // Ensydo, under the ID from todo's label.)
-        else if !here.contains(moved_record_id(&r.id, &to.id)?.as_str())
-            && !here.contains(old_moved_id(&r.id, &to.id)?.as_str())
+        // Ensydo, under the ID from todo's label.) Unless it was this one, cut off before its purge.
+        else if (begun.contains(&r.id)
+            || !here.contains(moved_record_id(&r.id, &to.id)?.as_str())
+                && !here.contains(old_moved_id(&r.id, &to.id)?.as_str()))
             // Not one that an earlier of these moves took along by now (`Copies::finish`).
             && engine.storage.get(&r.id).await?.is_some()
         {
+            engine
+                .update_queue::<String>(meta::FOLLOWING, |mut ids| {
+                    if !ids.contains(&r.id) {
+                        ids.push(r.id.clone());
+                    }
+                    ids
+                })
+                .await?;
             move_tree(
                 engine,
                 &r.id,
@@ -1638,6 +1649,16 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     // one is still to come. Before the push, as only a copy that's just here is joined.
     if followed {
         join::join_copies(engine, None).await?;
+    }
+    if followed || !begun.is_empty() {
+        let ids = engine.queue::<String>(meta::FOLLOWING).await?;
+        let left = engine.storage.get_many(&ids).await?;
+        engine
+            .update_queue::<String>(meta::FOLLOWING, |mut ids| {
+                ids.retain(|id| left.iter().flatten().any(|r| r.id == *id));
+                ids
+            })
+            .await?;
     }
     // Those whose comment has followed. (One only kept by now is a draft of its own.)
     if !on.is_empty() {

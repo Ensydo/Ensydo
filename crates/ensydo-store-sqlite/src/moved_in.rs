@@ -60,7 +60,7 @@ const NOT_COPIED: [&str; 9] = [
 
 /// The meta values that hold something still to be done, or the only copy of it: one that doesn't
 /// open is work lost, so it's counted. The others (positions, the clock, marks) are made again.
-const WORK: [&str; 10] = [
+const WORK: [&str; 11] = [
     kept::PURGES,
     kept::SPACE_DELETES,
     kept::FORGETS,
@@ -68,6 +68,7 @@ const WORK: [&str; 10] = [
     kept::MOVE_BASES,
     kept::MOVES_TO_CHECK,
     kept::MADE_TWICE,
+    kept::FOLLOWING,
     kept::CUT_MOVES,
     kept::MOVES,
     kept::FILES_TO_CHECK,

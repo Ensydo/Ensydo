@@ -539,6 +539,9 @@ pub mod meta {
     pub const MOVES_TO_CHECK: &str = "movesToCheck";
     /// Copies of tasks moved twice at once here (`purge`), until the look at them went through.
     pub const MADE_TWICE: &str = "madeTwice";
+    /// The tasks a look at what a move left behind is moving after it, until they're gone from
+    /// where they were (`moved.rs`).
+    pub const FOLLOWING: &str = "following";
     /// Versions of notes this device brought over to a moved task, until it's synced
     /// (`moved/carried.rs`, 2YpxOSV5).
     pub const CARRIED_TEXTS: &str = "carriedTexts";
