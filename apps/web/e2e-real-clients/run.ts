@@ -24,7 +24,7 @@ import {
   type Rec,
   type View,
 } from './device';
-import { canonical, describe, Oracle } from './oracle';
+import { canonical, describe, Oracle, type Did } from './oracle';
 import { Phone, type Backup } from './phone';
 import { Line } from './proxy';
 import { Random, sleep } from './random';
@@ -115,8 +115,19 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
       );
   };
   /** What went wrong on it by itself, but for what it rightly refused */
-  const hear = (d: Device) =>
-    problems.push(...d.problems().filter((p) => !oracle.rightlyRefused(d.person, p)));
+  const hear = (d: Device, did?: Did) => {
+    for (const p of d.problems()) {
+      const move = oracle.refusedMove(d.person, p, (ms) => ((ms - from) / 1000).toFixed(2), did);
+      if (move) {
+        say(`${d.name}: ${move}`);
+        count('moves refused, no write access');
+      } else if (!oracle.rightlyRefused(d.person, p, did)) problems.push(p);
+      else if (p.trimEnd().endsWith('/shares: HTTP 409')) {
+        say(`${d.name}: handing over refused (409), somebody left that list meanwhile`);
+        count('handovers refused, somebody left meanwhile');
+      }
+    }
+  };
   const make = async (kind: 'phone' | 'cli' | 'web', person: Person, name: string, off: number) => {
     const n = lines.length + 1;
     const tell = (what: string) => say(`${name}: ${what}`);
@@ -250,6 +261,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
         if (act.do === 'share') people.find((p) => p.email === act.email)!.invited = true;
         if (act.do === 'attach') attached.set(act.name, act.bytes);
         const cut = random.chance(0.04);
+        const from = Date.now();
         try {
           const done = d.act(act);
           if (cut) {
@@ -276,9 +288,10 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
           say(`${d.name}: … missed: ${e.message.slice(0, 200)}`);
           count('missed');
         }
+        const acted = { act, from, until: Date.now() };
         await look(d);
         if (random.chance(d.name.includes('cli') ? 0.1 : 0.4)) await lookAtInbox(d);
-        hear(d);
+        hear(d, acted);
       }
     };
     const restarts = async (random: Random) => {
@@ -454,7 +467,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
     // (A sign-in is news to the others: a device record, a rekey.)
     const all = await settle(devices, look, say, problems);
     say(`checking with ${fresh.length} new sign-ins`);
-    devices.forEach(hear);
+    devices.forEach((d) => hear(d));
     oracle.check(all);
     if (!all.some(({ view }) => view.records.some((r) => keyOf(r) === secret)))
       problems.push(`${secret}, written after ${ann.person.name} was taken out, is nowhere`);
@@ -535,7 +548,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
         count('backups restored');
       }
       const restored = await settle(devices, look, say, problems);
-      devices.forEach(hear);
+      devices.forEach((d) => hear(d));
       await agree('Restored');
       oracle.agree(restored);
       oracle.unchanged('Restored', all, restored);
@@ -576,7 +589,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
       await d.restoreList(old);
       views = await settle(devices, look, say, problems);
       await agree(`With ${p.name}'s old one restored`);
-      devices.forEach(hear);
+      devices.forEach((d) => hear(d));
       oracle.agree(views);
       oracle.unchanged(`With ${p.name}'s old Inbox restored`, all, views);
       for (const { device, view } of views.filter(({ device }) => device.person === p)) {
@@ -674,10 +687,20 @@ const clock = (random: Random) =>
 function before(a: Act, d: Device, oracle: Oracle) {
   if (a.do === 'share') oracle.invited(a.email, a.list);
   if (a.do === 'share' && a.role === 'viewer') oracle.shutOutEmail(a.email, a.list);
-  if (a.do === 'role') oracle.shutOut(a.user, a.list);
-  if (a.do === 'remove') oracle.removed(a.user, a.list);
+  if (a.do === 'role') {
+    oracle.shutOut(a.user, a.list);
+    oracle.mayWrite(a.user, a.list, a.role !== 'viewer');
+  }
+  if (a.do === 'remove') {
+    oracle.removed(a.user, a.list);
+    oracle.mayWrite(a.user, a.list, false);
+  }
+  if (a.do === 'remove' || a.do === 'leave') oracle.leaves(a.list);
   if (a.do === 'accept') oracle.accepts(d.person);
-  if (a.do === 'leave') oracle.shutOut(d.person.user, a.list);
+  if (a.do === 'leave') {
+    oracle.shutOut(d.person.user, a.list);
+    oracle.mayWrite(d.person.user, a.list, false);
+  }
   if (a.do === 'purge') oracle.purged(a.item);
 }
 
