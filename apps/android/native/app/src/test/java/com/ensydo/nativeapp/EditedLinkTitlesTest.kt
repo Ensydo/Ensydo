@@ -27,7 +27,7 @@ class EditedLinkTitlesTest {
         this,
         links = { links(it) },
         read = { urls -> read += urls; urls.associateWith { "Title of $it" } },
-        send = { id, t -> sent += id to t },
+        send = { id, t, _ -> sent += id to t },
     )
 
     // @feature:tasks.link-titles
@@ -39,6 +39,22 @@ class EditedLinkTitlesTest {
         assertEquals(emptyList<Any>(), sent)
         advanceUntilIdle()
         assertEquals(listOf("t1" to mapOf("https://example.com/docs" to "Title of https://example.com/docs")), sent)
+    }
+
+    // A checklist's line says which one it is, by what it says by then; its title and notes say none.
+    // @feature:tasks.link-titles
+    @Test
+    fun aLinkInAChecklistLineIsSentWithTheLine() = runTest {
+        val lines = mutableListOf<Pair<String, String?>>()
+        val t = EditedLinkTitles(this, links = { links(it) }, read = { urls -> urls.associateWith { "Title" } }, send = { id, _, line -> lines += id to line })
+        t.edited("t1", "line:c1", "See https://a.org", was = "See", line = true)
+        // Typed on in the same go: new against what the line said before it.
+        t.edited("t1", "line:c1", "See https://a.org soon", was = "See", line = true)
+        t.edited("t1", "add:https://b.org", "https://b.org", was = "", line = true)
+        t.edited("t2", "line:c1", "Old https://a.org again", was = "Old https://a.org", line = true)
+        t.edited("t3", "title", "See https://a.org", was = "See")
+        advanceUntilIdle()
+        assertEquals(setOf("t1" to "See https://a.org soon", "t1" to "https://b.org", "t3" to null), lines.toSet())
     }
 
     // @feature:tasks.link-titles
@@ -102,7 +118,7 @@ class EditedLinkTitlesTest {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", System.getProperty("jna.library.path") != null)
         val core = { md: String -> linksToTitle(md, "https://app.ensydo.com") }
         val rewrite = { md: String -> runCatching { markdownSerialize(markdownParse(md)) }.getOrNull() }
-        val t = EditedLinkTitles(this, links = { core(it) }, read = { urls -> read += urls; urls.associateWith { "T" } }, send = { id, m -> sent += id to m }, rewrite = { rewrite(it) })
+        val t = EditedLinkTitles(this, links = { core(it) }, read = { urls -> read += urls; urls.associateWith { "T" } }, send = { id, m, _ -> sent += id to m }, rewrite = { rewrite(it) })
         for (old in listOf("see https://ev&#105;l.example/x now", "see [https://evil.example/x](https://ev&#0105;l.example/x) now", "see https\\://evil.example/x now")) {
             // A word typed in the paragraph: the editor writes it again.
             val typed = "I " + rewrite(old)!!
@@ -121,7 +137,7 @@ class EditedLinkTitlesTest {
     // @feature:tasks.link-titles
     @Test
     fun nothingIsSentWhenNoTitleWasFound() = runTest {
-        val t = EditedLinkTitles(this, links = { links(it) }, read = { emptyMap() }, send = { id, m -> sent += id to m })
+        val t = EditedLinkTitles(this, links = { links(it) }, read = { emptyMap() }, send = { id, m, _ -> sent += id to m })
         t.edited("t1", "body", "https://offline.org", was = "")
         advanceUntilIdle()
         assertEquals(emptyList<Any>(), sent)

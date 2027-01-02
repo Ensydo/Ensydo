@@ -6,7 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Links typed or pasted into a task that's already there (its card's title or notes) get their
+ * Links typed or pasted into a task that's already there (its card's title, notes or checklist) get their
  * pages' titles, as the web's editor gives them (u16iJLeB, hkuvXXNi). Only links written here:
  * not in the text as this side knew it before ([edited]'s `was`, in any form: [mentioned]), and
  * only once the writing has paused for [pauseMs], so a link isn't read while it's still typed. [links] names the bare links (the core's
@@ -18,7 +18,8 @@ class EditedLinkTitles(
     private val scope: CoroutineScope,
     private val links: suspend (String) -> List<String>,
     private val read: suspend (List<String>) -> Map<String, String>,
-    private val send: (id: String, titles: Map<String, String>) -> Unit,
+    /** [line]: the checklist line they're for, as it says now; null: the task's title and notes. */
+    private val send: (id: String, titles: Map<String, String>, line: String?) -> Unit,
     /** Notes as the editor writes them again (the core's parse and serialize); null when it can't. */
     private val rewrite: suspend (String) -> String? = { it },
     private val pauseMs: Long = PAUSE_MS,
@@ -29,11 +30,11 @@ class EditedLinkTitles(
         var timer: Job? = null
     }
 
-    /** By task and field ("title", "body"). */
+    /** By task and field ("title", "body", a checklist line's). */
     private val fields = HashMap<Pair<String, String>, Field>()
 
-    /** Task [id]'s [field] was saved as [text]; it was [was] (null: not known, nothing in it counts as new). */
-    fun edited(id: String, field: String, text: String, was: String?) {
+    /** Task [id]'s [field] was saved as [text]; it was [was] (null: not known, nothing in it counts as new). [line]: it's a line of its checklist. */
+    fun edited(id: String, field: String, text: String, was: String?, line: Boolean = false) {
         val key = id to field
         // No address in it, and none waiting: nothing to do. (One waiting goes on with this text,
         // so a link deleted before the pause isn't read.)
@@ -66,7 +67,7 @@ class EditedLinkTitles(
             fields.remove(key)
             if (urls.isEmpty()) return@launch
             val titles = read(urls)
-            if (titles.isNotEmpty()) send(id, titles)
+            if (titles.isNotEmpty()) send(id, titles, f.text.takeIf { line })
         }
     }
 

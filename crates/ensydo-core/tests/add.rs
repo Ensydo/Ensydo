@@ -1512,6 +1512,7 @@ fn a_new_tasks_links_take_their_pages_titles() {
             ("https://example.com/body", "Body page"),
             ("https://m.org", "Not used"),
         ]),
+        lines: vec![],
     }));
     w.settle();
     let notes = std::mem::take(&mut w.notes);
@@ -1528,10 +1529,63 @@ fn a_new_tasks_links_take_their_pages_titles() {
         now: now + 2000,
         id,
         titles: titles(&[("https://example.com/on", "Again")]),
+        lines: vec![],
     }));
     w.settle();
     let notes = std::mem::take(&mut w.notes);
     assert!(!notes.contains(&SyncOp::PushSoon), "{notes:?}");
+}
+
+/// A checklist's lines take their links' titles too: the ones just written, as they said then; the
+/// others, ticked or not, and a trashed task's stay (RVjr348K).
+// @feature:tasks.link-titles
+#[test]
+fn a_checklists_new_lines_take_their_links_titles() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    let id = quick(&mut w, now, "Pack", &json!({})).unwrap().id;
+    let url = "https://example.com/on";
+    let line = |text: &str, order: &str| json!({ "fields": { "text": text, "done": false, "order": order }, "clocks": {} });
+    let r = w.records.get_mut(&id).unwrap();
+    r.payload.as_mut().unwrap()["fields"]["checklist"] = json!({
+        "c1": line(&format!("Read {url}"), "a0"),
+        "c2": line(&format!("Ask about {url}"), "a1"),
+        "c3": line("Milk", "a2"),
+    });
+    r.rev += 1;
+    let send = |w: &mut World, lines: &[String]| {
+        w.notes.clear();
+        w.event(Event::Add(AddEvent::LinkTitles {
+            now: now + 1000,
+            id: id.clone(),
+            titles: BTreeMap::from([(url.to_owned(), "Page on".to_owned())]),
+            lines: lines.to_vec(),
+        }));
+        w.settle();
+        let says = |l: &str| {
+            w.records[&id].payload.as_ref().unwrap()["fields"]["checklist"][l]["fields"]["text"]
+                .clone()
+        };
+        let pushed = w.notes.contains(&SyncOp::PushSoon);
+        (says("c1"), says("c2"), says("c3"), pushed)
+    };
+    let was = (
+        json!(format!("Read {url}")),
+        json!(format!("Ask about {url}")),
+        json!("Milk"),
+    );
+    // Written on since: nothing to title.
+    let stale = send(&mut w, &["Read it".into()]);
+    assert_eq!(stale, (was.0.clone(), was.1.clone(), was.2.clone(), false));
+    let first = send(&mut w, &[format!("Read {url}"), "Milk".into()]);
+    let titled = json!("Read [Page on](https://example.com/on)");
+    assert_eq!(first, (titled.clone(), was.1.clone(), was.2.clone(), true));
+
+    let r = w.records.get_mut(&id).unwrap();
+    r.payload.as_mut().unwrap()["fields"]["deletedAt"] = json!("2026-12-14T10:00:00.000Z");
+    r.rev += 1;
+    let trashed = send(&mut w, &[format!("Ask about {url}")]);
+    assert_eq!(trashed, (titled, was.1, was.2, false));
 }
 
 /// What's typed while the titles are put in stays, whichever step of it the typing comes before.
@@ -1550,6 +1604,7 @@ fn words_typed_while_a_link_gets_its_title_stay() {
             now: now + 1000,
             id: id.clone(),
             titles: BTreeMap::from([("https://example.com/on".to_owned(), "Page on".to_owned())]),
+            lines: vec![],
         }));
         for _ in 0..before {
             if w.open.is_empty() {

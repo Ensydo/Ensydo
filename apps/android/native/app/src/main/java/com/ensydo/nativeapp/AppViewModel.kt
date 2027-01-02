@@ -6173,7 +6173,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // (Counted once it's on its way: its end comes after, on this thread. Its links wait for
         // that end, so they're asked for first.)
         if (sent) {
-            titleLinks(title, draft?.body.orEmpty())
+            titleLinks(title, draft?.body.orEmpty(), draft?.takeIf { it.checklistMode }?.checklist.orEmpty().map { it.text.trim() })
             notAdded.watch(title, ignored, draft, card, at, keep)
             addEnds.sent()
         }
@@ -6219,15 +6219,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         links = { text -> val server = state.session?.server.orEmpty(); withContext(Dispatchers.Default) { rust { linksToTitle(text, server) } } },
         read = { urls -> if (linkTitlesSetting.on) linkTitles.titles(urls) else emptyMap() },
         rewrite = { md -> withContext(Dispatchers.Default) { runCatching { rust { markdownSerialize(markdownParse(md)) } }.getOrNull() } },
-        send = { id, titles ->
-            val at = now()
-            driver?.send {
-                val found = JSONObject()
-                for ((url, t) in titles) found.put(url, t)
-                event("add", "linkTitles").put("now", at).put("id", id).put("titles", found)
-            }
-        },
+        send = { id, titles, line -> sendLinkTitles(id, titles, listOfNotNull(line)) },
     )
+
+    /** Has the core put pages' [titles] into task [id]'s title and notes, and into its checklist's [lines] that still say so. */
+    private fun sendLinkTitles(id: String, titles: Map<String, String>, lines: List<String>) {
+        val at = now()
+        driver?.send {
+            val found = JSONObject()
+            for ((url, t) in titles) found.put(url, t)
+            event("add", "linkTitles").put("now", at).put("id", id).put("titles", found).put("lines", JSONArray(lines))
+        }
+    }
 
     /**
      * Links typed into the task about to be added get their pages' titles (the web's
@@ -6237,10 +6240,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * the next one).
      */
     // @feature:tasks.link-titles
-    private fun titleLinks(title: String, body: String) {
+    private fun titleLinks(title: String, body: String, lines: List<String>) {
         // Switched off (or not read yet): no page is read, and the core isn't asked.
         if (!linkTitlesSetting.on) return
-        val text = "$title\n$body"
+        val text = (listOf(title, body) + lines).joinToString("\n")
         // Most titles have no address: the core isn't asked.
         if (!text.contains("http", ignoreCase = true)) return
         val server = state.session?.server.orEmpty()
@@ -6251,12 +6254,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             val titles = linkTitles.titles(urls)
             val id = added.await() ?: return@launch
             if (titles.isEmpty()) return@launch
-            val at = now()
-            driver?.send {
-                val found = JSONObject()
-                for ((url, t) in titles) found.put(url, t)
-                event("add", "linkTitles").put("now", at).put("id", id).put("titles", found)
-            }
+            sendLinkTitles(id, titles, lines)
         }
     }
 
@@ -6430,6 +6428,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 is ChecklistTap.Move -> event("checklist", "move").put("now", at).put("id", id).put("line", tap.line).put("to", tap.to)
                 is ChecklistTap.Delete -> event("checklist", "delete").put("now", at).put("id", id).put("line", tap.line)
             }
+        }
+        when (tap) {
+            is ChecklistTap.Add -> editedLinks.edited(id, "add:${tap.text}", tap.text, was = "", line = true)
+            is ChecklistTap.Edit -> editedLinks.edited(id, "line:${tap.line}", tap.text, tap.was, line = true)
+            else -> Unit
         }
         if (tap is ChecklistTap.Delete) {
             _undo.value = UndoToast(undo = 0, kind = "checklistDeleted", count = 1, call = "checklist", restore = id, line = tap.line)

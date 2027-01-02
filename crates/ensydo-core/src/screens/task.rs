@@ -28,6 +28,11 @@ pub struct CheckItem {
     pub text: String,
     /// Ticked.
     pub done: bool,
+    /// The links in it, as a title's are found ([`super::row::TaskRow::title_links`]), without the
+    /// ones it has none. Only to show them: what it says stays as it's stored.
+    #[cfg(feature = "markdown")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub title_links: Vec<crate::markdown::TitleLink>,
 }
 
 /// Task `t`'s checklist lines that are `done` (or open), in the view's order.
@@ -35,9 +40,12 @@ fn check_items(t: &Obj, done: bool) -> Vec<CheckItem> {
     objects(t, "checklist")
         .filter(|c| truthy(c.get("done")) == done)
         .filter_map(|c| {
+            let says = text(c, "text").unwrap_or_default();
             Some(CheckItem {
                 id: text(c, "id")?,
-                text: text(c, "text").unwrap_or_default(),
+                #[cfg(feature = "markdown")]
+                title_links: crate::markdown::title_links(&says),
+                text: says,
                 done,
             })
         })
@@ -712,17 +720,21 @@ fn reminder_choices(t: &Obj, key: &str, due: Option<&Value>, cx: &Cx) -> Reminde
     }
 }
 
-/// The tasks the links in the `title`, the `body` and the comments point to, which the view has
+/// The tasks the links in the `titles` (the task's, its checklist lines), the `body` and the comments point to, which the view has
 /// (`task-links.svelte.ts` `find`), found in `index`: a new one reads every task.
 #[cfg(feature = "markdown")]
 fn linked_tasks(
     view: &ViewData,
     index: &mut LinkIndex,
-    title: &str,
+    titles: &[&str],
     texts: &[&str],
 ) -> Vec<LinkedTask> {
-    let mut codes = crate::markdown::title_task_codes(title);
-    for code in texts.iter().flat_map(|t| crate::markdown::task_codes(t)) {
+    let mut codes: Vec<String> = Vec::new();
+    let found = (titles
+        .iter()
+        .flat_map(|t| crate::markdown::title_task_codes(t)))
+    .chain(texts.iter().flat_map(|t| crate::markdown::task_codes(t)));
+    for code in found {
         if !codes.contains(&code) {
             codes.push(code);
         }
@@ -759,7 +771,7 @@ pub(super) fn linked_task(view: &ViewData, code: &str, id: &str) -> Option<Linke
 fn linked_tasks(
     _view: &ViewData,
     _index: &mut LinkIndex,
-    _title: &str,
+    _titles: &[&str],
     _texts: &[&str],
 ) -> Vec<LinkedTask> {
     Vec::new()
@@ -1255,6 +1267,9 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
                 .filter_map(|c| c.get("body").and_then(Value::as_str)),
         )
         .collect();
+    let titles: Vec<&str> = (t.get("title").and_then(Value::as_str).into_iter())
+        .chain(objects(t, "checklist").filter_map(|c| c.get("text").and_then(Value::as_str)))
+        .collect();
     TaskCard {
         wont_do,
         wont_do_asks: wont_do
@@ -1288,7 +1303,7 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
         section,
         sections,
         row: row(t),
-        linked: linked_tasks(view, index, &text(t, "title").unwrap_or_default(), &texts),
+        linked: linked_tasks(view, index, &titles, &texts),
         body,
         checklist: check_items(t, false),
         checklist_done: check_items(t, true),

@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.click
 import com.ensydo.nativeapp.testing.assertTapRoom
 import androidx.compose.ui.semantics.Role
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -46,6 +48,7 @@ import com.ensydo.nativeapp.tips.Tips
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import com.ensydo.nativeapp.screens.CardModel
+import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.notes.awaitNotes
@@ -100,8 +103,15 @@ class CardChecklistTest {
     private val notes = """{"doc":{"type":"doc","content":[{"type":"paragraph"}]},"rows":[{"path":[0],"kind":"paragraph","level":0,"depth":0,"marker":{"type":"none"},"quote":0,"text":"","spans":[],"links":[]}]}"""
     private val core = object : NotesCore {
         override fun open(markdown: String) = notes
+
+        /** The core's, for a text that's a link to x.org and no more. */
+        override fun titleLinks(title: String) =
+            if (title.startsWith("https://x.org")) "[{\"from\":0,\"to\":${title.length},\"text\":\"$title\",\"url\":\"$title\"}]" else "[]"
         override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
     }
+
+    /** (An edit's text only: what it was before is for its links' titles.) */
+    private fun ChecklistTap.said() = if (this is ChecklistTap.Edit) "Edit(line=$line, text=$text)" else toString()
 
     private var shown by mutableStateOf(on)
 
@@ -112,7 +122,7 @@ class CardChecklistTest {
 
     private val lines = memoryLines()
 
-    private fun show(checklist: CardChecklist = on, answer: Boolean = false, text: Float = 1f, content: (@Composable () -> Unit) -> Unit = { compose.setContent(it) }) {
+    private fun show(checklist: CardChecklist = on, answer: Boolean = false, text: Float = 1f, links: NoteLinkContext = NoteLinkContext.None, content: (@Composable () -> Unit) -> Unit = { compose.setContent(it) }) {
         content {
             shown = checklist
             val normal = LocalDensity.current
@@ -127,12 +137,14 @@ class CardChecklistTest {
                         onRename = { _, _ -> },
                         body = "",
                         notesCore = core,
+                        links = links,
+                        onOpenTask = { opened += "task $it" },
                         onDone = {},
                         onCheckOff = {},
                         onUncheck = {},
                         checklist = if (answer) shown else checklist,
                         onChecklist = { t, tap ->
-                            heard += "${t.id}:$tap"
+                            heard += "${t.id}:${tap.said()}"
                             // As the core answers the toggle: the checklist on, no lines yet.
                             if (answer && tap is ChecklistTap.Mode) shown = shown.copy(on = tap.on)
                         },
@@ -511,10 +523,10 @@ class CardChecklistTest {
         assertEquals(listOf(on.open[0].text), open[SemanticsProperties.ContentDescription])
         assertEquals(androidx.compose.ui.state.ToggleableState.Off, open[SemanticsProperties.ToggleableState])
         assertEquals(androidx.compose.ui.state.ToggleableState.On, compose.onNodeWithTag("checklist-check-c3").fetchSemanticsNode().config[SemanticsProperties.ToggleableState])
-        val actions = open[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+        val actions = open[SemanticsActions.CustomActions]
         assertEquals(listOf("Move down", "Delete item"), actions.map { it.label })
         compose.runOnUiThread { actions[0].action() }
-        val last = compose.onNodeWithTag("checklist-check-c2").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+        val last = compose.onNodeWithTag("checklist-check-c2").fetchSemanticsNode().config[SemanticsActions.CustomActions]
         assertEquals(listOf("Move up", "Delete item"), last.map { it.label })
         compose.runOnUiThread { actions[1].action() }
         assertEquals(listOf("t1:Move(line=c1, to=1)", "t1:Delete(line=c1)"), heard)
@@ -900,6 +912,41 @@ class CardChecklistTest {
         captureScreenRoboImage("screenshots/task-card-checklist-dark.png")
     }
 
+    /** A labelled link, a task's chip and a long address among the open lines, a link in the done one. */
+    private val withLinks: CardChecklist
+        get() {
+            fun line(id: String, text: String, link: String, shows: String, url: String, more: String = "", done: Boolean = false) =
+                linked(id, text, """{"from":${text.indexOf(link)},"to":${text.indexOf(link) + link.length},"text":"$shows","url":"$url"$more}""").open.single().copy(done = done)
+            val task = "https://app.ensydo.com/t/Tr1pPl4n"
+            val far = "https://example.com/maps/a-very-long-path-without-any-break/that-goes-on-and-on"
+            return on.copy(
+                open = listOf(
+                    line("c1", "Compare [the fares](https://x.org/fares) first", "[the fares](https://x.org/fares)", "the fares", "https://x.org/fares"),
+                    CheckLine("c2", "Bread", false, emptyList()),
+                    line("c4", task, task, task, task, ""","task":"Tr1pPl4n","bare":true,"app":true"""),
+                    line("c5", far, far, far, far),
+                ),
+                done = listOf(line("c3", "Book at [the hotel](https://x.org/hotel)", "[the hotel](https://x.org/hotel)", "the hotel", "https://x.org/hotel", done = true)),
+                progress = Progress(1, 5),
+            )
+        }
+
+    private fun linksPicture(name: String, text: Float = 1f) {
+        show(withLinks, text = text, links = opens)
+        compose.awaitNotes()
+        captureScreenRoboImage("screenshots/task-card-checklist-links-$name.png")
+    }
+
+    @Test
+    fun screenshotLinksLight() = linksPicture("light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun screenshotLinksDark() = linksPicture("dark")
+
+    @Test
+    fun screenshotLinksLarge() = linksPicture("large-light", text = 1.8f)
+
     private val long = on.copy(
         open = listOf(CheckLine("c1", "Skadis (behind the desk, or to the left of the window)", false), CheckLine("c2", "Bread", false), CheckLine("c4", "Butter", false)),
     )
@@ -986,5 +1033,137 @@ class CardChecklistTest {
         compose.waitForIdle()
         assertTapRoom(nodes("checklist-remove-c2"), wide = 43f, tall = 36f)
         compose.onNodeWithTag("checklist-text-c2").performImeAction()
+    }
+
+    /** A line as the core's card has it, its links with it. */
+    private fun linked(id: String, text: String, vararg links: String) = CardChecklist.parse(
+        org.json.JSONObject(
+            """{"checklist":[{"id":"$id","text":${org.json.JSONObject.quote(text)},"done":false,"titleLinks":[${links.joinToString(",")}]}],"checklistMode":true,"checklistAllowed":true}""",
+        ),
+    )
+
+    private val docs = linked("c1", "Read [the docs](https://x.org/docs) today", """{"from":5,"to":35,"text":"the docs","url":"https://x.org/docs"}""")
+    private val opened = mutableListOf<String>()
+    private val opens = NoteLinkContext(
+        tasks = mapOf("Tr1pPl4n" to com.ensydo.nativeapp.notes.LinkedTask("Tr1pPl4n", "t9", "Plan the route", false)),
+        openTask = { opened += "task $it" },
+        openUrl = { opened += it },
+        openApp = { opened += "app $it" },
+    )
+
+    private fun says(line: String) = compose.onNodeWithTag("checklist-text-$line").fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+
+    /** The middle of the line's only link, in its text field. */
+    private fun linkSpot(line: String): Offset {
+        val link = compose.onNodeWithTag("checklist-link", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val field = compose.onNodeWithTag("checklist-text-$line").fetchSemanticsNode().boundsInRoot
+        return link.center - field.topLeft
+    }
+
+    // As in a title (RVjr348K): its words, and a tap on them opens it; nothing is ticked, typed in or changed.
+    // @feature:tasks.checklist-links
+    @Test
+    fun aTapOnALinkInALineOpensIt() {
+        show(docs, links = opens)
+        assertEquals("Read the docs today", says("c1"))
+        val spot = linkSpot("c1")
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput { click(spot) }
+        compose.waitForIdle()
+        assertEquals(listOf("https://x.org/docs"), opened)
+        compose.onNodeWithTag("checklist-text-c1").assertIsNotFocused()
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    // @feature:tasks.checklist-links
+    @Test
+    fun aTapBesideALinkEditsTheLineAsItsStored() {
+        show(docs, links = opens)
+        // Before the "t" of "today": shown there, in the stored text after the whole link.
+        val text = compose.onNodeWithTag("checklist-text-c1")
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.runOnIdle { text.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts) }
+        val at = layouts[0].getCursorRect("Read the docs ".length).center
+        val pad = linkSpot("c1").y - layouts[0].getBoundingBox(6).center.y
+        text.performTouchInput { click(Offset(at.x + 1f, at.y + pad)) }
+        compose.waitForIdle()
+        text.assertIsFocused()
+        assertEquals(emptyList<String>(), opened)
+        assertEquals("Read [the docs](https://x.org/docs) today", says("c1"))
+        assertEquals(TextRange("Read [the docs](https://x.org/docs) ".length), text.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        compose.onNodeWithTag("checklist-link", useUnmergedTree = true).assertDoesNotExist()
+        // Left untouched: nothing is written, and its link shows again.
+        text.performImeAction()
+        compose.waitForIdle()
+        assertEquals("Read the docs today", says("c1"))
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    // @feature:tasks.checklist-links
+    @Test
+    fun holdingALinkDragsItsLine() {
+        val two = docs.copy(open = docs.open + CheckLine("c2", "Bread", false, emptyList()))
+        show(two, links = opens)
+        val spot = linkSpot("c1")
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput {
+            down(spot)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(6) { moveBy(Offset(0f, 10.dp.toPx())) }
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), opened)
+        assertEquals(listOf("t1:Move(line=c1, to=1)"), heard)
+    }
+
+    // @feature:tasks.checklist-links
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun talkBackAndAKeyboardReachALinkOnItsOwn() {
+        show(docs, links = opens)
+        val link = compose.onNodeWithTag("checklist-link", useUnmergedTree = true)
+        assertEquals(listOf("the docs"), link.fetchSemanticsNode().config[SemanticsProperties.ContentDescription])
+        link.performSemanticsAction(SemanticsActions.OnClick)
+        link.performSemanticsAction(SemanticsActions.RequestFocus)
+        link.performKeyInput { pressKey(Key.Enter) }
+        compose.waitForIdle()
+        assertEquals(listOf("https://x.org/docs", "https://x.org/docs"), opened)
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    // A link to a task is its chip, which opens the task.
+    // @feature:tasks.checklist-links
+    @Test
+    fun aLinkToATaskInALineIsItsChip() {
+        val url = "https://app.ensydo.com/t/Tr1pPl4n"
+        show(linked("c1", url, """{"from":0,"to":${url.length},"text":"$url","url":"$url","task":"Tr1pPl4n","bare":true,"app":true}"""), links = opens)
+        assertEquals("▢\u2009Plan the route", says("c1").trim())
+        val link = compose.onNodeWithTag("checklist-link", useUnmergedTree = true)
+        assertEquals(listOf("Plan the route"), link.fetchSemanticsNode().config[SemanticsProperties.ContentDescription])
+        // It's all of the line: beside it, the line is edited.
+        val box = compose.onNodeWithTag("checklist-item").fetchSemanticsNode().size
+        compose.onNodeWithTag("checklist-item").performTouchInput { click(Offset(box.width - 10.dp.toPx(), centerY)) }
+        compose.onNodeWithTag("checklist-text-c1").assertIsFocused()
+        assertEquals(url, says("c1"))
+        assertEquals(emptyList<String>(), opened)
+        compose.onNodeWithTag("checklist-text-c1").performImeAction()
+        compose.waitForIdle()
+        // The card closes, then the task opens.
+        val spot = linkSpot("c1")
+        compose.onNodeWithTag("checklist-text-c1").performTouchInput { click(spot) }
+        compose.waitUntil(5_000) { opened.isNotEmpty() }
+        assertEquals(listOf("task t9"), opened)
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    // A new task's lines aren't the core's yet: their links are read here, as the title's. A long one wraps in the card.
+    // @feature:tasks.checklist-links
+    @Test
+    fun aLineNotReadByTheCoreYetShowsItsLinkWithinTheCard() {
+        val long = "https://x.org/" + "a".repeat(120)
+        show(on.copy(open = listOf(CheckLine("c1", long, false)), done = emptyList()), links = opens)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("checklist-link", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        val item = compose.onNodeWithTag("checklist-item").fetchSemanticsNode().boundsInRoot
+        val link = compose.onNodeWithTag("checklist-link", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("$link in $item", link.left >= item.left && link.right <= item.right && link.height > 2 * 17 * 3)
     }
 }

@@ -177,6 +177,10 @@ pub enum Event {
         id: String,
         /// Each address's page title.
         titles: BTreeMap<String, String>,
+        /// Checklist lines (as they say now) whose links get their titles too: the ones just
+        /// written. Empty: none.
+        #[serde(default)]
+        lines: Vec<String>,
     },
 }
 
@@ -1403,7 +1407,12 @@ pub fn update(
             };
             return subtask(adds, screens, host, now, parent, line, fx);
         }
-        Event::LinkTitles { now, id, titles } => return link_titles(host, now, id, titles, fx),
+        Event::LinkTitles {
+            now,
+            id,
+            titles,
+            lines,
+        } => return link_titles(host, now, id, titles, lines, fx),
     };
     let cx = screens.cx_at(input.now).into_owned();
     let view = screens.view();
@@ -1598,19 +1607,33 @@ fn subtask(
     });
 }
 
-/// [`Event::LinkTitles`]: the task's title and notes with the titles in, written when they
+/// [`Event::LinkTitles`]: the task's title, notes and `lines` with the titles in, written when they
 /// changed (`updateItem`).
 fn link_titles(
     host: &mut sync::Host,
     now: i64,
     id: String,
     titles: BTreeMap<String, String>,
+    lines: Vec<String>,
     fx: &mut Effects<'_>,
 ) {
     host.run_task(now, fx, move |engine| async move {
         let done = match engine {
             Some(engine) => {
                 async {
+                    #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+                    let at = now as f64;
+                    let lined = !lines.is_empty()
+                        && ensydo_kernel::repo::checklist::title_links(
+                            engine.as_ref(),
+                            &id,
+                            &lines,
+                            &titles,
+                            at,
+                        )
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    let ids = |wrote: bool| if wrote { vec![id.clone()] } else { Vec::new() };
                     let titled = |fields: &Obj| {
                         let mut changes = Obj::new();
                         if truthy(fields.get("deletedAt")) {
@@ -1633,7 +1656,7 @@ fn link_titles(
                         .and_then(|p| p.get("fields").and_then(Value::as_object).map(titled))
                         .is_some_and(|changes| !changes.is_empty());
                     if !due {
-                        return Ok(Vec::new());
+                        return Ok(ids(lined));
                     }
                     // Made again from the text as the write finds it: what was typed since stays.
                     let mut changed = false;
@@ -1649,12 +1672,12 @@ fn link_titles(
                     .await
                     .map_err(|e| e.to_string())?;
                     if !changed {
-                        return Ok(Vec::new());
+                        return Ok(ids(lined));
                     }
                     if let Some((old, new)) = body {
                         engine.rewrote(&id, "body", old, new);
                     }
-                    Ok::<_, String>(vec![id.clone()])
+                    Ok::<_, String>(ids(true))
                 }
                 .await
             }

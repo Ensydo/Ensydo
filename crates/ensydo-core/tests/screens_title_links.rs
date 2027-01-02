@@ -213,7 +213,8 @@ fn a_titles_links_to_the_servers_tasks_are_chips_with_the_tasks_title() {
         row(&home, "taskA").unwrap()["titleLinks"],
         json!([
             { "from": 4, "to": 37, "text": "https://app.ensydo.com/t/Tr1pPl4n",
-              "url": "https://app.ensydo.com/t/Tr1pPl4n", "task": "Tr1pPl4n", "bare": true },
+              "url": "https://app.ensydo.com/t/Tr1pPl4n", "task": "Tr1pPl4n", "bare": true,
+              "app": true },
             { "from": 42, "to": 63, "text": "docs", "url": "https://x.org/" },
         ])
     );
@@ -311,4 +312,38 @@ fn an_open_cards_links_follow_a_task_that_comes_and_goes() {
     assert_eq!(change("taskBr4ndN3w", new.clone()), ["taskBr4ndN3w"]);
     assert!(change("taskBr4ndN3w", None).is_empty());
     assert_eq!(change("taskBr4ndN3w", new), ["taskBr4ndN3w"]);
+}
+
+/// A checklist's lines have their links marked as a title's are: a task's chip and a list's are the
+/// app's own, whether a task is linked too or not; any other opens in the browser (RVjr348K).
+// @feature:tasks.checklist-links
+#[test]
+fn a_checklists_links_say_what_opens_them() {
+    let card = ScreenKey::Task { id: "taskA".into() };
+    let links = |lines: &Value| -> (Value, Value) {
+        let mut core = loaded_with(std::slice::from_ref(&card));
+        let fields = json!({ "kind": "task", "order": "b2", "title": "Trip", "checklist": lines });
+        let ids = vec!["taskA".to_owned()];
+        let (at, _) = asked(&core.update(Event::Screens(screens::Event::Changed { ids })));
+        let records = vec![Some(record("taskA", "list0", "item", &fields, 2))];
+        core.resolve(at, Answer::Many { records }).unwrap();
+        let read = read(&core, &card);
+        (
+            read["checklist"][0]["titleLinks"][0].clone(),
+            read["linked"].clone(),
+        )
+    };
+    let line =
+        |text: &str| json!({ "c1": { "fields": { "text": text, "done": false, "order": "a0" } } });
+    let (task, linked) = links(&line("https://app.ensydo.com/t/Tr1pPl4n"));
+    assert_eq!(
+        (&task["task"], &task["bare"], &task["app"]),
+        (&json!("Tr1pPl4n"), &json!(true), &json!(true))
+    );
+    assert_eq!(linked[0]["title"], "Plan the route");
+    let (list, _) = links(&line("[Trip](https://app.ensydo.com/l/list1)"));
+    assert_eq!((&list["app"], &list["task"]), (&json!(true), &Value::Null));
+    let (web, _) = links(&line("[docs](https://x.org)"));
+    assert_eq!(web["text"], "docs");
+    assert_eq!((&web["app"], &web["task"]), (&Value::Null, &Value::Null));
 }
