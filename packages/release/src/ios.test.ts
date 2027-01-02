@@ -163,8 +163,9 @@ function built(dir: string) {
 
 /** What a part of shots.sh does, on stand-ins for the Mac's commands: its pictures and its tests.
  * `recorder` is what records a test, in JavaScript, with the video's path as its argument; `nap` is
- * what the script's short waits take, in seconds; `drags`: the simulator's drag service starts. */
-function shots(part: string, recorder = '', nap = 0, drags = true) {
+ * what the script's short waits take, in seconds; `drags`: the simulator's drag service starts;
+ * `fails`: the test that fails. */
+function shots(part: string, recorder = '', nap = 0, drags = true, fails = '') {
   const dir = mkdtempSync(join(tmpdir(), 'ensydo-shots-'));
   built(dir);
   const command = (name: string, body: string) =>
@@ -185,9 +186,21 @@ function shots(part: string, recorder = '', nap = 0, drags = true) {
     'xcodebuild',
     `for a; do case $a in -only-testing:*)
       t="Test Case '-[EnsydoUITests.TourTests \${a##*/}]'"
-      echo "$t started."; echo "$t passed (1.0 seconds)." ;;
+      echo "$t started."
+      # As TourTests' setUp does.
+      for _ in {1..200}; do
+        [ "$(cat "$TEST_RUNNER_READY" 2>/dev/null)" = "\${a##*/}" ] && break
+        /bin/sleep 0.05
+      done
+      rm "$TEST_RUNNER_READY" || exit 1
+      echo " | \${a##*/} begins, kept: $(cd '${join(dir, 'out')}' && ls | grep -c 'Ensydo.txt')"
+      if [ "\${a##*/}" = '${fails}' ]; then echo "$t failed (1.0 seconds)."
+      else echo "$t passed (1.0 seconds)."; fi ;;
     esac; done`,
   );
+  command('pgrep', 'echo 1');
+  // Takes its time, as on a busy Mac.
+  command('sample', `/bin/sleep 0.5; echo stack >"\${@: -1}"`);
   const out = join(dir, 'out');
   try {
     const printed = execFileSync('bash', [join(dir, 'scripts/shots.sh'), out, part], {
@@ -230,6 +243,20 @@ test('a recorder that is slow to start still gets its videos, and one that never
   expect(stuck.tests).toEqual(all);
   expect(stuck.videos).toEqual([]);
 }, 120_000);
+
+test("a UI test begins only once the failed one before it has its logs and the simulator's stacks", () => {
+  const [first, second] = shots('tests-2').tests;
+  let said = '';
+  try {
+    shots('tests-2', '', 0, true, first);
+  } catch (e) {
+    said = (e as { stdout: string }).stdout;
+  }
+  expect(said).toContain(` | ${first} begins, kept: 0\n`);
+  expect(said).toContain(` | ${second} begins, kept: 1\n`);
+  const tour = readFileSync(join(root, 'apps/ios/EnsydoUITests/TourTests.swift'), 'utf8');
+  expect(tour).toContain('environment["READY"]');
+}, 60_000);
 
 test("no UI test runs before the simulator's drag service does", () => {
   expect(shots('tests-2').tests.length).toBeGreaterThan(5);
