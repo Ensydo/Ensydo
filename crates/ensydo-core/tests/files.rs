@@ -3520,6 +3520,12 @@ fn a_file_added_on_a_profile_without_a_server_comes_back_after_a_backup_and_a_re
     assert!(w.uploads.is_empty());
     assert!(w.open.is_empty(), "{:?}", w.open);
     assert!(w.temps().is_empty(), "{:?}", w.temps());
+    // Nor is it noted to go up later, whatever the shell asks for: there's no server to look on.
+    w.files.clear();
+    restore_file(&mut w, &id, USER, TASK, true, &[]);
+    assert_eq!(file_restored(w.flow_outcome()), (true, false));
+    assert!(w.uploads.is_empty() && w.open.is_empty(), "{:?}", w.open);
+    assert_eq!(w.meta.get("filesToCheck"), None);
     // It opens as it was.
     w.files.clear();
     w.open_file(&id, "t2");

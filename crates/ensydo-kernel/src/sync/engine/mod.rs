@@ -271,7 +271,8 @@ pub struct FileCheck {
     /// Its record.
     pub item: String,
     /// When it was put on the list ahead of its record (ms): it stays there until a record here
-    /// names it, for [`FILE_WAIT_MS`] at most.
+    /// names it, for [`FILE_WAIT_MS`] at most. Or when it was first looked for while the server
+    /// didn't have its record: it stays as long for that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
     /// The server has it, but as that of the record's old ID, and had trouble giving it to
