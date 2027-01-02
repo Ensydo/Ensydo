@@ -55,7 +55,7 @@ test("desktop Today: Routines' last circle adds a routine, each list's group its
   await expect(part(home.id)).toContainText('Home one');
   await expect(part(home.id).getByTestId('add-row-task')).toHaveAttribute(
     'aria-label',
-    /: Add a task to .*Home$/,
+    /^Add a task to .*Home$/,
   );
   const late = view.getByTestId('task').filter({ hasText: 'Late one' });
   await expect(view.getByTestId('group-part').filter({ has: late })).toHaveCount(0);

@@ -563,9 +563,8 @@ test(
     const cdp = await ctx.newCDPSession(a);
     await cdp.send('Animation.enable');
     await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 });
-    // (From the header's +: the open card's bottom row lies over the list's own Add row.)
+    // (From the header's + Task: the open card's bottom row lies over the list's own Add row.)
     await a.getByTestId('header-add').click();
-    await a.getByTestId('header-add-task').click();
     await card.getByLabel('Title').fill('Epsilon');
     await card.getByLabel('Title').press('Enter');
     await expect(card).toHaveCount(0);
@@ -847,13 +846,16 @@ test("buttons show a styled in-app tooltip quickly, with their shortcut as keys,
   const add = a.getByTestId('header-add');
   await expect(add).not.toHaveAttribute('title', /.+/);
 
-  // The + opens a menu of what to add (its items show their keys).
+  // + Task says what it does and its key; the arrow beside it opens a menu, and has none.
   await a.getByTestId('view').filter({ hasText: 'Today' }).click();
   await a.mouse.move(700, 600);
   await add.hover();
   // Very short delay: it is there well within half a second.
   await expect(tip).toBeVisible({ timeout: 500 });
-  await expect(tip).toHaveText('Add');
+  await expect(tip).toContainText('New task');
+  await expect(tip.locator('kbd')).toHaveText('T');
+  await a.getByTestId('header-add-more').hover();
+  await expect(tip).toHaveText('Add something else');
   await expect(tip.locator('kbd')).toHaveCount(0);
 
   // Several keys are separate chips; it goes away with the pointer. (Search is a sidebar row now,

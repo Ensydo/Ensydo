@@ -26,6 +26,7 @@
   import { app } from '#lib/app.svelte.js';
   import { groupings, sortings } from '#lib/arrange.js';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { SplitButton } from '#lib/components/ui/split-button/index.js';
   import Settings2 from '@lucide/svelte/icons/settings-2';
   import { viewSheet } from '#lib/mobile-nav/menu.svelte.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -277,6 +278,28 @@
     shell.cardShown && shell.paneWidth - shell.detailWidth < SWITCH_ICONS_REM * remPx(),
   );
 
+  /** Anything behind the + Task button's arrow: the Notes view adds notes alone */
+  const addsMore = $derived(current !== 'notes' || lists.addsSection);
+  /**
+   * The pane too narrow for "+ Task" in words without cutting the title for it: a plain + there. In
+   * rem: what stands beside the title, and about a title's letter; a long title is cut anyway.
+   */
+  const ADD_WORDS_REM = { beside: 18, letter: 0.85, most: 44, filter: 13.25 };
+  const addTight = $derived(
+    shell.paneWidth - (shell.cardShown ? shell.detailWidth : 0) <
+      (Math.min(ADD_WORDS_REM.beside + ADD_WORDS_REM.letter * title.length, ADD_WORDS_REM.most) +
+        (filter.available && filter.query !== null ? ADD_WORDS_REM.filter : 0)) *
+        remPx(),
+  );
+  /** What one click on + Task adds: a note where there are only notes */
+  function addMain() {
+    if (nav.notesOnly) return addBar.addFromHeader('note');
+    tips.slow('add-key');
+    // Phones: as the bottom bar's + (the quick-add sheet, or a card with Inline).
+    if (phone && shell.phoneAdd) shell.phoneAdd();
+    else addBar.addFromHeader();
+  }
+
   /** New habit, set to go into the list shown (if it can have habits) */
   const newHabit = () => habits.create(list?.id);
 
@@ -325,32 +348,30 @@
   }
 </script>
 
-{#snippet addItems(kind: MenuKind)}
+<!-- `rest`: behind the split button's arrow, without what its main half adds -->
+{#snippet addItems(kind: MenuKind, rest = false)}
   {@const P = menuParts(kind)}
   <!-- (A notebook and the Notes view make only notes: 1Gbh2nbZ.) -->
-  {#if !nav.notesOnly}<P.Item
+  {#if !nav.notesOnly && !rest}<P.Item
       data-testid="header-add-task"
       onSelect={() => {
         added = true;
-        tips.slow('add-key');
-        // Phones: as the bottom bar's + (the quick-add sheet, or a card with Inline).
-        if (phone && shell.phoneAdd) shell.phoneAdd();
-        else addBar.addFromHeader();
+        addMain();
       }}
     >
       <SquareCheck />{m.add_kind_task()}
       <P.Shortcut>T</P.Shortcut>
     </P.Item>{/if}
-  <P.Item
-    data-testid="header-add-note"
-    onSelect={() => {
-      added = true;
-      addBar.addFromHeader('note');
-    }}
-  >
-    <StickyNote />{m.add_kind_note()}
-    <P.Shortcut>N</P.Shortcut>
-  </P.Item>
+  {#if !(nav.notesOnly && rest)}<P.Item
+      data-testid="header-add-note"
+      onSelect={() => {
+        added = true;
+        addBar.addFromHeader('note');
+      }}
+    >
+      <StickyNote />{m.add_kind_note()}
+      <P.Shortcut>N</P.Shortcut>
+    </P.Item>{/if}
   <!-- (The Notes view adds notes alone, GiCPzQ4c; a notebook can still hold routines.) -->
   {#if current !== 'notes'}<P.Item
       data-testid="header-add-habit"
@@ -734,26 +755,48 @@
   {/if}
   {#if chosen}{@render chosenFilters()}{/if}
   {#if adds && !phone}
-    <!-- What to add (ZNVk2Z9r): a task or a note (a board: in its first column; a list: its card
-         at the top; other views: a card at their top), a habit, and in a list by section or a
-         board of sections a new section at its end (H1Rbjg8x). Phones have it in ⋯ (5SmQWt3w). -->
+    <!-- What to add (ZNVk2Z9r, 2JC2PLrP): one click a task, in a place of notes a note (a board: in
+         its first column; a list: its card at the top; other views: a card at their top, Today's
+         for today); behind the arrow a note, a habit, and in a list by section or a board of
+         sections a new section at its end (H1Rbjg8x). Too narrow for the words beside the title:
+         a + with all of them. Phones have it in ⋯ (5SmQWt3w). -->
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            variant="ghost"
-            size="icon-sm"
-            aria-label={m.header_add()}
-            {...tip(m.header_add())}
+      <div class="flex shrink-0">
+        {#if !addTight}<SplitButton
+            part={addsMore ? 'main' : 'whole'}
+            aria-label={nav.notesOnly ? m.new_note() : m.new_task()}
+            {...tip(nav.notesOnly ? m.new_note() : m.new_task(), nav.notesOnly ? 'N' : 'T')}
             data-testid="header-add"
+            data-keeps-card={addBar.newCard ? undefined : ''}
+            onclick={addMain}
           >
-            <Plus />
-          </Button>
-        {/snippet}
-      </DropdownMenu.Trigger>
+            <Plus />{nav.notesOnly ? m.add_kind_note() : m.add_kind_task()}
+          </SplitButton>{/if}
+        {#if addTight || addsMore}<DropdownMenu.Trigger>
+            {#snippet child({ props })}
+              {#if addTight}<Button
+                  {...props}
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={m.header_add()}
+                  {...tip(m.header_add())}
+                  data-testid="header-add"
+                >
+                  <Plus />
+                </Button>{:else}<SplitButton
+                  part="more"
+                  {...props}
+                  aria-label={m.header_add_more()}
+                  {...tip(m.header_add_more())}
+                  data-testid="header-add-more"
+                >
+                  <ChevronDown />
+                </SplitButton>{/if}
+            {/snippet}
+          </DropdownMenu.Trigger>{/if}
+      </div>
       <DropdownMenu.Content align="end" class="min-w-44" onCloseAutoFocus={keepFocus}>
-        {@render addItems('dropdown')}
+        {@render addItems('dropdown', !addTight)}
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   {/if}

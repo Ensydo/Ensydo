@@ -1732,13 +1732,13 @@ test('board: S and the header + add a section at the end; adding a card far righ
   );
   const columns = a.getByTestId('column');
   const name = a.getByLabel('Section name');
-  // S (nothing open) and the header +'s Section (on a board too, H1Rbjg8x): a new column at the
+  // S (nothing open) and the header's Section (on a board too, H1Rbjg8x): a new column at the
   // end, its name to type.
   await a.keyboard.press('s');
   await expect(name).toBeFocused();
   await a.keyboard.type('One');
   await a.keyboard.press('Enter');
-  await a.getByTestId('header-add').click();
+  await a.getByTestId('header-add-more').click();
   await expect(a.getByTestId('header-add-section')).toHaveText(/Section\s*S/);
   await a.getByTestId('header-add-section').click();
   await expect(name).toBeFocused();

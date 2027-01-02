@@ -86,7 +86,6 @@ test('Today as a board: a column per list, Overdue first; L and B switch it back
 
   await test.step('a new task from the header on a Today board: a card in the middle, the task in its column', async () => {
     await a.getByTestId('header-add').click();
-    await a.getByTestId('header-add-task').click();
     const card = a.getByTestId('new-task-card');
     await expect(card.getByLabel('Title')).toBeFocused();
     // In the middle of the window, over the board.
