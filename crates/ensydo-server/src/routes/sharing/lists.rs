@@ -14,7 +14,7 @@ use crate::accounts::forget_key_version;
 use crate::data_key::DataKey;
 use crate::error::ApiError;
 use crate::files::{Files, check_quota};
-use crate::sync::limits;
+use crate::sync::{Going, copies_of, limits, lock_with, send_copies};
 
 /// sharing.ts `ShareError`
 pub(super) const fn refused(status: StatusCode, code: &'static str) -> ApiError {
@@ -730,8 +730,9 @@ pub(super) async fn remove_member(
     user: Uuid,
 ) -> Result<Vec<Uuid>, ApiError> {
     let tx = db.transaction().await?;
-    tx.execute("select 1 from spaces where id = $1 for update", &[&space])
-        .await?;
+    // What was held back from them behind this list's records comes to them from their own.
+    let copies = copies_of(&*tx, &[space], &[], Going::For(user)).await?;
+    lock_with(&*tx, &[space], &copies).await?;
     let Some(role) = list_or_profile(&*tx, space, by).await?.map(|m| m.role) else {
         return Err(refused(StatusCode::NOT_FOUND, "not_found"));
     };
@@ -795,6 +796,9 @@ pub(super) async fn remove_member(
     }
     // Left (or taken out of) a list shared with their groups: not invited to it again.
     opt_out(&*tx, space, user).await?;
+    if gone > 0 {
+        send_copies(&*tx, &copies).await?;
+    }
     tx.commit().await?;
     if !notify.contains(&user) {
         notify.push(user);

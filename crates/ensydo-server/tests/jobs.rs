@@ -12,6 +12,7 @@
 )]
 
 use deadpool_postgres::Pool;
+use ensydo_server::accounts::{DeleteOptions, ListChoice, delete_account_with};
 use ensydo_server::auth::create_password_user;
 use ensydo_server::config::FilesConfig;
 use ensydo_server::data_key::DataKey;
@@ -19,7 +20,7 @@ use ensydo_server::db;
 use ensydo_server::files::{Files, Upload, clean_up_files, put_file};
 use ensydo_server::jobs::{self, TRASH_DAYS, TrashPurged};
 use ensydo_server::sync::{Growth, RecordQuota, push};
-use ensydo_types::protocol::{PushRecord, PushRequest, PushResponse};
+use ensydo_types::protocol::{Purge, PushRecord, PushRequest, PushResponse};
 use uuid::Uuid;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -172,6 +173,7 @@ impl Db {
         push(&mut db, user, None, &req, &RecordQuota::default(), 100)
             .await
             .unwrap_or_else(|_| panic!("push"))
+            .res
     }
 
     /// Which of these still have their content.
@@ -254,7 +256,8 @@ async fn trash_purge_deletes_lists_and_tombstones_records_past_30_days() {
         n,
         TrashPurged {
             lists: 1,
-            records: 3
+            records: 3,
+            ..TrashPurged::default()
         }
     );
 
@@ -324,9 +327,194 @@ async fn trash_purge_deletes_lists_and_tombstones_records_past_30_days() {
         later,
         TrashPurged {
             lists: 1,
-            records: 1
+            records: 1,
+            ..TrashPurged::default()
         }
     );
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn what_goes_from_the_trash_makes_way_for_its_copy() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let (task, other, kept) = (new_id(), new_id(), new_id());
+    // One task goes alone, one with its whole list, one stays; a second list has all three.
+    let list = db.space("list", ann, 2).await;
+    db.record(list, task, 1, 10, Some(31)).await;
+    db.record(list, kept, 2, 10, None).await;
+    let whole = db.space("list", ann, 2).await;
+    db.record(whole, whole, 1, 10, Some(31)).await;
+    db.record(whole, other, 2, 10, None).await;
+    let second = db.space("list", ann, 3).await;
+    for (seq, id) in [(1, task), (2, other), (3, kept)] {
+        db.record(second, id, seq, 10, None).await;
+    }
+    db.exec(
+        "update records set shadowed = true where space_id = $1",
+        &[&second],
+    )
+    .await;
+
+    jobs::purge_trash(&db.pool, now_ms(), 500).await.unwrap();
+    // New to everyone who had read the second list: after all it had before, the list first.
+    for (id, seq) in [(kept, 3), (other, 4), (task, 5)] {
+        let now = "select seq from records where space_id = $1 and id = $2
+                     and ciphertext is not null";
+        assert_eq!(db.int(now, &[&second, &id]).await, seq);
+    }
+    let counted = "select seq from spaces where id = $1";
+    assert_eq!(db.int(counted, &[&second]).await, 5);
+    // Another night changes nothing.
+    jobs::purge_trash(&db.pool, now_ms(), 500).await.unwrap();
+    assert_eq!(db.int(counted, &[&second]).await, 5);
+    db.finish().await;
+}
+
+/// Copies of a task in lists of people who never were in the task's own list: nothing was held back
+/// from them, so nothing changes there, and the purge doesn't wait for those lists.
+#[tokio::test]
+async fn copies_in_lists_of_others_neither_change_nor_hold_up_the_purge() {
+    let Some(db) = Db::new().await else { return };
+    let (ann, eve) = (
+        db.user("ann@example.com").await,
+        db.user("eve@example.com").await,
+    );
+    let (task, whole) = (new_id(), db.space("list", ann, 1).await);
+    db.record(whole, whole, 1, 10, Some(31)).await;
+    let list = db.space("list", ann, 1).await;
+    db.record(list, task, 1, 10, Some(31)).await;
+    // A thousand lists of eve's, with a copy each of the task and of the list's own record.
+    db.exec(
+        "with made as (
+           insert into spaces (id, kind, seq)
+           select gen_random_uuid(), 'list', 2 from generate_series(1, 1000) returning id
+         ), owned as (
+           insert into space_members (space_id, user_id, role) select id, $1, 'owner' from made
+         )
+         insert into records (space_id, id, key_id, seq, ciphertext, shadowed)
+         select made.id, c.id, 'k', c.n, 'x', true
+         from made, unnest($2::uuid[]) with ordinality as c (id, n)",
+        &[&eve, &vec![task, whole]],
+    )
+    .await;
+    // All of them are busy meanwhile.
+    let mut other = db.pool.get().await.unwrap();
+    let busy = other.transaction().await.unwrap();
+    let eves = "select 1 from spaces s join space_members m on m.space_id = s.id
+                where m.user_id = $1 and s.kind = 'list' for update of s";
+    assert_eq!(busy.query(eves, &[&eve]).await.unwrap().len(), 1000);
+
+    let purge = jobs::purge_trash(&db.pool, now_ms(), 500);
+    let n = tokio::time::timeout(std::time::Duration::from_secs(20), purge)
+        .await
+        .expect("waits for lists of others")
+        .unwrap();
+    assert_eq!(
+        n,
+        TrashPurged {
+            lists: 1,
+            records: 1,
+            raised: vec![]
+        }
+    );
+    busy.rollback().await.unwrap();
+    let moved = "select count(*) from spaces s join space_members m on m.space_id = s.id
+                 where m.user_id = $1 and s.kind = 'list' and s.seq <> 2";
+    assert_eq!(db.int(moved, &[&eve]).await, 0);
+    drop(other);
+    db.finish().await;
+}
+
+/// Two lists that each hold a copy of something in the other, and both go at once: by a push each,
+/// with the trash purge and an account's deletion between them. Nobody waits for another in a
+/// circle.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn deletions_that_cross_don_t_wait_for_each_other() {
+    let Some(db) = Db::new().await else { return };
+    let (ann, bob) = (
+        db.user("ann@example.com").await,
+        db.user("bob@example.com").await,
+    );
+    let gone = async |user: Uuid, space: Uuid, ids: &[Uuid], whole: bool| {
+        let req = PushRequest {
+            push_id: None,
+            protocol: None,
+            records: vec![],
+            purges: ids
+                .iter()
+                .filter(|_| !whole)
+                .map(|id| Purge {
+                    space_id: space.to_string(),
+                    id: id.to_string(),
+                    base_seq: None,
+                })
+                .collect(),
+            delete_spaces: if whole {
+                vec![space.to_string()]
+            } else {
+                vec![]
+            },
+        };
+        let mut conn = db.pool.get().await.unwrap();
+        push(&mut conn, user, None, &req, &RecordQuota::default(), 100)
+            .await
+            .unwrap_or_else(|err| panic!("push: {err:?}"))
+    };
+    for round in 0..60 {
+        let cy = db.user(&format!("cy{round}@example.com")).await;
+        let lists = [
+            db.space("list", ann, 20).await,
+            db.space("list", bob, 20).await,
+            db.space("list", cy, 20).await,
+        ];
+        let tasks: Vec<Uuid> = (0..18).map(|_| new_id()).collect();
+        for list in lists {
+            for user in [ann, bob, cy] {
+                db.exec(
+                    "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')
+                     on conflict do nothing",
+                    &[&list, &user],
+                )
+                .await;
+            }
+        }
+        // Each list has six first records; the others hold copies of them.
+        for (at, list) in lists.iter().enumerate() {
+            db.exec(
+                "insert into records (space_id, id, key_id, seq, ciphertext, shadowed, trashed_at)
+                 select $1, c.id, 'k', c.n, 'x', (c.n - 1) / 6 <> $3,
+                   case when (c.n - 1) / 6 = $3 and c.n % 6 = 0 then now() - interval '31 days' end
+                 from unnest($2::uuid[]) with ordinality as c (id, n)",
+                &[list, &tasks, &i64::try_from(at).unwrap()],
+            )
+            .await;
+        }
+        let whole = round % 2 == 1;
+        let goes = [ListChoice {
+            list: lists[2],
+            to: None,
+        }];
+        let cys = async {
+            let mut conn = db.pool.get().await.unwrap();
+            delete_account_with(&mut conn, None, cy, &goes, &DeleteOptions::default()).await
+        };
+        let all = async {
+            tokio::join!(
+                gone(ann, lists[0], &tasks[..6], whole),
+                gone(bob, lists[1], &tasks[6..12], whole),
+                jobs::purge_trash(&db.pool, now_ms(), 500),
+                cys,
+            )
+        };
+        let (a, b, trash, account) = tokio::time::timeout(std::time::Duration::from_secs(20), all)
+            .await
+            .expect("none of them waits for ever");
+        trash.unwrap();
+        assert_eq!(account.unwrap().unwrap().deleted_lists, [lists[2]]);
+        // The later of the two no longer finds copies in a list that went whole before it.
+        assert!(!a.raised.is_empty() || !b.raised.is_empty());
+    }
     db.finish().await;
 }
 
@@ -359,7 +547,8 @@ async fn trash_goes_after_30_days_to_the_minute() {
         n,
         TrashPurged {
             lists: 2,
-            records: 2
+            records: 2,
+            ..TrashPurged::default()
         }
     );
     assert_eq!(db.left(&tasks).await, [true, true, false, false]);
@@ -415,7 +604,8 @@ async fn what_was_taken_out_of_the_trash_in_time_stays() {
         n,
         TrashPurged {
             lists: 0,
-            records: 1
+            records: 1,
+            ..TrashPurged::default()
         }
     );
     assert_eq!(db.left(&all).await, [true, true, true, true, false, true]);
@@ -465,7 +655,8 @@ async fn the_trash_waits_for_devices_after_a_restored_dump() {
         jobs::empty_trash(&db.pool).await.unwrap(),
         TrashPurged {
             lists: 0,
-            records: 1
+            records: 1,
+            ..TrashPurged::default()
         }
     );
     db.finish().await;

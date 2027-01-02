@@ -37,21 +37,24 @@ pub const USAGE_KEEP_DAYS: i32 = 30;
 /// Starts every job here, as main.ts did: the usage sweep only with `USAGE_STATS`.
 pub fn start(state: &Arc<AppState>) {
     let pool = &state.pool;
-    every(
-        pool,
-        "trash purge",
-        locks::TRASH_PURGE,
-        HOUR,
-        |pool| async move {
+    let app = Arc::downgrade(state);
+    every(pool, "trash purge", locks::TRASH_PURGE, HOUR, move |pool| {
+        let app = app.clone();
+        async move {
             let n = empty_trash(&pool).await?;
+            if let Some(app) = app.upgrade().filter(|_| !n.raised.is_empty()) {
+                let members = crate::sync::members_of(&**pool.get().await?, &n.raised).await?;
+                let users: Vec<Uuid> = members.iter().filter_map(|u| u.parse().ok()).collect();
+                crate::routes::changes::notify_by(&app, &users, None, None);
+            }
             Ok((n.lists > 0 || n.records > 0).then(|| {
                 format!(
                     "trash purge: {} list(s), {} record(s) trashed over {TRASH_DAYS} days ago",
                     n.lists, n.records
                 )
             }))
-        },
-    );
+        }
+    });
     every(
         pool,
         "handshake sweep",
@@ -171,12 +174,15 @@ where
 }
 
 /// What [`purge_trash`] removed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TrashPurged {
     /// Lists deleted whole (their own record was trashed).
     pub lists: u64,
     /// Other records made tombstones.
     pub records: u64,
+    /// Lists where copies came in the place of what went ([`crate::sync::send_copies`]): their
+    /// members are to be told.
+    pub raised: Vec<Uuid>,
 }
 
 /// The trash purge's tick: [`purge_trash`] by the database's clock, which wrote `trashed_at` (this
@@ -242,8 +248,12 @@ pub async fn purge_trash(pool: &Pool, now_ms: i64, batch: i64) -> Result<TrashPu
         let mut done = 0;
         for id in &due {
             let tx = db.transaction().await?;
-            // The space's row first, as pushes lock it; then looked at again: a restore pushed
-            // meanwhile cleared the mark.
+            // The space's row first, as pushes lock it, with those of the copies that come in
+            // its records' place; then looked at again: a restore pushed meanwhile cleared the
+            // mark.
+            let copies =
+                crate::sync::copies_of(&*tx, &[*id], &[], crate::sync::Going::ForAll).await?;
+            crate::sync::lock_with(&*tx, &[*id], &copies).await?;
             let space = tx
                 .query_opt(
                     "select 1 from spaces where id = $1 and deleted_at is null for update",
@@ -265,9 +275,13 @@ pub async fn purge_trash(pool: &Pool, now_ms: i64, batch: i64) -> Result<TrashPu
             };
             if still.is_some() {
                 crate::sync::delete_list_space(&*tx, *id).await?;
+                crate::sync::send_copies(&*tx, &copies).await?;
                 done += 1;
             }
             tx.commit().await?;
+            if still.is_some() {
+                out.raised.extend(crate::sync::lists_of(&copies));
+            }
         }
         out.lists += done;
         if due.len() < usize::try_from(batch).unwrap_or(usize::MAX) || done == 0 {
@@ -295,6 +309,23 @@ pub async fn purge_trash(pool: &Pool, now_ms: i64, batch: i64) -> Result<TrashPu
         for space in &spaces {
             loop {
                 let tx = db.transaction().await?;
+                let due: Vec<(Uuid, Uuid)> = tx
+                    .query(
+                        &format!(
+                            "select id from records
+                             where space_id = $2 and trashed_at < {CUTOFF} and id <> space_id
+                               and ciphertext is not null
+                             order by id limit $3"
+                        ),
+                        &[&cutoff, space, &batch],
+                    )
+                    .await?
+                    .iter()
+                    .map(|r| Ok((*space, r.try_get("id")?)))
+                    .collect::<Result<_, tokio_postgres::Error>>()?;
+                let copies =
+                    crate::sync::copies_of(&*tx, &[], &due, crate::sync::Going::ForAll).await?;
+                crate::sync::lock_with(&*tx, &[*space], &copies).await?;
                 let Some(row) = tx
                     .query_opt(
                         "select seq from spaces where id = $1 and deleted_at is null for update",
@@ -326,8 +357,12 @@ pub async fn purge_trash(pool: &Pool, now_ms: i64, batch: i64) -> Result<TrashPu
                     let top = seq + i64::try_from(n).unwrap_or(i64::MAX);
                     tx.execute("update spaces set seq = $2 where id = $1", &[space, &top])
                         .await?;
+                    crate::sync::send_copies(&*tx, &copies).await?;
                 }
                 tx.commit().await?;
+                if n > 0 {
+                    out.raised.extend(crate::sync::lists_of(&copies));
+                }
                 done += n;
                 if n < u64::try_from(batch).unwrap_or(0) {
                     break;

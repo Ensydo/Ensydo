@@ -1490,6 +1490,21 @@ with_db!(deleting_the_account, async |url: String| {
     list(&w, alone, &[(ann, "owner"), (agent, "editor")]).await;
     list(&w, gone, &[(ann, "owner"), (bob, "viewer")]).await;
     list(&w, carols, &[(carol, "owner"), (ann, "editor")]).await;
+    // A task in the list that goes, and the copy of it in one of bob's that was held back.
+    let (bobs, task) = (Uuid::from_u128(5), Uuid::from_u128(11));
+    list(&w, bobs, &[(bob, "owner")]).await;
+    for (space, copy) in [(gone, false), (bobs, true)] {
+        db.execute(
+            "insert into records (space_id, id, key_id, seq, ciphertext, shadowed)
+             values ($1, $2, 'k', 1, 'x', $3)",
+            &[&space, &task, &copy],
+        )
+        .await
+        .unwrap();
+        db.execute("update spaces set seq = 1 where id = $1", &[&space])
+            .await
+            .unwrap();
+    }
     // A file in a list of ann's goes with it; one in carol's list stays.
     let stored = [(alone, Uuid::from_u128(9)), (carols, Uuid::from_u128(10))];
     for (space, id) in stored {
@@ -1659,6 +1674,11 @@ with_db!(deleting_the_account, async |url: String| {
     );
     assert!(!on_disk(stored[0]) && on_disk(stored[1]));
     assert_eq!(left("select 1 from billing_accounts").await, 0);
+    // The copy comes to bob's devices, which have read his list.
+    assert_eq!(
+        left("select 1 from records where seq = 2 and shadowed").await,
+        1
+    );
     // Carol's list and the one handed over: ann left them, so their keys are made again.
     let rekey = db
         .query_one(

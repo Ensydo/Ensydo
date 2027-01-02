@@ -18,7 +18,7 @@ mod api_keys;
 mod auth;
 mod billing;
 mod calendar;
-mod changes;
+pub(crate) mod changes;
 mod checks;
 mod client;
 mod feedback;

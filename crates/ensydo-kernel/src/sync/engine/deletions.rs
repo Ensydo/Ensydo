@@ -195,6 +195,20 @@ impl QueuedPurge {
     }
 }
 
+/// A stored queue as `f` changes it; none where that changes nothing. (Apart from
+/// [`SyncEngine::update_queue`], so it's compiled once for each kind of queue, not for each `f`.)
+fn changed_queue<Q: Serialize + DeserializeOwned>(
+    saved: Option<&str>,
+    f: &mut dyn FnMut(Vec<Q>) -> Vec<Q>,
+) -> Result<Option<String>> {
+    let list = match saved {
+        Some(s) if !s.is_empty() => serde_json::from_str(s)?,
+        _ => Vec::new(),
+    };
+    let next = serde_json::to_string(&f(list))?;
+    Ok((next != saved.unwrap_or("[]")).then_some(next))
+}
+
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `purge`: deletes records for good, here now, elsewhere with the next sync. Wins over
     /// concurrent edits, unless they're a move's (`copied`: the records as the move copied them):
@@ -308,7 +322,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // had (a move's copy whose write failed), and that one is to come in.
         self.st()
             .purged_here
-            .extend(records.iter().map(|r| r.id.clone()));
+            .extend(records.iter().map(|r| (r.id.clone(), r.space_id.clone())));
+        self.st().none_freed = false;
         // As copied, not as now: a sync may have merged in more since, which the copy doesn't have.
         let going: BTreeSet<&String> = ids.iter().collect_set();
         let moved: IndexMap<String, &LocalRecord> = copied
@@ -760,24 +775,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.storage
             .update_meta(key, &mut |saved: Option<String>| {
                 failed = None;
-                let list = match saved.as_deref() {
-                    Some(s) if !s.is_empty() => match serde_json::from_str::<Vec<Q>>(s) {
-                        Ok(list) => list,
-                        Err(e) => {
-                            failed = Some(e.into());
-                            return None;
-                        }
-                    },
-                    _ => Vec::new(),
-                };
-                let next = match serde_json::to_string(&f(list)) {
-                    Ok(next) => next,
-                    Err(e) => {
-                        failed = Some(e.into());
-                        return None;
-                    }
-                };
-                (next != saved.as_deref().unwrap_or("[]")).then_some(next)
+                changed_queue(saved.as_deref(), &mut f).unwrap_or_else(|e| {
+                    failed = Some(e);
+                    None
+                })
             })
             .await?;
         failed.map_or(Ok(()), Err)
@@ -977,7 +978,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.st().start_over.extend(spaces.iter().cloned());
         self.refetch(&spaces.into_iter().collect::<Vec<_>>())
             .await?;
-        self.st().purged_here.retain(|id| !stay.contains_key(id));
+        self.st().purged_here.retain(|id, _| !stay.contains_key(id));
         self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
             list.into_iter()
                 .filter(|b| !stay.contains_key(&b.id))
@@ -1023,6 +1024,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if purged.is_empty() {
             return Ok(Vec::new());
         }
+        self.st().none_freed = false;
         let mut had = Vec::new();
         let mut records = Vec::new();
         // Moved here too, and gone where it was: another device moved it, maybe to the same list

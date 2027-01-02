@@ -256,6 +256,10 @@ pub struct CrowdedOut {
     pub held: String,
     /// The space whose records were left out.
     pub space: String,
+    /// Which, by ID: pulled again once one of them is free here (`let_in_freed`). None where an
+    /// older version of the app noted it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ids: Vec<String>,
 }
 
 /// `MoveBase`: a record a move here copied and purged, as it was then, and its server version.
@@ -426,14 +430,19 @@ pub(crate) struct State {
     pub pushed_away: Vec<(PurgedRecord, u64)>,
     /// How often giving a file to one of those failed and ended a sync.
     pub file_trouble: u8,
-    pub purged_here: BTreeSet<String>,
+    /// Purged by this engine, until the server has it, with the space each was in.
+    pub purged_here: BTreeMap<String, String>,
     /// Lists the pull under way is to be followed by one from the start for (`stay_unmoved`):
     /// the cursors its pages bring don't count for them.
     pub start_over: BTreeSet<String>,
     /// The drafts being restored ([`crate::repo::drafts::restore_draft`]).
     pub restoring: BTreeSet<String>,
-    /// What the merge under way left out ([`CrowdedOut`]), not stored yet.
-    pub crowded_out: BTreeSet<CrowdedOut>,
+    /// What the merge under way left out, not stored yet: the space that has the ID here, the one
+    /// it was left out of, and the ID ([`CrowdedOut`]).
+    pub crowded_out: BTreeSet<(String, String, String)>,
+    /// Nothing went since this device last looked whether what was left out fits now
+    /// (`let_in_freed`).
+    pub none_freed: bool,
     pub pulled: PullStats,
     /// The description being typed ([`SyncEngine::typed_over`]).
     pub typing: typing::Typing,
@@ -563,6 +572,9 @@ pub mod meta {
     pub const RESTORED: &str = "restored";
     /// Spaces with records left out because another space here has their IDs (`CrowdedOut`).
     pub const CROWDED_OUT: &str = "crowdedOut";
+    /// Whether this device pulled its lists once more for what versions from before
+    /// [`CrowdedOut::ids`] left out.
+    pub const LEFT_OUT_PULLED: &str = "leftOutPulled";
     /// `META_CLOCK`
     pub const CLOCK: &str = "clock";
     /// `META_SCHEMA`

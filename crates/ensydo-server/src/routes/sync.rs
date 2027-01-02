@@ -390,7 +390,7 @@ async fn push(
             req.records.retain(|r| !paused.contains(&r.space_id));
         }
     }
-    let res = match sync::push(
+    let sync::PushDone { res, raised } = match sync::push(
         &mut db,
         user,
         Some(&caller.token),
@@ -400,11 +400,11 @@ async fn push(
     )
     .await
     {
-        Ok(mut res) => {
+        Ok(mut done) => {
             if !paused.is_empty() {
-                res.paused = Some(paused);
+                done.res.paused = Some(paused);
             }
-            res
+            done
         }
         Err(SyncError::Rejected { status, message }) => return Ok(json_error(status, &message)),
         Err(SyncError::Api(err)) => return Err(err),
@@ -431,6 +431,7 @@ async fn push(
         let ids: Vec<Uuid> = spaces
             .iter()
             .filter_map(|s| Uuid::parse_str(s).ok())
+            .chain(raised)
             .collect();
         let members = sync::members_of(&**db, &ids).await?;
         let mut users = vec![user.to_string()];

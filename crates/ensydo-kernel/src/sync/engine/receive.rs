@@ -191,6 +191,14 @@ pub(crate) struct Ticked {
     pub unread: IndexSet<String>,
 }
 
+/// The queued purges: each ID with the space it's deleted from.
+fn purges_by_id(queue: Vec<QueuedPurge>) -> BTreeMap<String, String> {
+    queue
+        .into_iter()
+        .map(|p| (p.purge.id, p.purge.space_id))
+        .collect_map()
+}
+
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `hold` (in `mergeStored`): waits for the shell's `beforeMerge`, and counts how long.
     ///
@@ -264,8 +272,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     displaced.shift_remove(id);
                     // Purged here since this pull's records came (receive looked for queued purges
                     // before)
-                    if cur.is_none() && self.st().purged_here.contains(id) {
-                        purged.insert(id.to_owned());
+                    let here = self.st().purged_here.get(id).cloned();
+                    if let Some(space) = here.filter(|_| cur.is_none()) {
+                        if space == r.space_id {
+                            purged.insert(id.to_owned());
+                        } else {
+                            self.leave_out(&space, &r.space_id, id);
+                        }
                         return Ok(None);
                     }
                     // Another tab pulls into the same storage: it noted this one, this engine
@@ -431,11 +444,108 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             return Ok(());
         }
         self.update_queue::<CrowdedOut>(meta::CROWDED_OUT, |mut all| {
-            let more: Vec<_> = new.iter().filter(|c| !all.contains(c)).cloned().collect();
-            all.extend(more);
+            for (held, space, id) in &new {
+                match all
+                    .iter_mut()
+                    .find(|c| c.held == *held && c.space == *space)
+                {
+                    Some(c) if c.ids.contains(id) => {}
+                    Some(c) => c.ids.push(id.clone()),
+                    None => all.push(CrowdedOut {
+                        held: held.clone(),
+                        space: space.clone(),
+                        ids: vec![id.clone()],
+                    }),
+                }
+            }
             all
         })
         .await
+    }
+
+    /// Leaves out what the server has as `id` in `space`, as `held` has that ID here (or had, and
+    /// its deletion is still to go out).
+    fn leave_out(&self, held: &str, space: &str, id: &str) {
+        let left = (held.to_owned(), space.to_owned(), id.to_owned());
+        self.st().crowded_out.insert(left);
+    }
+
+    /// Single records went (deleted for good, moved): where another list's record had to give way to
+    /// one of them, that list is pulled again from the start, within this sync. Whether any was.
+    /// Each ID once, until it's left out again, so nobody who takes others' IDs keeps a device
+    /// pulling.
+    pub(super) async fn let_in_freed(&self) -> Result<bool> {
+        if std::mem::replace(&mut self.st().none_freed, true) {
+            return Ok(false);
+        }
+        let all = self.queue::<CrowdedOut>(meta::CROWDED_OUT).await?;
+        let ids: Vec<String> = all.iter().flat_map(|c| c.ids.iter().cloned()).collect();
+        if ids.is_empty() {
+            return Ok(false);
+        }
+        let here: BTreeMap<String, String> = self
+            .storage
+            .get_many(&ids)
+            .await?
+            .into_iter()
+            .flatten()
+            .map(|r| (r.id, r.space_id))
+            .collect_map();
+        // (Read after what's here: a purge is queued before its record goes.)
+        let mut going = purges_by_id(self.queue(meta::PURGES).await?);
+        going.extend(self.st().purged_here.clone());
+        let waits = |held: &String, id: &String| match here.get(id) {
+            Some(space) => space == held,
+            None => going.contains_key(id),
+        };
+        let again: BTreeSet<String> = all
+            .iter()
+            .filter(|c| {
+                let free = |id: &String| !waits(&c.held, id) && here.get(id) != Some(&c.space);
+                c.ids.iter().any(free)
+            })
+            .map(|c| c.space.clone())
+            .collect_set();
+        // Still to go out, or to get a new ID (`revive`): looked at again then.
+        if ids.iter().any(|id| going.contains_key(id)) || !self.st().to_revive.is_empty() {
+            self.st().none_freed = false;
+        }
+        // First, so that a sync that ends in between still pulls them.
+        if !again.is_empty() {
+            self.refetch(&again.iter().cloned().collect::<Vec<_>>())
+                .await?;
+        }
+        self.update_queue::<CrowdedOut>(meta::CROWDED_OUT, |mut list| {
+            for c in &mut list {
+                let was = all.iter().find(|w| w.held == c.held && w.space == c.space);
+                let looked = was.map_or(&[][..], |w| &w.ids);
+                c.ids
+                    .retain(|id| !looked.contains(id) || waits(&c.held, id));
+            }
+            list
+        })
+        .await?;
+        Ok(!again.is_empty())
+    }
+
+    /// Once for each device that synced before this version: its lists are pulled again from the
+    /// start, for what was left out there without a note of it ([`CrowdedOut::ids`]).
+    pub(super) async fn pull_left_out(&self) -> Result<()> {
+        let done = self.storage.get_meta(meta::LEFT_OUT_PULLED).await?;
+        if done.is_some_and(|s| !s.is_empty()) {
+            return Ok(());
+        }
+        let cursors = self.cursors().await?;
+        let lists: Vec<String> = cursors
+            .keys()
+            .filter(|id| **id != self.personal_space())
+            .cloned()
+            .collect();
+        if !lists.is_empty() {
+            self.refetch(&lists).await?;
+        }
+        self.storage.set_meta(meta::LEFT_OUT_PULLED, "1").await?;
+        Ok(())
     }
 
     /// The space `gone` isn't here any more: those whose records had to give way to its own are
@@ -597,12 +707,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             records.iter().partition(|r| r.key_id == "master");
         ordered.extend(others);
         self.leave_ticked(records).await?;
-        let purging: BTreeSet<String> = self
-            .queue::<QueuedPurge>(meta::PURGES)
-            .await?
-            .into_iter()
-            .map(|p| p.purge.id)
-            .collect_set();
+        let purging = purges_by_id(self.queue(meta::PURGES).await?);
         let deleting: BTreeSet<String> = self
             .queue::<String>(meta::SPACE_DELETES)
             .await?
@@ -612,17 +717,24 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let wanted: Vec<&ServerRecord> = ordered
             .iter()
             .copied()
-            .filter(|r| !purging.contains(&r.id) && !deleting.contains(&r.space_id))
+            .filter(|r| !purging.contains_key(&r.id) && !deleting.contains(&r.space_id))
             .collect();
         // (`&& r.ciphertext`: a Uint8Array is truthy even when empty, and a record here always
         // has one.)
         let purged_ones: Vec<ServerRecord> = ordered
             .iter()
             .copied()
-            .filter(|r| purging.contains(&r.id))
+            .filter(|r| purging.contains_key(&r.id))
             .cloned()
             .collect();
         self.keep_for_moved(&purged_ones).await?;
+        // Another list's record under that ID isn't what was deleted: it's for once that's gone.
+        for r in &purged_ones {
+            if let Some(held) = purging.get(&r.id).filter(|s| **s != r.space_id) {
+                self.leave_out(held, &r.space_id, &r.id);
+            }
+        }
+        self.note_crowded_out().await?;
         // Written per group (a big one in parts, mergeStored), not per record: each write makes
         // the app re-read what it changed. Key records first: the others are decrypted with the
         // keys in them.
@@ -640,15 +752,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     async fn drop_purged_meanwhile(
         &self,
         received: &[&ServerRecord],
-        purging: &BTreeSet<String>,
+        purging: &BTreeMap<String, String>,
     ) -> Result<()> {
-        let since: BTreeMap<String, String> = self
-            .queue::<QueuedPurge>(meta::PURGES)
-            .await?
-            .into_iter()
-            .map(|p| (p.purge.id, p.purge.space_id))
-            .filter(|(id, _)| !purging.contains(id))
-            .collect_map();
+        let mut since = purges_by_id(self.queue(meta::PURGES).await?);
+        since.retain(|id, _| !purging.contains_key(id));
         let late: BTreeMap<String, ServerRecord> = received
             .iter()
             .filter(|r| since.get(&r.id) == Some(&r.space_id))
@@ -727,7 +834,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 known.insert(r.id.clone(), r.seq);
             }
         }
-        self.st().purged_here.retain(|id| !stay.contains(id));
+        self.st().purged_here.retain(|id, _| !stay.contains(id));
         self.update_queue::<QueuedPurge>(meta::PURGES, |queue| {
             queue
                 .into_iter()
@@ -946,20 +1053,33 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             return Ok(());
         }
         let payloads = self.decrypt_all(records).await?;
-        let mut incoming: Ready = IndexMap::new();
+        // Two lists may have records under one ID (one is a restored copy of the other): the last one
+        // goes in first, as if the others came with a page of their own after it, so neither takes
+        // the other's place unnoticed.
+        let mut passes: Vec<Ready> = Vec::new();
         for (r, payload) in records.iter().zip(payloads) {
-            incoming.insert(r.id.clone(), ((*r).clone(), payload));
+            let mut next = Some(((*r).clone(), payload));
+            for pass in &mut passes {
+                let Some(entry) = next.take() else { break };
+                let space = entry.0.space_id.clone();
+                next = pass
+                    .insert(entry.0.id.clone(), entry)
+                    .filter(|(was, _)| was.space_id != space);
+            }
+            if let Some(entry) = next {
+                passes.push(Ready::from_iter([(entry.0.id.clone(), entry)]));
+            }
         }
-        let purged = self.merge_stored(&incoming).await?;
-        // A move here may have copied them: what's newer goes to the copy, as receive does.
-        if !purged.is_empty() {
-            let again: Vec<ServerRecord> = records
-                .iter()
-                .copied()
-                .filter(|r| purged.contains(&r.id))
-                .cloned()
-                .collect();
-            self.keep_for_moved(&again).await?;
+        for incoming in &passes {
+            let purged = self.merge_stored(incoming).await?;
+            // A move here may have copied them: what's newer goes to the copy, as receive does.
+            if !purged.is_empty() {
+                let again: Vec<ServerRecord> = purged
+                    .iter()
+                    .filter_map(|id| Some(incoming.get(id)?.0.clone()))
+                    .collect();
+                self.keep_for_moved(&again).await?;
+            }
         }
         self.save_clock().await
     }
@@ -1278,6 +1398,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     r.id
                 ));
                 *gave_way = Some(c.clone());
+                self.leave_out(personal, &c.space_id, &c.id);
                 cur = None;
             } else if c.space_id == personal && c.payload.is_none() && payload.is_some() {
                 // The other way round: the personal one came first and couldn't be read yet.
@@ -1290,10 +1411,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     "record {} exists in two spaces, ignoring the copy in {}",
                     r.id, r.space_id
                 ));
-                self.st().crowded_out.insert(CrowdedOut {
-                    held: c.space_id.clone(),
-                    space: r.space_id.clone(),
-                });
+                self.leave_out(&c.space_id, &r.space_id, &r.id);
                 return Ok(None);
             }
         }

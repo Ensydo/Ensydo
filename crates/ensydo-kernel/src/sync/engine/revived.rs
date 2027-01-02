@@ -291,7 +291,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         })
         .await?;
         let mut st = self.st();
-        st.purged_here.retain(|id| !ids.contains(id));
+        st.purged_here.retain(|id, _| !ids.contains(id));
         st.refused_purges.retain(|id, _| !ids.contains(id));
         Ok(())
     }

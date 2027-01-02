@@ -325,7 +325,9 @@ impl World {
         quota: &RecordQuota,
         lists: u64,
     ) -> Result<PushResponse, SyncError> {
-        let res = push(&mut self.db, id(user), None, &req, quota, lists).await;
+        let res = push(&mut self.db, id(user), None, &req, quota, lists)
+            .await
+            .map(|done| done.res);
         bystanders::stay_unseen("push", &format!("{res:?}"));
         res
     }
@@ -832,7 +834,75 @@ with_db!(
         assert_eq!(milk(&w, "ann").await, real);
         let both = vec![purge("trip", "milk", None), purge("shop", "milk", None)];
         w.push("ann", a_push(vec![], both, &[])).await;
-        assert_eq!(milk(&w, "ann").await, ["den milk 3 copy"]);
+        assert_eq!(milk(&w, "ann").await, ["den milk 5 copy"]);
+    }
+);
+
+with_db!(
+    the_copy_comes_once_the_record_before_it_is_gone,
+    async |mut w: World| {
+        // Ann has read everything: what comes to her from here on is new to her.
+        let news = async |w: &World, since: &[(&str, u64)]| -> Vec<String> {
+            let all = shown(&w.pull("ann", since, None).await.records);
+            all.into_iter().filter(|r| r.ends_with(" copy")).collect()
+        };
+        let copy = put("den", "milk", "copy", 0);
+        w.push("bob", a_push(vec![copy], vec![], &[])).await;
+        let read = [("den", 3)];
+        assert_eq!(news(&w, &[]).await, Vec::<String>::new());
+
+        // Someone who may not delete the one before it moves nothing.
+        let (_, changed) = w
+            .push(
+                "vic",
+                a_push(vec![], vec![purge("trip", "milk", None)], &[]),
+            )
+            .await;
+        assert_eq!(changed, NOTHING);
+        // Nor does a deletion that's refused: the task changed since, or the list isn't theirs.
+        for (purges, lists) in [
+            (vec![purge("trip", "milk", Some(0))], &[][..]),
+            (vec![], &["trip"][..]),
+        ] {
+            let before = w.lines().await;
+            let (req, quota) = (a_push(vec![], purges, lists), RecordQuota::default());
+            let done = push(&mut w.db, id("bob"), None, &req, &quota, LISTS).await;
+            let done = done.unwrap();
+            assert!(
+                done.raised.is_empty() && done.res.purged.is_empty(),
+                "{done:?}"
+            );
+            let changed = w.changed_since(before).await;
+            assert!(!changed.iter().any(|l| l.contains("den")), "{changed:?}");
+        }
+        // Eve is in none of these lists: a copy in hers was never held back from anyone.
+        w.sql(&format!(
+            "insert into records (space_id, id, key_id, seq, ciphertext, shadowed)
+               values ('{0}', '{1}', 'k', 2, 'copy', true);
+             update spaces set seq = 2 where id = '{0}'",
+            id("eves"),
+            id("milk")
+        ))
+        .await;
+        // Milk is in two lists before this one: the copy comes when neither has it any more, also
+        // when both were deleted at once and one of them was refused.
+        for purges in [
+            vec![purge("trip", "milk", None), purge("shop", "milk", Some(0))],
+            vec![purge("shop", "milk", None)],
+        ] {
+            assert_eq!(news(&w, &read).await, Vec::<String>::new());
+            let (res, _) = w.push("ann", a_push(vec![], purges, &[])).await;
+            assert_eq!(res.purged.len(), 1);
+        }
+        let came = news(&w, &read).await;
+        assert!(
+            matches!(came.as_slice(), [one] if one.starts_with("den milk ")),
+            "{came:?}"
+        );
+        let lines = w.lines().await;
+        for same in ["eves milk 2 copy (shadowed)", "list: eves at 2"] {
+            assert!(lines.iter().any(|l| l == same), "{lines:?}");
+        }
     }
 );
 

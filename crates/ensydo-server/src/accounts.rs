@@ -13,6 +13,7 @@ use crate::billing_providers::{StillBilling, still_billing, stop_billing};
 use crate::error::ApiError;
 use crate::http::AppState;
 use crate::storage::Store;
+use crate::sync::{self, Going};
 
 /// What happens to a list the person owns that others are in: handed to `to` (a person in the
 /// list), or deleted for everyone when `to` is `None`: `ListChoice`.
@@ -270,6 +271,20 @@ async fn delete_in(
         ..Deleted::default()
     };
     let mut stored = StoredFiles::new();
+    // Every list this writes to, in the one order pushes take them in.
+    let lists: Vec<Uuid> = tx
+        .query(
+            "select distinct space_id from space_members where user_id = any($1)",
+            &[&gone],
+        )
+        .await?
+        .iter()
+        .map(|r| r.get("space_id"))
+        .collect();
+    let held = sync::copies_of(tx, &lists, &[], Going::ForAll).await?;
+    sync::lock_with(tx, &lists, &held).await?;
+    let held: BTreeSet<(Uuid, Uuid)> = held.into_iter().collect();
+    let mut raised: Vec<Uuid> = Vec::new();
     let owned = tx
         .query(
             "select s.id, s.kind, m.user_id as owner from spaces s
@@ -346,6 +361,8 @@ async fn delete_in(
             .iter()
             .map(|r| (r.get::<_, Uuid>("space_id"), r.get::<_, Uuid>("id"))),
         );
+        let mut copies = sync::copies_of(tx, &[space], &[], Going::ForAll).await?;
+        copies.retain(|copy| held.contains(copy)); // their lists are locked
         tx.execute("delete from records where space_id = $1", &[&space])
             .await?;
         tx.execute("delete from space_members where space_id = $1", &[&space])
@@ -362,6 +379,17 @@ async fn delete_in(
         } else {
             tx.execute("delete from spaces where id = $1", &[&space])
                 .await?;
+        }
+        sync::send_copies(tx, &copies).await?;
+        raised.extend(sync::lists_of(&copies));
+    }
+
+    for user in sync::members_of(tx, &raised).await? {
+        if let Ok(user) = user.parse()
+            && !deleted.notify.contains(&user)
+            && !gone.contains(&user)
+        {
+            deleted.notify.push(user);
         }
     }
 

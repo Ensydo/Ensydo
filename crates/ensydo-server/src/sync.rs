@@ -1151,6 +1151,124 @@ fn add_once(list: &mut Vec<String>, item: &str) {
     }
 }
 
+/// Whose doing it is that records go, and for whom ([`copies_of`]).
+#[derive(Debug, Clone, Copy)]
+pub enum Going {
+    /// For everyone: the server's own doing (the trash, a deleted account).
+    ForAll,
+    /// For everyone, by this user: only what they may delete.
+    By(Uuid),
+    /// For this user alone: they are out of the list.
+    For(Uuid),
+}
+
+/// The copies (`records.shadowed`) held back behind records that are about to go: every record in
+/// `lists`, and these single `records` (space and ID). Only those in a list that someone in the
+/// first record's list is in too: from nobody else was the copy ever held back. Asked before
+/// anything is locked: the copies' lists are locked with the others, in one order ([`lock_with`]),
+/// and the copies sent once the first records are gone ([`send_copies`]). One pushed just between
+/// the two comes with its next change, or a pull from the start.
+///
+/// # Errors
+/// The database fails.
+pub async fn copies_of(
+    tx: &impl GenericClient,
+    lists: &[Uuid],
+    records: &[(Uuid, Uuid)],
+    going: Going,
+) -> Result<Vec<(Uuid, Uuid)>, ApiError> {
+    if lists.is_empty() && records.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (by, only) = match going {
+        Going::ForAll => (None, None),
+        Going::By(user) => (Some(user), None),
+        Going::For(user) => (None, Some(user)),
+    };
+    let (spaces, ids): (Vec<Uuid>, Vec<Uuid>) = records.iter().copied().unzip();
+    tx.query(COPIES, &[&lists, &spaces, &ids, &by, &only])
+        .await?
+        .iter()
+        .map(|r| Ok((r.try_get("space_id")?, r.try_get("id")?)))
+        .collect::<Result<_, tokio_postgres::Error>>()
+        .map_err(ApiError::from)
+}
+
+/// [`copies_of`]: by the primary key to the records, by `records_id` to the others of their IDs.
+pub const COPIES: &str = "
+    with first as (
+      select o.space_id, o.id from records o
+      where o.space_id = any($1) and not o.shadowed and o.ciphertext is not null
+      union
+      select o.space_id, o.id from unnest($2::uuid[], $3::uuid[]) as g (space_id, id)
+      join records o on o.space_id = g.space_id and o.id = g.id
+      where not o.shadowed and o.ciphertext is not null
+    )
+    select distinct c.space_id, c.id from first f
+    join records c on c.id = f.id and c.shadowed and c.ciphertext is not null
+    where exists (
+        select 1 from space_members a
+        join space_members b on b.user_id = a.user_id and b.space_id = c.space_id
+        where a.space_id = f.space_id and ($5::uuid is null or a.user_id = $5))
+      and ($4::uuid is null or exists (
+        select 1 from space_members m
+        where m.space_id = f.space_id and m.user_id = $4 and m.role in ('owner', 'editor')))";
+
+/// Locks `spaces` and those of `copies`, all in one go.
+///
+/// # Errors
+/// The database fails.
+pub async fn lock_with(
+    tx: &impl GenericClient,
+    spaces: &[Uuid],
+    copies: &[(Uuid, Uuid)],
+) -> Result<(), ApiError> {
+    let all: BTreeSet<Uuid> = spaces
+        .iter()
+        .copied()
+        .chain(copies.iter().map(|(space, _)| *space))
+        .collect();
+    lock_spaces(tx, &Vec::from_iter(all)).await
+}
+
+/// The lists these copies are in, each once: whose members to tell.
+pub fn lists_of(copies: &[(Uuid, Uuid)]) -> Vec<Uuid> {
+    let spaces: BTreeSet<Uuid> = copies.iter().map(|(space, _)| *space).collect();
+    spaces.into_iter().collect()
+}
+
+/// Gives these copies the next seqs of their spaces, unchanged otherwise: who had the original was
+/// never sent the copy, and has read past it. A caller that counts a space's seqs itself has written
+/// them before.
+///
+/// # Errors
+/// The database fails.
+pub async fn send_copies(tx: &impl GenericClient, copies: &[(Uuid, Uuid)]) -> Result<(), ApiError> {
+    if copies.is_empty() {
+        return Ok(());
+    }
+    let (spaces, ids): (Vec<Uuid>, Vec<Uuid>) = copies.iter().copied().unzip();
+    tx.execute(
+        "with due as (
+           select r.space_id, r.id, row_number() over (partition by r.space_id order by r.seq) as n
+           from unnest($1::uuid[], $2::uuid[]) as c (space_id, id)
+           join records r on r.space_id = c.space_id and r.id = c.id
+           where r.ciphertext is not null
+         ), counted as (
+           update spaces s set seq = s.seq + d.n
+           from (select space_id, count(*) as n from due group by space_id) d
+           where s.id = d.space_id
+           returning s.id, s.seq - d.n as before
+         )
+         update records r set seq = counted.before + due.n
+         from due join counted on counted.id = due.space_id
+         where r.space_id = due.space_id and r.id = due.id",
+        &[&spaces, &ids],
+    )
+    .await?;
+    Ok(())
+}
+
 /// Locks these spaces for this transaction, sorted so two can't deadlock. A statement of its own:
 /// roles read by the next one are those after whoever held the lock before (a removal), where a
 /// join that waits for the lock itself would still see the roles from before.
@@ -1175,14 +1293,24 @@ pub async fn push(
     req: &PushRequest,
     quota: &RecordQuota,
     max_lists: u64,
-) -> Result<PushResponse, SyncError> {
+) -> Result<PushDone, SyncError> {
     let tx = db.transaction().await?;
-    let res = push_in(&tx, user, req, quota, max_lists).await?;
+    let (res, raised) = push_in(&tx, user, req, quota, max_lists).await?;
     if let (Some(token), Some(push_id)) = (token, &req.push_id) {
         note_push(&*tx, token, push_id, &res.accepted).await?;
     }
     tx.commit().await?;
-    Ok(res)
+    Ok(PushDone { res, raised })
+}
+
+/// What a push did ([`push`]).
+#[derive(Debug, Clone)]
+pub struct PushDone {
+    /// The answer to the device.
+    pub res: PushResponse,
+    /// Other lists where copies came in the place of what it deleted ([`send_copies`]): their
+    /// members are to be told.
+    pub raised: Vec<Uuid>,
 }
 
 /// A session's place in `last_pushes` for a space: not the session's ID nor the hash its row has,
@@ -1310,7 +1438,7 @@ async fn push_in(
     req: &PushRequest,
     quota: &RecordQuota,
     max_lists: u64,
-) -> Result<PushResponse, SyncError> {
+) -> Result<(PushResponse, Vec<Uuid>), SyncError> {
     let records = &req.records;
     let purges = &req.purges;
     let delete_spaces = &req.delete_spaces;
@@ -1321,7 +1449,7 @@ async fn push_in(
         .chain(delete_spaces.iter())
         .collect();
     if space_ids.is_empty() {
-        return Ok(PushResponse {
+        let nothing = PushResponse {
             accepted: vec![],
             conflicts: vec![],
             purged: vec![],
@@ -1329,7 +1457,8 @@ async fn push_in(
             refused: Some(vec![]),
             full: None,
             paused: None,
-        });
+        };
+        return Ok((nothing, vec![]));
     }
     // New lists, within the number one account may own.
     let mut record_spaces = Vec::new();
@@ -1342,7 +1471,12 @@ async fn push_in(
     // Serialise writes per space, so seq order equals commit order within a space. Sorted, so
     // two pushes touching the same spaces can't deadlock.
     let ids = uuids(space_ids.iter().copied())?;
-    lock_spaces(&**tx, &ids).await?;
+    let going = purges
+        .iter()
+        .map(|p| Ok((uuid(&p.space_id)?, uuid(&p.id)?)))
+        .collect::<Result<Vec<_>, SyncError>>()?;
+    let mut copies = copies_of(&**tx, &uuids(delete_spaces)?, &going, Going::By(user)).await?;
+    lock_with(&**tx, &ids, &copies).await?;
     let rows = tx
         .query(
             "select s.id, s.kind, s.deleted_at is not null as deleted, m.role, s.seq from spaces s
@@ -1692,6 +1826,14 @@ async fn push_in(
             .await?;
         }
     }
+    // Only for what really went: a deletion may have been refused.
+    if !copies.is_empty() {
+        let still = copies_of(&**tx, &uuids(delete_spaces)?, &going, Going::By(user)).await?;
+        let still: BTreeSet<(Uuid, Uuid)> = still.into_iter().collect();
+        copies.retain(|copy| !still.contains(copy));
+    }
+    send_copies(&**tx, &copies).await?;
+    let raised = lists_of(&copies);
     let mut deleted_spaces = Vec::new();
     for id in delete_spaces {
         if !refused.contains(id) {
@@ -1704,7 +1846,7 @@ async fn push_in(
         }
     }
     newer_rows.extend(newer(&**tx, &conflicts, MAX_PULL_BYTES).await?);
-    Ok(PushResponse {
+    let res = PushResponse {
         accepted,
         conflicts: newer_rows,
         purged,
@@ -1712,7 +1854,8 @@ async fn push_in(
         refused: Some(refused),
         full: (!full.is_empty()).then_some(full),
         paused: None,
-    })
+    };
+    Ok((res, raised))
 }
 
 /// `fullSpaces`: of the spaces records are pushed into, the ones whose new records and growth

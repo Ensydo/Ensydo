@@ -195,9 +195,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // Before the pull, which may bring that such a list is gone. It only tidies up: where the
         // device refuses it (it's full), it's left for the next sync.
         let _ = self.unmark_viewed().await;
+        self.pull_left_out().await?;
         let mut restarts = 0;
         let mut revivals = 0;
         let mut looks = 0;
+        let mut let_ins = 0;
         let mut inbox_named = false;
         loop {
             self.st().again = false;
@@ -246,6 +248,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if self.st().to_revive.len() > waiting && revivals < MAX_REVIVAL_ROUNDS {
                 revivals += 1;
                 self.st().again = true;
+            }
+            if let_ins < MAX_LOOKS && self.let_in_freed().await? {
+                let_ins += 1;
             }
             if !self.st().again {
                 break;

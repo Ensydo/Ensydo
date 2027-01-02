@@ -1366,6 +1366,7 @@ with_db!(
             push(&mut db, user, None, &req, &Default::default(), 100)
                 .await
                 .unwrap_or_else(|_| panic!("push"))
+                .res
         };
         sent(ann.id, request(vec![record(list), record(task)], &[])).await;
         // The editor's purge takes the task; the list is refused, so their app fetches it again.
@@ -1419,7 +1420,8 @@ with_db!(
             };
             let res = push(&mut db, user, None, &req, &Default::default(), 100)
                 .await
-                .unwrap_or_else(|_| panic!("push"));
+                .unwrap_or_else(|_| panic!("push"))
+                .res;
             let mut days = [0; 2];
             for (day, id) in days.iter_mut().zip([list, task]) {
                 *day = db
@@ -4703,6 +4705,90 @@ with_db!(
         assert!(page.purged.iter().any(gone));
         // The app may leave its Trash to this server.
         assert_eq!(page.trash, Some(true));
+    }
+);
+
+with_db!(
+    who_gets_a_copy_in_the_place_of_what_went_is_told,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let (cy, eve) = (w.user("cy").await, w.user("eve").await);
+        let (first, second, eves) = (w.list(&ann).await, w.list(&bob).await, w.list(&eve).await);
+        // Bob is in both lists, cy only in the one with the copies.
+        for (owner, list, to) in [(&ann, first, &bob), (&bob, second, &cy)] {
+            w.invite(owner, list, to, None).await;
+            w.join(to, list).await;
+        }
+        let db = w.pool.get().await.unwrap();
+        let (purged, left) = (new_id(), new_id());
+        for list in [first, second, eves] {
+            for (id, seq) in [(purged, 1_i64), (left, 2)] {
+                db.execute(
+                    "insert into records (space_id, id, key_id, seq, ciphertext, shadowed)
+                     values ($1, $2, 'k', $3, 'x', $4)",
+                    &[&list, &id, &seq, &(list != first)],
+                )
+                .await
+                .unwrap();
+            }
+            db.execute("update spaces set seq = 2 where id = $1", &[&list])
+                .await
+                .unwrap();
+        }
+        let seqs = async || -> Vec<i64> {
+            let sql = "select seq from spaces where id = $1";
+            let mut seqs = Vec::new();
+            for list in [first, second, eves] {
+                seqs.push(db.query_one(sql, &[&list]).await.unwrap().get(0));
+            }
+            seqs
+        };
+        let app = |u: &User| w.state.feed.subscribe(&u.sid, None);
+        let (cys, eves_app) = (app(&cy), app(&eve));
+
+        let body = |purges: &[(Uuid, Option<u64>)], lists: Vec<String>| {
+            let purge = |&(id, base_seq): &(Uuid, Option<u64>)| Purge {
+                space_id: first.to_string(),
+                id: id.to_string(),
+                base_seq,
+            };
+            encode_wire(&PushRequest {
+                push_id: None,
+                protocol: Some(SYNC_PROTOCOL),
+                records: vec![],
+                purges: purges.iter().map(purge).collect(),
+                delete_spaces: lists,
+            })
+            .unwrap()
+        };
+        // Refused (changed since; not bob's list): the second list isn't touched, nobody there
+        // hears of it.
+        for refused in [
+            body(&[(left, Some(1))], vec![]),
+            body(&[], vec![first.to_string()]),
+        ] {
+            let res: PushResponse = sync(&w, &bob, "/api/sync/push", refused).await;
+            assert!(res.purged.is_empty());
+        }
+        let heard = tokio::time::timeout(Duration::from_millis(500), cys.events.next()).await;
+        assert!(heard.is_err(), "{heard:?}");
+        assert_eq!(seqs().await[1..], [2, 2]);
+        let res: PushResponse =
+            sync(&w, &ann, "/api/sync/push", body(&[(purged, None)], vec![])).await;
+        assert_eq!(res.purged.len(), 1);
+        let heard = tokio::time::timeout(Duration::from_secs(5), cys.events.next()).await;
+        assert_eq!(heard.unwrap(), ensydo_server::feed::FeedEvent::Sync);
+        assert!(eves_app.events.take().is_none());
+        assert_eq!(seqs().await[1..], [3, 2]);
+
+        // Bob leaves the first list: what was held back from him behind it comes too.
+        let bobs = app(&bob);
+        let out = member_path(first, bob.id);
+        let out = w.call(&bob, "DELETE", &out, None).await;
+        assert_eq!(out.status, StatusCode::NO_CONTENT);
+        assert!(bobs.events.take().is_some());
+        assert_eq!(seqs().await[1..], [4, 2]);
     }
 );
 
