@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use axum::body::Body;
 use deadpool_postgres::{Object, Pool};
+use futures_util::StreamExt as _;
 use http::StatusCode;
 use http_body_util::BodyExt;
 use tokio::io::AsyncWriteExt;
@@ -23,7 +24,7 @@ use uuid::Uuid;
 
 use crate::config::FilesConfig;
 use crate::error::ApiError;
-use crate::storage::{Store, StoredFile, partial_of, remove};
+use crate::storage::{LOOK_TIMEOUT, Store, StoredFile, partial_of, remove};
 
 /// How many files without an item [`clean_up_files`] looks up at a time.
 const CLEANUP_BATCH: i64 = 500;
@@ -453,6 +454,9 @@ pub struct Upload {
 /// the same ID. Of two uploads of one ID at once, the second write wins the file and the first
 /// the row: both are the same file.
 ///
+/// A delete cut off between the store and its row does leave such a row: the file is stored again
+/// under it.
+///
 /// The body comes at the client's pace, so no database connection is held while it's read (as
 /// across argon2), nor while it waits for its turn: an account has at most [`MAX_UPLOADS`]
 /// running. One that waited or stalled too long gets a 503, after which every app keeps the file
@@ -485,10 +489,13 @@ pub async fn put_file(pool: &Pool, files: &Files, req: Upload, body: Body) -> Re
     };
     // Again, now that it's here: they may have left the list meanwhile, or the file came another
     // way, and the store would overwrite it.
-    if let Err(err) = may_put(pool, files, &req, size).await {
-        remove(&partial).await;
-        return Err(err);
-    }
+    let lost = match may_put(pool, files, &req, size).await {
+        Ok(lost) => lost,
+        Err(err) => {
+            remove(&partial).await;
+            return Err(err);
+        }
+    };
     if let Err(err) = files.store.put(req.space, req.id, &partial, size).await {
         remove(&partial).await;
         return Err(err);
@@ -501,29 +508,54 @@ pub async fn put_file(pool: &Pool, files: &Files, req: Upload, body: Body) -> Re
         size,
     };
     // Another upload of this ID was recorded meanwhile: its row stays, and so does the file.
-    if !record_stored(pool, files, file).await? {
+    let added = record_stored(pool, files, file).await?;
+    if lost {
+        // Its row was there all along: deleted for another record meanwhile, the file may be gone
+        // again. The app keeps it then, and tries once more.
+        if !files.store.has(req.space, req.id).await? {
+            return Err(refused(StatusCode::SERVICE_UNAVAILABLE, "busy"));
+        }
+    } else if !added {
         return Err(refused(StatusCode::CONFLICT, "exists"));
     }
     Ok(())
 }
 
 /// Whether an upload of `size` bytes may be stored: the uploader writes to the list, the file
-/// isn't there yet and it fits the quota. On a connection of its own, given back at once.
-async fn may_put(pool: &Pool, files: &Files, req: &Upload, size: u64) -> Result<(), ApiError> {
+/// isn't there yet and it fits the quota. True when it has a row, but the store lost it. On
+/// connections of its own, given back at once; none is held while the store answers.
+async fn may_put(pool: &Pool, files: &Files, req: &Upload, size: u64) -> Result<bool, ApiError> {
     let mut db = pool.get().await?;
     may_add(&**db, req.space, req.user).await?;
-    if exists(&**db, req.space, req.id).await? {
+    let mut counted = None;
+    if let Some(row) = db
+        .query_opt(
+            "select size from files where space_id = $1 and id = $2",
+            &[&req.space, &req.id],
+        )
+        .await?
+    {
         // There already, perhaps for another record: it stands for this one too, as after a copy.
         let tx = db.transaction().await?;
         let claimed = claim(&*tx, req.space, req.id, req.item, false).await?;
         tx.commit().await?;
         // Unless it was being deleted, which `claim` waited for: then it's stored anew.
         if claimed.is_some() {
-            return Err(refused(StatusCode::CONFLICT, "exists"));
+            drop(db);
+            if files.store.has(req.space, req.id).await? {
+                return Err(refused(StatusCode::CONFLICT, "exists"));
+            }
+            counted = Some(u64::try_from(row.try_get::<_, i64>("size")?).unwrap_or(0));
+            db = pool.get().await?;
         }
     }
     let holder = quota_holder(&**db, req.space, req.user).await?;
-    check_quota(&**db, files, holder, size).await
+    // A lost one counts already, and so fits whatever the quota is by now, unless it's larger.
+    let adding = size.saturating_sub(counted.unwrap_or(0));
+    if counted.is_none() || adding > 0 {
+        check_quota(&**db, files, holder, adding).await?;
+    }
+    Ok(counted.is_some())
 }
 
 /// Writes the body to `path`, stopping past `limit` bytes (`Err(None)`) or when nothing comes
@@ -596,20 +628,27 @@ pub async fn get_list_file(
     files.store.get(space, id).await?.ok_or_else(not_found)
 }
 
-/// `missingFiles`: of these files, the ones without a row in lists the user may add files to:
-/// what a device uploads again after a restored database.
+/// How many files [`missing_files`] asks the store about at once.
+const LOOKS: usize = 16;
+
+/// `missingFiles`: of these files, the ones that aren't there in lists the user may add files
+/// to: what a device uploads again after a restored database or backup. That's those without a
+/// row, and those whose row outlived the file (see [`put_file`]), so the store is asked about each,
+/// [`LOOKS`] at a time. One it can't say anything about counts as missing: the upload then does.
 ///
 /// # Errors
-/// The database fails.
+/// The database fails; `busy` when the store takes longer than [`LOOK_TIMEOUT`].
 pub async fn missing_files(
-    db: &impl GenericClient,
+    pool: &Pool,
+    files: &Files,
     user: Uuid,
-    files: &[(Uuid, Uuid)],
+    asked: &[(Uuid, Uuid)],
 ) -> Result<Vec<(Uuid, Uuid)>, ApiError> {
-    if files.is_empty() {
+    if asked.is_empty() {
         return Ok(vec![]);
     }
-    let mut spaces: Vec<Uuid> = files.iter().map(|f| f.0).collect();
+    let db = pool.get().await?;
+    let mut spaces: Vec<Uuid> = asked.iter().map(|f| f.0).collect();
     spaces.sort_unstable();
     spaces.dedup();
     let writable: Vec<Uuid> = db
@@ -623,7 +662,7 @@ pub async fn missing_files(
         .iter()
         .map(|r| r.try_get::<_, Uuid>("space_id"))
         .collect::<Result<_, _>>()?;
-    let asked: Vec<(Uuid, Uuid)> = files
+    let asked: Vec<(Uuid, Uuid)> = asked
         .iter()
         .filter(|f| writable.contains(&f.0))
         .copied()
@@ -641,7 +680,19 @@ pub async fn missing_files(
         .iter()
         .map(|r| Ok((r.try_get("space_id")?, r.try_get("id")?)))
         .collect::<Result<_, tokio_postgres::Error>>()?;
-    Ok(asked.into_iter().filter(|f| !have.contains(f)).collect())
+    // No connection is held while the store answers.
+    drop(db);
+    let look = futures_util::stream::iter(asked)
+        .map(async |f| {
+            let there = have.contains(&f) && files.store.has(f.0, f.1).await.unwrap_or(false);
+            (!there).then_some(f)
+        })
+        .buffered(LOOKS)
+        .filter_map(async |f| f)
+        .collect();
+    tokio::time::timeout(LOOK_TIMEOUT, look)
+        .await
+        .map_err(|_| refused(StatusCode::SERVICE_UNAVAILABLE, "busy"))
 }
 
 /// `deleteFile`: deletes a file (owners and editors), for the record `item`. While it stands for
@@ -781,25 +832,22 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
         // Another copy brought it just now: it stands for this item too.
         taken = take_row(&mut db, files, &req, size, back).await?;
     }
-    if taken == Some(true) {
+    if let Some(names) = taken {
         drop(db);
-        // The cleanup may have deleted the file and not got to its row (a stop, a lost answer):
-        // copied again, the row never points at a file that isn't there. A source that's gone
-        // leaves the one here as it is.
+        // The cleanup or a delete may have taken the file and not got to its row (a stop, a lost
+        // answer): copied again, the row never points at a file that isn't there. Of a row that
+        // goes on for its own item, only a lost file is copied.
+        if !names && files.store.has(req.space, req.id).await? {
+            return Ok(());
+        }
         let there = files
             .store
             .copy((req.from, req.source), (req.space, req.id))
             .await?;
-        // Of a record that goes on under another ID in its list (a restored one) the file itself
-        // stays where it is. If it's gone, so is its row, and the app uploads it again.
-        if !there && (req.from, req.source) == (req.space, req.id) {
-            pool.get()
-                .await?
-                .execute(
-                    "delete from files where space_id = $1 and id = $2 and item_id = $3",
-                    &[&req.space, &req.id, &req.item],
-                )
-                .await?;
+        // A source that's gone leaves the one here as it is. If there's none either (the source may
+        // be the file itself: a restored record goes on under another ID in its list), the row
+        // waits for the upload of a device that has the file ([`missing_files`] lists it).
+        if !there && !files.store.has(req.space, req.id).await? {
             return Err(not_found());
         }
         // Deleted while it was copied: the copy goes too.
@@ -807,9 +855,6 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
         if !there {
             files.store.delete(req.space, req.id).await?;
         }
-        return Ok(());
-    }
-    if taken.is_some() {
         return Ok(());
     }
     let holder = quota_holder(&**db, req.space, req.user).await?;
