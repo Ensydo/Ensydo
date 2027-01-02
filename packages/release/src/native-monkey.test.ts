@@ -559,3 +559,73 @@ except phone.Broken as why:
     expect(begins(1000)).toBe('red: the message about going back again stays');
   });
 });
+
+describe("a case's field left", () => {
+  /** What's open on the page afterwards, and what was done for it; `stuck`: the filter's × does nothing. */
+  const left = (open: string[], stuck = false) =>
+    python(
+      `
+import json, sys, types
+sys.path.insert(0, sys.argv[1])
+import phone, together
+on, stuck = json.loads(sys.argv[2])[0]
+now, did = 0.0, []
+
+def sleep(seconds):
+    global now
+    now += seconds
+phone.time = together.time = types.SimpleNamespace(monotonic=lambda: now, sleep=sleep)
+
+class Screen:
+    def find(self, tag):
+        return tag if tag.replace("-close", "-field") in on else None
+    def has(self, *tags):
+        return any(self.find(tag) for tag in tags)
+
+class Fake(phone.Phone):
+    def __init__(self):
+        pass
+    def look(self, idle=0):
+        sleep(0.4)
+        return Screen()
+    def hide_keyboard(self):
+        pass
+    def tap(self, what):
+        did.append(what)
+        if what == "filter-close" and not stuck:
+            on.remove("filter-field")
+    def key(self, key):
+        # (With the filter open a letter is typed into it.)
+        if "filter-field" in on:
+            did.append("typed")
+        else:
+            did.append("key")
+            on.remove("board")
+
+class Case(together.Together):
+    def __init__(self):
+        self.phone = Fake()
+    def go_home(self):
+        pass
+try:
+    Case().leave_field()
+    print("open:", *on, "did:", *did)
+except phone.Missed as why:
+    print("missed:", why)
+`,
+      [open, stuck],
+    );
+
+  it('leaves no filter open', () => {
+    expect(left([])).toBe('open: did:');
+    expect(left(['filter-field'])).toBe('open: did: filter-close');
+  });
+
+  it('clears the filter before the key that makes the board a list', () => {
+    expect(left(['board', 'filter-field'])).toBe('open: did: filter-close key');
+  });
+
+  it('says so when the filter stays', () => {
+    expect(left(['filter-field'], true)).toBe('missed: the list without its filter');
+  });
+});
