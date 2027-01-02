@@ -135,13 +135,16 @@ recorder=$!
 # What iOS says of the keyboard, and of a finger it lost (scripts/shots.sh, `listen`): kept when it's red.
 xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate '
   (process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard") OR
+  (process == "SpringBoard" AND eventMessage CONTAINS "timed out with") OR
   (process == "backboardd" AND eventMessage CONTAINS "canceling paths contacts")' \
   </dev/null >"$out/ios-says.txt" 2>&1 &
 listener=$!
 # For the count at the end, of green tests too (scripts/tally.py).
+: >"$out/tally.txt"
 note_test() {
   local test=${1#*Tests }
-  python3 scripts/tally.py note "${test%%]*}" "$out/tally.txt" || true
+  test=${test%%]*}
+  python3 scripts/tally.py note "$test" "$out/tally.txt" || echo "$test" >>"$out/tally.txt"
 }
 # As each test fails: when its field had the focus and lost it, and how long the app stood still. The
 # next test starts new logs.
@@ -183,7 +186,7 @@ crashes() {
 }
 kill "$listener" 2>/dev/null || true
 wait "$listener" 2>/dev/null || true
-python3 scripts/tally.py tell inspection "$out/tally.txt" "$out/ios-says.txt" || true
+python3 scripts/tally.py tell inspection "$out/tally.txt" "$out/ios-says.txt" || status=1
 if [ "$status" != 0 ]; then
   xcrun simctl spawn "$sim" log show --last 10m --style compact \
     --predicate 'process == "Ensydo" AND (messageType == error OR messageType == fault)' \

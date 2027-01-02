@@ -293,14 +293,16 @@ stop_recording() {
 }
 # What iOS says all the while about the keyboard and about dragging, kept when the run is red, with the
 # clock's times as in tests.log. The keyboard runs in a process of its own, and when the app's connection
-# to it breaks, iOS takes the focus from the field; druid lifts a row, drops it and gives up on an app
-# that doesn't answer. Listened to from the start: asking afterwards takes minutes, under the next test.
+# to it breaks, iOS takes the focus from the field: SpringBoard says it "timed out" when the app kept it
+# waiting for 5 s. druid lifts a row, drops it and gives up on an app that doesn't answer. Listened to
+# from the start: asking afterwards takes minutes, under the next test.
 # And when a finger goes away without being lifted: a test's finger is a device of its own, and once in a
 # while backboardd loses that device first. The app then gets a cancelled touch, and rightly does nothing.
 listener=
 listen() {
   xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate 'process == "druid" OR
     (process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard") OR
+    (process == "SpringBoard" AND eventMessage CONTAINS "timed out with") OR
     ((process == "Ensydo" OR process == "SpringBoard") AND
       (category CONTAINS[c] "drag" OR subsystem CONTAINS[c] "drag")) OR
     (process == "backboardd" AND (eventMessage CONTAINS "digitizer did disappear" OR
@@ -311,7 +313,7 @@ listen() {
 heard() {
   kill "$listener" 2>/dev/null || true
   wait "$listener" 2>/dev/null || true
-  python3 scripts/tally.py tell "$part" "$out/tally.txt" "$out/ios-says.txt" || true
+  python3 scripts/tally.py tell "$part" "$out/tally.txt" "$out/ios-says.txt" || status=1
   if [ "$status" != 0 ]; then
     # Not the log's own first line, which repeats what it was asked for.
     grep "backboardd\[.*canceling paths contacts.*touching" "$out/ios-says.txt" | cut -c1-23 |
@@ -370,7 +372,7 @@ record_each() {
       ;;
     *"Test Case "*" passed ("* | *"Test Case "*" failed ("*)
       echo "$line"
-      python3 scripts/tally.py note "$name" "$out/tally.txt" || true
+      python3 scripts/tally.py note "$name" "$out/tally.txt" || echo "$name" >>"$out/tally.txt"
       case $line in
       *" failed ("*)
         python3 scripts/touches.py "$name" || true
@@ -396,6 +398,7 @@ if [ "$part" != pictures ]; then
   only=()
   while read -r _ test _; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"
   drags=$(scripts/drag-service.sh)
+  : >"$out/tally.txt"
   listen
   # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
   if ! TEST_RUNNER_READY="$ready" xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \

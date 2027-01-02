@@ -6,10 +6,18 @@ extension XCUIApplication {
   @MainActor func start() {
     let filled = XCTDarwinNotificationExpectation(notificationName: "com.ensydo.ios.demo-filled")
     launchArguments += ["-touches", "YES"]
-    launch()
+    launchUncopied()
     guard launchArguments.contains("-demo") else { return }
     let end = XCTWaiter().wait(for: [filled], timeout: 60)
     XCTAssert(end == .completed, "the demo's tasks aren't all there")
+  }
+
+  /// Launches, as from the Home Screen, without iOS copying each line of its log to xcodebuild too. Xcode
+  /// asks for the copies, and the app's main thread writes them: seconds at a time on a busy Mac. Once it
+  /// didn't answer the keyboard's process for 5 s, iOS took the keyboard away. The log itself stays whole.
+  @MainActor func launchUncopied() {
+    launchEnvironment["OS_ACTIVITY_DT_MODE"] = "NO"
+    launch()
   }
 
   /// One of a page's views, in iOS' switcher.

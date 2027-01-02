@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   cpSync,
@@ -367,6 +367,67 @@ test('a held row’s menu has only the app’s own pictures', () => {
   const priorities = /struct Priorities: View \{[\s\S]*?\n\}/.exec(parts)?.[0];
   expect(priorities).toContain('ForEach');
   expect(menu + priorities).not.toMatch(/systemImage|systemName/);
+});
+
+test('a part whose app still copied its log to xcodebuild is red', () => {
+  // The main thread writes the copies: once for so long that iOS took the keyboard away.
+  const dir = mkdtempSync(join(tmpdir(), 'tally-'));
+  const script = join(root, 'apps/ios/scripts/tally.py');
+  const tell = (notes: string) => {
+    writeFileSync(join(dir, 'notes'), notes);
+    writeFileSync(join(dir, 'says'), '');
+    const args = [script, 'tell', 'tests-1', join(dir, 'notes'), join(dir, 'says')];
+    return spawnSync('python3', args, { encoding: 'utf8' });
+  };
+  const note = (frame: string) =>
+    execFileSync(
+      'python3',
+      [
+        '-c',
+        'import sys, json; sys.path.insert(0, sys.argv[1]); import tally;' +
+          'print(tally.note("keys", [1, 2], json.loads(sys.argv[2])))',
+        join(root, 'apps/ios/scripts'),
+        JSON.stringify([{ from: 1, to: 3, looks: [{ at: 1, stack: ['writev', frame] }] }]),
+      ],
+      { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } },
+    );
+  try {
+    const off = tell(note('drawing'));
+    expect(off.stdout).toContain('1 tests, 2 touches');
+    expect(off.stdout).toContain(
+      '1 looks at standstills in 1 of them, log copied to xcodebuild in none,',
+    );
+    expect(off.status).toBe(0);
+    const on = tell(note('_os_log_impl_mirror_to_stderr') + note('drawing'));
+    expect(on.stdout).toContain('log copied to xcodebuild in keys,');
+    expect(on.status).toBe(1);
+    // Logs that can't be read hide nothing.
+    const unread = tell('login\n' + note('drawing'));
+    expect(unread.stdout).toContain('counted: tests-1: 2 tests');
+    expect(unread.stdout).toContain('logs not read of login\n');
+    expect(unread.status).toBe(1);
+    // A part that ended before its first test is red by its tests, not by this.
+    expect(tell('').status).toBe(0);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+  // And no test starts the app in another way, whatever it calls it.
+  const tests = join(root, 'apps/ios/EnsydoUITests');
+  const starts = readdirSync(tests).flatMap((name) =>
+    [
+      ...readFileSync(join(tests, name), 'utf8').matchAll(/^.*(?:\.launch|\.activate)\(\).*$/gm),
+    ].map(([line]) => `${name}: ${line.trim()}`),
+  );
+  expect(starts).toEqual([
+    // The Files app, `com.apple.DocumentsApp`, once in a new simulator.
+    'BackupTour.swift: app.launch()',
+    // Back to the app the test started with launchUncopied: started again, it has the same environment.
+    'TourTests.swift: app.activate()',
+    'TourTests.swift: app.activate()',
+    // Safari, whose page shares to the app.
+    'TourTests.swift: safari.activate()',
+    'TourTests.swift: app.activate()',
+  ]);
 });
 
 test('a standstill the log has dropped is never told as none', () => {

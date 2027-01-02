@@ -26,7 +26,7 @@ nonisolated final class LockTests: XCTestCase {
       "-fresh", "YES", "-signin", "YES", "-server", server, "-typedpassword", "YES",
       "-touches", "YES",
     ]
-    app.launch()
+    app.launchUncopied()
     /// Waits for it, past what iOS asks meanwhile (save the password, notifications).
     func see(_ e: XCUIElement, _ what: String) {
       seePastQuestions(e, what, in: app)
