@@ -2,12 +2,17 @@ package com.ensydo.nativeapp.core
 
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** What every request to the server carries. */
@@ -88,4 +93,117 @@ class HttpRefusedTest {
             }
         }
     }
+}
+
+/** A request given up while it waits (VPnHgBvN), through the phone's client. */
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+class UnansweredTest {
+    private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    private val http = Http("http://127.0.0.1:${socket.localPort}", "token")
+    private val asked = CopyOnWriteArrayList<String>()
+
+    @org.junit.Before
+    fun use() = AndroidHttp.use()
+
+    @After
+    fun stop() {
+        AndroidHttp.letGo()
+        socket.close()
+    }
+
+    /** Answers each request with [work], once its body is there. */
+    private fun serve(work: (Socket) -> Unit) = thread(isDaemon = true) {
+        while (!socket.isClosed) {
+            val s = runCatching { socket.accept() }.getOrNull() ?: break
+            thread(isDaemon = true) {
+                runCatching {
+                    s.use {
+                        val input = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                        // (More than one on a connection the client keeps.)
+                        while (true) {
+                            asked += input.readLine() ?: break
+                            while (!input.readLine().isNullOrEmpty()) Unit
+                            repeat(4) { input.read() }
+                            work(s)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun Socket.say(text: String) = getOutputStream().run { write(text.toByteArray()); flush() }
+
+    /** The request's end: its answer's text, or the failure. */
+    private fun send(u: Unanswered) = runCatching { http.send("POST", "/sync/pull", body = byteArrayOf(1, 2, 3, 4), unanswered = u).text }
+
+    private fun until(test: () -> Boolean) {
+        val end = System.nanoTime() + 10_000_000_000
+        while (!test()) {
+            check(System.nanoTime() < end) { "never" }
+            Thread.sleep(5)
+        }
+    }
+
+    @Test
+    fun oneThatHangsFailsAtOnceAndIsntSentAgain() {
+        val never = CountDownLatch(1)
+        serve { never.await() }
+        val u = Unanswered()
+        val end = CopyOnWriteArrayList<Result<String>>()
+        val t = thread { end += send(u) }
+        until { asked.size == 1 }
+        u.cut()
+        t.join(10_000)
+        assertTrue(end.single().exceptionOrNull() is IOException)
+        assertEquals(1, asked.size)
+        never.countDown()
+    }
+
+    @Test
+    fun oneWhoseAnswerBeganIsReadToItsEnd() {
+        val cut = CountDownLatch(1)
+        serve { s ->
+            s.say("HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nabc")
+            cut.await(10, TimeUnit.SECONDS)
+            s.say("def")
+        }
+        val u = Unanswered()
+        val end = CopyOnWriteArrayList<Result<String>>()
+        val t = thread { end += send(u) }
+        // (Only its status, read, ends the time it can be given up.)
+        until { UnansweredProbe.over(u) }
+        u.cut()
+        cut.countDown()
+        t.join(10_000)
+        assertEquals("abcdef", end.single().getOrThrow())
+    }
+
+    /** Given up as the answer arrives: the answer whole or the failure, and the next request, on a connection kept, is untouched. */
+    @Test
+    fun givenUpAsTheAnswerArrivesItEndsOneWay() {
+        serve { s -> s.say("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc") }
+        repeat(300) { n ->
+            val u = Unanswered()
+            val cutter = thread { Thread.sleep(0, (n % 60) * 15_000); u.cut() }
+            val first = send(u)
+            cutter.join()
+            first.exceptionOrNull()?.let { assertTrue("$it", it is IOException) } ?: assertEquals("abc", first.getOrThrow())
+            assertEquals("abc", send(Unanswered()).getOrThrow())
+        }
+    }
+
+    @Test
+    fun givenUpBeforeItWentOutItNeverDoes() {
+        serve { s -> s.say("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n") }
+        assertNull(send(Unanswered().apply { cut() }).getOrNull())
+        assertEquals(0, asked.size)
+    }
+}
+
+/** Whether a request is decided, without deciding it. */
+private object UnansweredProbe {
+    private val decided = Unanswered::class.java.getDeclaredField("decided").apply { isAccessible = true }
+
+    fun over(u: Unanswered) = (decided.get(u) as java.util.concurrent.atomic.AtomicBoolean).get()
 }
