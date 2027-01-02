@@ -4,13 +4,6 @@ import XCTest
 nonisolated private struct Said: Decodable { let at: Double; let what: String }
 
 nonisolated extension TourTests {
-  @MainActor private func say(_ name: String) {
-    let data = (try? Data(contentsOf: URL(filePath: "/tmp/ensydo-focus.json"))) ?? Data()
-    let all = (try? JSONDecoder().decode([Said].self, from: data)) ?? []
-    let drop = all.first?.at ?? 0
-    for one in all { print(String(format: " | trial: \(name): %.2f s ", one.at - drop) + one.what) }
-  }
-
   @MainActor private func routines(_ more: [String]) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = ["-demo", "YES", "-routines", "YES"] + more
@@ -30,27 +23,40 @@ nonisolated extension TourTests {
         to: app.any("open Read").coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)), list: false)
   }
 
-  /// Whether iOS refuses the focus while the keyboard is put away.
-  @MainActor func testTrialProbe() {
-    let app = routines(["-probe", "YES"])
-    for _ in 0..<8 {
-      drop(app)
-      Thread.sleep(forTimeInterval: 6)
+  private func said() -> [Said] {
+    let data = (try? Data(contentsOf: URL(filePath: "/tmp/ensydo-focus.json"))) ?? Data()
+    return (try? JSONDecoder().decode([Said].self, from: data)) ?? []
+  }
+
+  /// A standstill while the sheet is built, or while it slides in; opened by a tap or by a drop. Once as
+  /// the app is, and with the draft that asks again.
+  @MainActor private func late(_ ways: [String], _ asks: [String], _ seconds: [Double], _ rounds: Int) {
+    let app = routines([])
+    for round in 0..<rounds {
+      for (number, wait) in (seconds + seconds).enumerated() {
+        for (turn, way) in ways.enumerated() {
+          for ask in asks {
+            let at = (number + turn + round) % 2 == 0 ? "build" : "slide"
+            try? "\(at) \(wait) \(ask)".write(toFile: "/tmp/ensydo-late.txt", atomically: true, encoding: .utf8)
+            let before = said().last?.at ?? 0
+            if way == "drop" { drop(app) } else { app.buttons["add routine"].tap() }
+            Thread.sleep(forTimeInterval: 5 + wait)
+            let new = said().filter { $0.at > before }
+            let opened = new.first { $0.what == "opens" }?.at ?? 0
+            let has = new.contains { $0.what == "field has it" }
+            print(" | LATE \(way) \(at) \(wait) \(ask) \(has ? "HAS" : "WITHOUT")")
+            for one in new where one.at >= opened {
+              print(String(format: " | LATE   %.2f ", one.at - opened) + one.what)
+            }
+            app.buttons["Cancel"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 2)
+          }
+        }
+      }
     }
-    say("probe")
   }
 
-  @MainActor private func hushed(_ name: String, _ more: [String]) {
-    let app = routines(["-hush", "3"] + more)
-    drop(app)
-    let field = app.textFields["routine name"]
-    XCTAssert(field.waitForExistence(timeout: 15))
-    Thread.sleep(forTimeInterval: 8)
-    say(name)
-    field.enter("Yoga")
-  }
-
-  @MainActor func testTrialHushedAsBefore() { hushed("as before", ["-once", "YES"]) }
-  @MainActor func testTrialHushedAsksAgain() { hushed("asks again", []) }
-  @MainActor func testTrialHushedAsksAgainTwice() { hushed("asks again 2", []) }
+  @MainActor func testTrialLateTap() { late(["tap"], ["once"], [0, 0.4, 0.8, 1.2, 2], 3) }
+  @MainActor func testTrialLateDrop() { late(["drop"], ["once"], [0, 0.4, 0.8, 1.2, 2], 2) }
+  @MainActor func testTrialLateAgain() { late(["tap", "drop"], ["again"], [0.8, 1.2, 2], 2) }
 }

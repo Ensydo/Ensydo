@@ -263,12 +263,9 @@ sixth() {
       took[to] += $3 ? $3 : 40; if (to == sixth) print }'
 }
 case $part in
-tests-1) tests="trial-probe testTrialProbe
-trial-before testTrialHushedAsBefore
-trial-again testTrialHushedAsksAgain
-trial-again2 testTrialHushedAsksAgainTwice
-dragging-add-routine testDraggingThePlusAmongRoutines
-dragging-add testDraggingThePlus" ;;
+tests-1) tests="trial-tap testTrialLateTap
+trial-drop testTrialLateDrop
+trial-again testTrialLateAgain" ;;
 esac
 
 recorder=
@@ -323,7 +320,7 @@ heard() {
       sed 's/^/ | touch: backboardd cancelled a finger that was down, UTC /' || true
     gzip -f "$out/ios-says.txt"
   else
-    rm -f "$out/ios-says.txt"
+    gzip -f "$out/ios-says.txt"
   fi
 }
 # What the simulator did as a test failed. Its render server can lock itself up: the thread that draws

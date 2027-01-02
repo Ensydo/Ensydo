@@ -480,10 +480,15 @@ private struct KeyCatcher: UIViewRepresentable {
           else { continue }
           // While another window has the keys, like one of iOS's own, who has the keyboard here
           // can't be asked.
-          guard window?.isKeyWindow == true else { continue }
+          guard window?.isKeyWindow == true else {
+            FocusLog.trial("catcher after \(wait): not the key window")
+            continue
+          }
           // A field, or what stands for one.
           if let now = UIResponder.first, now is UIKeyInput { continue }
-          if becomeFirstResponder() { FocusLog.keys() }
+          let took = becomeFirstResponder()
+          FocusLog.trial("catcher after \(wait): \(took ? "TAKEN" : "REFUSED"), \(Late.sheet(window))")
+          if took { FocusLog.keys() }
         }
       }
     }
@@ -539,12 +544,47 @@ private struct KeyCatcher: UIViewRepresentable {
 }
 
 /// The keyboard for a page that opens with a field to type in.
+/// Trial only.
+enum Late {
+  /// `<where> <seconds> <once|again>` in /tmp/ensydo-late.txt, written by the test.
+  static var now: (at: String, seconds: Double, once: Bool) {
+    let said = (try? String(contentsOfFile: "/tmp/ensydo-late.txt", encoding: .utf8)) ?? ""
+    let words = said.split(separator: " ").map(String.init)
+    guard words.count == 3 else { return ("none", 0, false) }
+    return (words[0], Double(words[1]) ?? 0, words[2] == "once")
+  }
+
+  static func sheet(_ window: UIWindow?) -> String {
+    guard let top = window?.rootViewController?.presentedViewController else { return "no sheet" }
+    return top.isBeingPresented ? "sheet sliding in" : "sheet there"
+  }
+
+  static func stall(_ at: String) {
+    let now = Self.now
+    guard now.at == at, now.seconds > 0 else { return }
+    FocusLog.trial("stall from")
+    usleep(UInt32(now.seconds * 1_000_000))
+    FocusLog.trial("stall to")
+  }
+
+  /// When the sheet has come all the way.
+  static func watch() {
+    Task { @MainActor in
+      for _ in 0..<400 {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        if sheet(window) == "sheet there" { return FocusLog.trial("sheet there") }
+        try? await Task.sleep(for: .milliseconds(20))
+      }
+    }
+  }
+}
+
 enum FirstField {
   /// Asks again until a field has it, for five seconds. iOS puts the keyboard away while something is
   /// dragged and brought it back up to 3 s after the drop: a page opened by one asked too early, and
   /// stayed without.
   static func ask(unless elsewhere: () -> Bool, _ focus: () -> Void) async {
-    if UserDefaults.standard.bool(forKey: "once") { return }
+    if Late.now.once { return }
     for _ in 0..<20 {
       try? await Task.sleep(for: .milliseconds(250))
       if Task.isCancelled || UIResponder.typing || Sheets.leaving || elsewhere() { return }

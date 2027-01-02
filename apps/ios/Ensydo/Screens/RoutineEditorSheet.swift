@@ -37,6 +37,9 @@ struct RoutineEditorSheet: View {
               guard id == nil, !began else { return }
               (naming, began) = (true, true)
               FocusLog.asked()
+              Late.watch()
+              Late.stall("build")
+              DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { Late.stall("slide") }
             }
             .task {
               guard id == nil, !asked else { return }

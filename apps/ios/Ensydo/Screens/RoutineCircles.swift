@@ -15,9 +15,7 @@ final class OpenRoutine {
   var new: New?
   func open(_ id: String) { routine = ID(id: id) }
   func add(at spot: RoutineSpot?) {
-    if UserDefaults.standard.bool(forKey: "probe") { return Probe.run() }
-    let hush = UserDefaults.standard.double(forKey: "hush")
-    if hush > 0 { Probe.hush(hush) }
+    FocusLog.trial("opens")
     new = New(spot: spot)
   }
 }
@@ -294,82 +292,5 @@ extension Words {
   static func ring(_ name: String, kind: RoutineKind, more: Bool) -> String {
     if kind == .avoid { return String(localized: "Log a slip: \(name)") }
     return more ? String(localized: "One more for \(name)") : String(localized: "Mark \(name) done")
-  }
-}
-
-/// Trial only.
-enum Probe {
-  static func run() {
-    guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
-    else { return FocusLog.trial("probe: no window") }
-    let field = UITextField(frame: .init(x: 20, y: 120, width: 200, height: 40))
-    window.addSubview(field)
-    Task { @MainActor in
-      var last: Bool?
-      for _ in 0..<160 {
-        let took = field.becomeFirstResponder()
-        if took != last { FocusLog.trial("probe: \(took ? "TAKEN" : "REFUSED"), first \(field.isFirstResponder)") }
-        last = took
-        if took { break }
-        try? await Task.sleep(for: .milliseconds(25))
-      }
-      try? await Task.sleep(for: .milliseconds(1500))
-      field.resignFirstResponder()
-      field.removeFromSuperview()
-    }
-  }
-
-  private static func host() -> NSObject? {
-    for name in "UIPeripheralHost,UIKeyboardImpl".split(separator: ",").map(String.init) {
-      guard let found = NSClassFromString(name) else { continue }
-      let kind = found as AnyObject
-      if kind.responds(to: NSSelectorFromString("sharedInstance")) {
-        return kind.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
-      }
-    }
-    return nil
-  }
-
-  private static func set(_ off: Bool) {
-    guard let host = host() else { return FocusLog.trial("hush: no host") }
-    let two = NSSelectorFromString("setDeactivatedKeyboard:forScene:")
-    let three = NSSelectorFromString("setDeactivatedKeyboard:forScene:forSuppressionAssertion:")
-    typealias Two = @convention(c) (NSObject, Selector, Bool, AnyObject?) -> Void
-    typealias Three = @convention(c) (NSObject, Selector, Bool, AnyObject?, Bool) -> Void
-    if host.responds(to: two) {
-      unsafeBitCast(host.method(for: two), to: Two.self)(host, two, off, nil)
-      FocusLog.trial("hush: \(off) by two")
-    } else if host.responds(to: three) {
-      unsafeBitCast(host.method(for: three), to: Three.self)(host, three, off, nil, false)
-      FocusLog.trial("hush: \(off) by three")
-    } else {
-      FocusLog.trial("hush: no way")
-    }
-  }
-
-  static func hush(_ seconds: Double) {
-    names()
-    Task { @MainActor in
-      // iOS's own word after the drop comes in between: said again and again until the time is over.
-      let end = CACurrentMediaTime() + seconds
-      while CACurrentMediaTime() < end {
-        set(true)
-        try? await Task.sleep(for: .milliseconds(100))
-      }
-      set(false)
-    }
-  }
-
-  private static func names() {
-    for name in "UIPeripheralHost,_UIRemoteKeyboards,_UIKeyboardArbiterClient,UIKeyboardSceneDelegate".split(separator: ",").map(String.init) {
-      guard let kind = NSClassFromString(name) else { FocusLog.trial("names: no \(name)"); continue }
-      var count: UInt32 = 0
-      guard let list = class_copyMethodList(kind, &count) else { continue }
-      for i in 0..<Int(count) {
-        let word = NSStringFromSelector(method_getName(list[i]))
-        if word.contains("eactivated") || word.contains("oardDisabled") { FocusLog.trial("names: \(name) \(word)") }
-      }
-      free(list)
-    }
   }
 }
