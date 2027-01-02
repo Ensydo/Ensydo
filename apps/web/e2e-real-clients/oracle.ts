@@ -115,6 +115,8 @@ export class Oracle {
   readonly #keys = new Map<string, string>();
   readonly #parents = new Map<string, Set<string>>();
   readonly #spaces = new Map<string, Set<string>>();
+  /** The lists each record was in, by its ID */
+  readonly #places = new Map<string, Set<string>>();
   readonly #purged = new Set<string>();
   /** `user list`: who lost the right to write there, at some time */
   readonly #shutOut = new Set<string>();
@@ -160,6 +162,14 @@ export class Oracle {
   }
   leftBehind(space: string, file: string) {
     return this.#unreachable.has(`${space} ${file}`);
+  }
+  /** Whether a task was moved out of one of these lists */
+  cameFrom(r: Rec, lists: ReadonlySet<string>) {
+    const former: unknown = field(r, 'formerIds');
+    return (
+      Array.isArray(former) &&
+      former.some((id: string) => [...(this.#places.get(id) ?? [])].some((l) => lists.has(l)))
+    );
   }
   #back(at: string) {
     this.#removed.delete(at);
@@ -286,6 +296,7 @@ export class Oracle {
     if (key) {
       set(this.#ids, key).add(r.id);
       set(this.#spaces, key).add(r.spaceId);
+      set(this.#places, r.id).add(r.spaceId);
       this.#keys.set(r.id, key);
       const parent = field(r, 'parent');
       if (typeof parent === 'string') set(this.#parents, key).add(parent);
