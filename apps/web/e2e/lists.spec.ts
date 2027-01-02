@@ -1046,7 +1046,7 @@ test("desktop: a section's Add a task and N over a task write a new task in plac
 
   // One Add a task shows at a time: the section's while it's hovered, else the one of the tasks
   // without a section, while the pointer is over the list (brA9mCfX). Both keep their room. (The
-  // rows fade as a whole: `row` is the section's, around its + New ☐ Task.)
+  // rows fade as a whole: `row` is the section's.)
   const plus = a.getByRole('button', { name: 'Add a task to Trip' });
   const row = a.locator('main [data-add-row]', { has: plus });
   const loose = a.locator('main [data-add-row][data-fallback]');
@@ -1482,23 +1482,23 @@ test('sidebar: a saved filter shows only the matching tasks, can be edited and d
   await expect(a.getByTestId('saved-filter')).toHaveCount(1);
 });
 
-test('desktop: the header + opens a menu: a task, a note or a habit, with their keys, the cursor in what it opened', async ({
+test('desktop: the header’s + Task adds a task in one click, its arrow a note, a habit or a section, with their keys, the cursor in what it opened', async ({
   browser,
 }) => {
   const ctx = await browser.newContext();
   const a = await ctx.newPage();
   await setUp(a, `e2e-add-menu-${Date.now()}`, async (s) => s.open(await s.list('Home')));
-  await a.getByTestId('header-add').click();
+  const add = a.getByTestId('header-add');
+  await expect(add).toHaveText('Task');
+  await expect(add).toHaveAccessibleName('New task');
+  await a.getByRole('button', { name: 'Add something else' }).click();
   const menu = a.getByRole('menu');
-  await expect(menu.getByRole('menuitem')).toHaveText([
-    /Task\s*T/,
-    /Note\s*N/,
-    /Routine\s*H/,
-    /Section\s*S/,
-  ]);
-  // (Section: in a list grouped by section, the default.) A task: its card at the end, typed
-  // into straight away (iiHhNgwE).
-  await a.getByTestId('header-add-task').click();
+  await expect(menu.getByRole('menuitem')).toHaveText([/Note\s*N/, /Routine\s*H/, /Section\s*S/]);
+  // (Section: in a list grouped by section, the default.)
+  await a.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  // A task, one click: its card at the end, typed into straight away (iiHhNgwE).
+  await add.click();
   const card = a.getByTestId('new-task-card');
   await expect(card.getByLabel('Title')).toBeFocused();
   await a.keyboard.type('Call plumber');

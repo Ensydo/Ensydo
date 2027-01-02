@@ -140,6 +140,24 @@ export function keyMove(
   return { ...ids, [from]: rest, [to]: withAt(into, place, id) };
 }
 
+/**
+ * The dragged task right above or `below` the one it's held over, in the same group: null if it's
+ * on that side already, or they aren't in one group.
+ */
+export function besideTarget(
+  ids: DragIds,
+  source: string,
+  target: string,
+  below: boolean,
+): DragIds | null {
+  const key = Object.keys(ids).find((k) => ids[k]!.includes(source));
+  if (!key || source === target || !ids[key]!.includes(target)) return null;
+  const isBelow = ids[key]!.indexOf(source) > ids[key]!.indexOf(target);
+  if (isBelow === below) return null;
+  const rest = ids[key]!.filter((x) => x !== source);
+  return { ...ids, [key]: withAt(rest, rest.indexOf(target) + (below ? 1 : 0), source) };
+}
+
 /** Moves a task to the end of a group (held below a board column), out of the others. */
 export function moveToEnd(dragIds: DragIds, key: string, source: string): DragIds {
   return Object.fromEntries(

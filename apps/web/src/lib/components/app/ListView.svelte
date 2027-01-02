@@ -43,6 +43,7 @@
        New task says it (XOwptaez). -->
   {#if list && !shell.phone && !addBar.cardAtTop && !empty}<AddRow
       fallback
+      roomy
       onopen={() => addBar.openCardAtTop()}
     />{/if}
   <!-- Nothing left to do (completed ones don't count): what to start with, above them. -->

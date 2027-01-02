@@ -914,7 +914,16 @@ class User:
         def card_of(s):
             return s.text("more-menu") or self.card(s)  # (its open menu, over it, has the title too)
         page, card, typed = was.text("list-title"), card_of(was), was.focused.text if was.focused else None
+        # (Typed in the title, it's out of view with it: looked for once the title is back.)
+        in_title = was.focused is not None and was.focused.tag == "card-title"
         do()
+
+        def says_typed(s):
+            return not typed or any(typed == n.text for n in s.nodes)
+
+        def back():
+            s = self.show_title()
+            return card_of(s) == card and (not in_title or says_typed(s))
 
         def routes(s):
             return [n.tag for n in s.every("route-")]
@@ -928,10 +937,10 @@ class User:
         def same(s):
             return there(s) and (card_of(s) == card or self.hides_title(s)) and (
                 not was.has("search-input") or s.has("search-input")) and (
-                not typed or any(typed == n.text for n in s.nodes))
+                says_typed(s) or in_title and self.hides_title(s))
         # (Both looks until then: while Android still draws the app opening, the one after a good one can be empty.)
         end = time.monotonic() + 25
-        while not (self.phone.wait(same, end - time.monotonic()) and card_of(self.show_title()) == card):
+        while not (self.phone.wait(same, end - time.monotonic()) and back()):
             if time.monotonic() < end:
                 time.sleep(0.2)
                 continue

@@ -4,22 +4,21 @@
   import { cn } from '#lib/utils.js';
 
   /**
-   * The add row at a list's end (AddRow): `first`, its + in the rows' checkbox column (17 px, 9 px
-   * in), `kind`, one more thing to add beside it (their marks light up with `group/add`), `row`, all
-   * of the row for the one thing it adds
+   * The buttons on an AddLine: `line`, what a click anywhere on it adds (its + in the rows' checkbox
+   * column, its words on their titles' line); `extra`, one more thing to add at
+   * the line's end (its mark lights up with `group/add`; its word, in a span, goes on a narrow line)
    */
   let {
     look,
     class: className,
     children,
     ...rest
-  }: HTMLButtonAttributes & { look: 'first' | 'kind' | 'row'; children?: Snippet } = $props();
+  }: HTMLButtonAttributes & { look: 'line' | 'extra'; children?: Snippet } = $props();
 
-  const KIND = 'group/add hover:text-foreground hover:bg-fill-quiet flex h-6 items-center pt-0.5';
   const LOOKS = {
-    first: `${KIND} shrink-0 ps-[9px] pe-2.5 [&>svg]:size-[17px]`,
-    kind: `${KIND} gap-1.5 px-2.5`,
-    row: 'text-muted-foreground hover:text-foreground flex w-full items-center gap-3 px-2 text-left text-sm',
+    line: 'hover:text-foreground flex h-full min-w-0 flex-1 items-center gap-2.5 ps-2 pe-2 text-start after:absolute after:inset-0 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-primary-text',
+    extra:
+      'group/add hover:text-foreground hover:bg-fill-quiet relative my-[3px] flex shrink-0 items-center gap-1.5 self-stretch px-2.5 [&>span]:@max-sm/line:hidden',
   };
 </script>
 
