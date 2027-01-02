@@ -2,8 +2,8 @@ import { expect, type Page } from '@playwright/test';
 import { test, setUp, tasks, addTask } from './helpers';
 
 /**
- * (brA9mCfX) Desktop: a list's end says + New ☐ Task · Note, and Routine while the list has no
- * routines; the sidebar's New is a menu of what can be made.
+ * (brA9mCfX, 2JC2PLrP) Desktop: a list's end says + Add a task to <list>, one line as wide as its
+ * rows, with Note, and Routine while the list has no routines, at its right; the sidebar's New is a menu of what can be made.
  */
 test.use({ viewport: { width: 1280, height: 900 } });
 
@@ -37,7 +37,7 @@ test('a list’s end adds a task, a note or its first routine', async ({ page: a
   await expect(newCard(a)).toHaveCount(0);
   await expect(row(a, 'Caterer').getByTestId('note-icon')).toBeVisible();
 
-  // + New ☐ Task: a task's.
+  // The line itself: a task's.
   await overList(a);
   await end(a).getByTestId('add-row-task').click();
   await a.keyboard.type('Send the invites');

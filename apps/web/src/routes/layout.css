@@ -595,6 +595,11 @@ html[data-text='xlarge'] {
   /* 1.4: a little air between rows and between a long title's lines. */
   --row-title-lh: round(1.4 * 1rem, 1px);
   --row-line: calc(var(--row-title-lh) + 2 * round(0.25rem, 1px));
+  /* A row of one line, all of it */
+  --task-row-h: calc(var(--task-row-pt) + var(--row-line) + var(--task-row-pb));
+  /* What an add row ([data-add-row]) has of it beyond its 1.75rem of room: it lies over the gap
+     above the next heading, never over all of it (2JC2PLrP). Whole pixels (ENQAlKFk). */
+  --add-row-over: min(round(0.5rem, 1px), max(0px, calc(var(--task-row-h) - round(1.75rem, 1px))));
 }
 html[data-density='compact'] {
   --task-row-pt: round(0.125rem, 1px);
@@ -1806,11 +1811,19 @@ html[data-done-out='none'] [data-testid='task'][data-checking] {
    nothing moves as they fade. They come in unhurried, sliding down a little as they fade in, and
    leave a moment after the pointer, so passing over a list doesn't flicker (LSjxVR80). */
 [data-add-row] {
+  margin-bottom: calc(-1 * var(--add-row-over));
   opacity: 0;
   translate: 0 -0.25rem;
   transition:
     opacity var(--motion-pop) var(--ease-out) 60ms,
     translate var(--motion-pop) var(--ease-out) 60ms;
+}
+[data-add-row][data-roomy] {
+  margin-bottom: 0;
+}
+/* Without a mouse nothing brings a section's line into sight: a tap on its room isn't for it */
+:root:not([data-pointer='mouse']) [data-add-row]:not([data-fallback]):not(:focus-within) {
+  pointer-events: none;
 }
 [data-add-row][data-fallback],
 :is([data-add-group], [data-add-part]):where([data-pointer='mouse'] *):hover [data-add-row],
@@ -1828,7 +1841,7 @@ html[data-done-out='none'] [data-testid='task'][data-checking] {
     opacity var(--motion-move) var(--ease-out),
     translate var(--motion-move) var(--ease-out);
 }
-/* (brA9mCfX) + New Task · Note: the list's own row too only while the pointer is over
+/* (brA9mCfX) Add a task, Note: the list's own row too only while the pointer is over
    the list, not always (2026-12-02); its keys show in their tooltips. */
 :root[data-pointer='mouse']
   [data-add-row][data-kinds][data-fallback]:not(
@@ -1883,6 +1896,10 @@ html[data-done-out='none'] [data-testid='task'][data-checking] {
    have no add rows there: their jump mark, TaskGroups, would sit between the two.) */
 [data-add-row] + [data-section-heading],
 [data-add-row] + [data-group-drop] > [data-section-heading]:first-child {
+  margin-top: var(--add-row-over);
+}
+[data-add-row][data-roomy] + [data-section-heading],
+[data-add-row][data-roomy] + [data-group-drop] > [data-section-heading]:first-child {
   margin-top: 0;
 }
 /* A desktop board column's New task (ColumnAdd.svelte, under its cards): with a mouse, on the

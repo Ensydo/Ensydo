@@ -7,7 +7,8 @@
     CalendarDayCell,
     CalendarLayerButton,
   } from '#lib/components/ui/calendar-button/index.js';
-  import { AddButton } from '#lib/components/ui/add-button/index.js';
+  import { AddButton, AddLine } from '#lib/components/ui/add-button/index.js';
+  import { SplitButton } from '#lib/components/ui/split-button/index.js';
   import { ChecklistButton, ChecklistField } from '#lib/components/ui/checklist/index.js';
   import { ColorSwatch, ColorThumb } from '#lib/components/ui/color-swatch/index.js';
   import * as Command from '#lib/components/ui/command/index.js';
@@ -579,9 +580,18 @@
     <ChecklistButton look="fold"
       ><ChevronRight class="size-3.5" />ChecklistButton fold</ChecklistButton
     >
-    <div class="text-muted-foreground flex w-full text-sm">
-      <AddButton look="first"><Plus /><span class="ms-2">AddButton first</span></AddButton>
-      <AddButton look="kind">kind</AddButton>
+    <AddLine>
+      <AddButton look="line"
+        ><Plus /><span class="truncate">AddLine, AddButton line</span></AddButton
+      >
+      <AddButton look="extra"><Inbox class="size-3.5" /><span>extra</span></AddButton>
+    </AddLine>
+    <div class="flex gap-4">
+      <div class="flex">
+        <SplitButton part="main"><Plus />SplitButton main</SplitButton>
+        <SplitButton part="more" aria-label="SplitButton more"><ChevronDown /></SplitButton>
+      </div>
+      <SplitButton part="whole"><Plus />whole</SplitButton>
     </div>
     <RowButton look="reminder" class="w-full"><Inbox class="size-4" />RowButton reminder</RowButton>
     <RowButton look="list"><Inbox class="size-4" />RowButton list</RowButton>
@@ -633,7 +643,6 @@
         <BubbleButton {ground} look="go">go</BubbleButton>
       </div>
     {/each}
-    <AddButton look="row"><Plus class="size-4" />AddButton row</AddButton>
     <div class="flex w-full flex-col">
       <SearchButton><Search class="size-5" />SearchButton row</SearchButton>
       <SearchButton on>on</SearchButton>

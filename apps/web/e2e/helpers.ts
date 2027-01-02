@@ -886,7 +886,10 @@ export const account = async (page: Page, item: 'Settings' | 'Log out') => {
 };
 /** Phones: the header's ⋯, the list's own sheet (ListSheet); desktop has no such thing. */
 export const headerMore = (page: Page) => page.locator('[data-header-more]:visible');
-/** Adds from the header: desktop its + menu, phones Add in its ⋯ (not a task: that's the bar's +). */
+/**
+ * Adds from the header: desktop its + Task (the rest behind its arrow; in a narrow pane a + with a
+ * menu of all), phones Add in its ⋯ (not a task: that's the bar's +).
+ */
 export async function headerAdd(page: Page, kind: 'task' | 'note' | 'habit' | 'section') {
   if (!(await page.getByTestId('header-add').isVisible()) && (await headerMore(page).count())) {
     await headerMore(page).click();
@@ -894,7 +897,15 @@ export async function headerAdd(page: Page, kind: 'task' | 'note' | 'habit' | 's
     await page.getByTestId(`list-sheet-add-${kind}`).click();
     return;
   }
-  await page.getByTestId('header-add').click();
+  const add = page.getByTestId('header-add');
+  await expect(add).toBeVisible();
+  const menu = (await add.getAttribute('aria-haspopup'))
+    ? add
+    : page.getByTestId('header-add-more');
+  // What a click on it adds: its own name says it.
+  const main = { task: 'New task', note: 'New note', habit: '', section: '' }[kind];
+  if (main && (await add.getAttribute('aria-label')) === main) return add.click();
+  await menu.click();
   await page.getByTestId(`header-add-${kind}`).click();
 }
 /** Opens the view's options: its button in the header (phones: the View sheet). */

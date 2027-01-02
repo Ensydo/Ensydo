@@ -656,6 +656,15 @@ html[data-islands][data-glass-phone]
 html[data-islands] [data-list-pane] > [data-page-top] > header button:not([data-tool-track] > *) {
   border-radius: 999px;
 }
+/* (+ Task and its arrow are one pill, 2JC2PLrP: square where they meet.) */
+html[data-islands] [data-list-pane] > [data-page-top] > header button[data-split='main'] {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+html[data-islands] [data-list-pane] > [data-page-top] > header button[data-split='more'] {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
 
 /* Section headings don't stick under a pill: the rows pass under it and round it, and the
    header names the section scrolled to (its ▾). Nor do they stand above the rows (their z 5 is
