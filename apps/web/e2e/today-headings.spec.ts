@@ -5,8 +5,10 @@ import { createCalendar, createHabit } from '@ensydo/kernel';
 import {
   localDay,
   now,
+  setLayout,
   setUp,
   settled,
+  tasks,
   test,
   touchAgain,
   viewChoice,
@@ -231,6 +233,89 @@ for (const phone of [false, true])
       await a.context().close();
     },
   );
+
+// @feature:views.today @feature:tasks.drag-reorder
+test('Today: a task dropped into the empty day leaves what stands below where it is', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1100 } });
+  const a = await ctx.newPage();
+  const at = (days: number) => ({ date: localDay(days), time: null });
+  await setUp(a, `e2e-today-headings-drop-${Date.now()}`, async (s) => {
+    await s.tasks(s.inbox, [
+      { title: 'Send the invoice', start: at(-2) },
+      { title: 'Call the bank', start: at(-1) },
+      { title: 'Cook dinner', start: at(0), evening: true },
+    ]);
+    s.open('/today');
+  });
+  const names = async () => (await heads(a)).map((h) => h.name);
+  await expect.poll(names).toEqual(['Overdue', 'This Evening']);
+  const from = (await tasks(a)
+    .filter({ hasText: 'Call the bank' })
+    .getByTestId('task-title')
+    .boundingBox())!;
+  await a.mouse.move(from.x + 10, from.y + from.height / 2);
+  await a.mouse.down();
+  await a.mouse.move(from.x + 10, from.y + from.height / 2 + 10, { steps: 3 });
+  // The day has no task, and shows while one is dragged.
+  const day = a.locator(`[data-group-drop="${localDay(0)}"]`);
+  await expect(day).toBeVisible();
+  await settled(a);
+  const heading = (await day.locator('[data-section-heading]').boundingBox())!;
+  await a.mouse.move(from.x + 10, heading.y + heading.height + 4, { steps: 10 });
+  await expect(day.getByTestId('task')).toHaveText(/Call the bank/);
+  await expect(day.locator('[data-add-row]')).toHaveCount(1);
+  await settled(a);
+  // The day's height with its Add a task line, every frame until the drop has landed: the data
+  // arriving moves nothing below it (the line lost its room then, in one frame).
+  const during = await day.evaluate((el) => el.getBoundingClientRect().height);
+  await day.evaluate((el) => {
+    const heights: number[] = [];
+    (window as unknown as { heights: number[] }).heights = heights;
+    const frame = () => {
+      heights.push(el.isConnected ? el.getBoundingClientRect().height : -1);
+      if (heights.length < 60) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  await a.mouse.up();
+  await expect.poll(names).toEqual(['Overdue', 'Today', 'This Evening']);
+  await a.waitForFunction(() => (window as unknown as { heights: number[] }).heights.length >= 60);
+  const heights = await a.evaluate(() => (window as unknown as { heights: number[] }).heights);
+  expect([...new Set(heights)]).toEqual([during]);
+  await ctx.close();
+});
+
+// @feature:views.today @feature:views.smart-board
+test('Today as a board: every column’s heading has the list’s icon', async ({ browser }) => {
+  const a = await open(browser, 'board', false);
+  await setLayout(a, 'Board');
+  const icons = () =>
+    a
+      .getByTestId('board')
+      .locator('[data-section-heading]')
+      .evaluateAll((els) =>
+        els.map((h) => {
+          const icon = h.querySelector('svg');
+          return [
+            h.querySelector('[data-section-label]')?.textContent.trim(),
+            /lucide-(?!icon)[\w-]+/.exec(icon?.getAttribute('class') ?? '')?.[0],
+          ];
+        }),
+      );
+  // By list the events have a column of their own; by date they're in their days'.
+  await expect.poll(async () => (await icons())[0]).toEqual(['Schedule', 'lucide-calendar-days']);
+  await choose(a, 'Group', 'Date');
+  await expect.poll(icons).toEqual([
+    ['Routines', 'lucide-repeat'],
+    ['Pinned', 'lucide-pin'],
+    ['Overdue', 'lucide-clock-exclamation-point'],
+    ['Today', 'lucide-calendar-check'],
+    ['This Evening', 'lucide-moon'],
+  ]);
+  await a.context().close();
+});
 
 // @feature:views.today
 test('Today without groups: Pinned’s Add a task keeps its room above the next task', async ({
