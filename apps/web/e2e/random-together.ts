@@ -521,12 +521,23 @@ export class RandomHand {
     const button = this.page.getByTestId('undo').filter({ visible: true }).last();
     await expect(button).toBeVisible({ timeout: 1000 });
     await this.#pause();
-    const what = await this.page.getByTestId('undo-dock').last().innerText({ timeout: 1000 });
+    await button.click({ timeout: PRESS, trial: true });
     // (Taking a move back is a move.)
-    if (/^\s*Moved to/.test(what) && ![...this.#ledger.movers.values()].includes(this.name))
-      throw new Missed('its move is another one');
+    const moves = [...this.#ledger.movers.values()].includes(this.name);
+    // Which one it is, is read as it's pressed: a tick's own Undo comes a moment later, on top, and
+    // a press meant for the one under it would take the tick back.
+    const { what, pressed } = await button.evaluate(
+      (undo, moves) => {
+        const what = undo.closest<HTMLElement>('[data-testid=undo-dock]')!.innerText;
+        const pressed = moves || !/^\s*Moved to/.test(what);
+        if (pressed) (undo as HTMLElement).click();
+        return { what, pressed };
+      },
+      moves,
+      { timeout: PRESS },
+    );
+    if (!pressed) throw new Missed('its move is another one');
     this.#told(`undo (${what.replace(/\s+/g, ' ').trim()})`);
-    await this.#press(button);
     // (Of the repeating task itself it says what's next. Which copy it was, the device knows.)
     if (/^\s*Done\b/.test(what) && !/Next/.test(what))
       for (const id of await this.#openAgain()) {
