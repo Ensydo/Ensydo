@@ -122,3 +122,21 @@ extension XCUIApplication {
     }
   }
 }
+
+/// Never lands: does a failed test keep its own logs?
+extension TourTests {
+  @MainActor func testAFails() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES"]
+    app.start()
+    app.buttons["check Water the plants"].tap()
+    XCTFail("on purpose")
+  }
+
+  @MainActor func testZEnds() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES"]
+    app.start()
+    XCTAssert(app.buttons["add"].firstMatch.waitForExistence(timeout: 15))
+  }
+}
