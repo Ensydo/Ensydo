@@ -4,19 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasText
 import com.ensydo.nativeapp.core.ScreenSource
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.testing.pictureOnce
 import org.json.JSONObject
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** "Mentioned in" (Mentions.kt) as a page of the ⋯ menu, light and dark, and in German with large text, against app/screenshots. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class MentionsScreenshotTest {
+class MentionsScreenshotTest : NotesComposeTest() {
     private object Core : ScreenSource {
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
             onChange()
@@ -28,7 +25,7 @@ class MentionsScreenshotTest {
         override fun send(event: () -> JSONObject) {}
     }
 
-    private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String) = rule.pictureOnce(hasText("Order the worktop"), "screenshots/$name.png") {
         EnsydoTheme { Column(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { mentionsPage(Core, "t1")(SheetNav({}, {}, {})) } }
     }
 
