@@ -12,6 +12,8 @@ export const DONE = 'done';
  * the section's heading (dragged to reorder the sections) and accepts no tasks.
  */
 export const INTO = 'in:';
+/** …and over the events at the top of a day's column (DayEventsDrop) */
+export const EVENTS = 'events:';
 /** The drop target that checks a task off (the list's Completed section, the board's column) */
 export const COMPLETE = 'complete';
 /**

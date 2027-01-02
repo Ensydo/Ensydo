@@ -112,6 +112,10 @@ export interface CalendarEvent extends CalendarOccurrence {
   calendar: Calendar;
 }
 
+/** How many events some days have */
+export const eventCount = (days: ScheduleDay[]) =>
+  days.reduce((n, d) => n + d.chips.length + d.rows.length, 0);
+
 /** A day of the Schedule: its events, those over the whole day (`chips`) apart from the timed */
 export interface ScheduleDay {
   day: string;

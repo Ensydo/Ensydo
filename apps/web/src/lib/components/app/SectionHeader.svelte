@@ -259,6 +259,9 @@
     'group/section flex items-center gap-1 px-2',
     ontoggle && !renaming && 'cursor-pointer',
     ontoggle ? 'pt-1 pb-0.5' : 'pb-1',
+    // A board's columns' headings are level: as high as one with a button, also without one (on
+    // touch the button is the higher). The padding comes on top, as it does under a button.
+    horizontal && 'box-content min-h-control-xs',
     ontoggle && unstuck && 'relative',
     // (No line under it on phones: the board's cards stand on the page, as a list's rows do,
     // W53piEAC.)

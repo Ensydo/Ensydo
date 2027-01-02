@@ -417,11 +417,11 @@ export class AddBar {
   groupOf(id: string): NonNullable<NewCard['group']> | null {
     const task = this.#shownInView(id);
     const g = task && this.#groups().find((x) => x.tasks.some((t) => t.id === task.id));
-    return g ? this.#groupPlace(g.key) : null;
+    return g ? this.groupPlace(g.key) : null;
   }
 
   /** Group `key` of the view, with the date a new task written in it gets */
-  #groupPlace(key: string): NonNullable<NewCard['group']> {
+  groupPlace(key: string): NonNullable<NewCard['group']> {
     const { model, nav } = this.#ws;
     let due = model.defaultStart;
     // Today's Overdue: today (a new task can't be overdue; CvO3DsPp).
@@ -438,7 +438,7 @@ export class AddBar {
   /**
    * A new task written in group `g` of a view of tasks from several lists stays in it: grouped by
    * date (not Overdue or This Evening: a new task is neither) or by list, or not grouped. Grouped
-   * by priority or tag it would get only the group's date (#groupPlace) and show up in another.
+   * by priority or tag it would get only the group's date (groupPlace) and show up in another.
    * Pinned, whatever the grouping: its new task is added pinned (as a list's Pinned, xjJHQeZp).
    */
   takesAdd(g: TaskGroup) {
@@ -474,7 +474,7 @@ export class AddBar {
   openInGroup = (g: TaskGroup) => {
     const last = g.tasks.findLast((t) => !t.completedAt) ?? g.tasks.at(-1);
     if (last && this.openBelowInView(last.id)) return;
-    const group = this.#groupPlace(g.key);
+    const group = this.groupPlace(g.key);
     this.openNewCard(
       { section: null, ...this.#pinnedIn(group) },
       { group, ...this.#groupList(group) },

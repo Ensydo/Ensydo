@@ -473,9 +473,10 @@ const dayRank = (key: string) =>
             : '5';
 
 /**
- * Upcoming grouped by date (6zRmgfRH, JYUtw1eS): each day's calendar events go with that day's
- * group, above its tasks, and a day with events and no tasks gets a group of its own (its
- * heading) among the days, in date order. `days`: the days with events, as the Schedule has them.
+ * Upcoming, and Today's board, grouped by date (6zRmgfRH, JYUtw1eS, aANPPMy5): each day's calendar
+ * events go with that day's group, above its tasks, and a day with events and no tasks gets a group
+ * of its own (its heading) among the days, in date order. `days`: the days with events, as the
+ * Schedule has them.
  */
 export function withEventDays<G extends TaskGroup, E extends { day: string }>(
   groups: G[],
