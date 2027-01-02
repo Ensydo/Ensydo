@@ -138,6 +138,8 @@
   let pressed = $state(false);
   const parts = $derived(titleParts(draft));
   const hasLinks = $derived(parts.some((p) => p.href));
+  /** A link is the last it says */
+  const endsInLink = $derived(!!parts.findLast((p) => p.href || p.text.trim())?.href);
   const showsLinks = $derived(hasLinks && !editing && !pressed);
   $effect(() => {
     if (!editing) return;
@@ -247,7 +249,7 @@
       class={cn(TASK_CHECKBOX, 'mt-[0.53125rem] md:mt-[0.5rem]')}
     />
     {#if showsLinks}
-      <ChecklistText bind:ref={shown} done={!!item.done}>
+      <ChecklistText bind:ref={shown} done={!!item.done} room={endsInLink}>
         <TitleText title={draft} linksOpen={false} />
       </ChecklistText>
     {/if}
