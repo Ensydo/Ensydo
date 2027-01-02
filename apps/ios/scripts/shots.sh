@@ -164,7 +164,8 @@ fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`, and the seconds of one that takes
 # longer than most.
-tests="shift-arms testShiftArms 1500"
+tests="shift-arms testShiftArms 1500
+shift-pair testShiftPair 1500"
 # The longest first, each to the part that has least to do so far: a new test joins one by itself.
 sixth() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v sixth="$1" '
@@ -172,7 +173,8 @@ sixth() {
       took[to] += $3 ? $3 : 40; if (to == sixth) print }'
 }
 case $part in
-tests-1) ;;
+tests-1) tests="shift-arms testShiftArms 1500" ;;
+tests-2) tests="shift-pair testShiftPair 1500" ;;
 esac
 
 recorder=
@@ -307,12 +309,17 @@ if [ "$part" != pictures ]; then
   drags=$(scripts/drag-service.sh)
   listen
   # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
+  rounds=1
+  [ "$part" = tests-2 ] && rounds=8
+  for round in $(seq "$rounds"); do
+  echo " | pair: xcodebuild $round"
   if ! TEST_RUNNER_READY="$ready" xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-    "${only[@]}" -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
+    "${only[@]}" -resultBundlePath "$out/tests-$round.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
     status=1
     grep -E "error:|failed" "$out/tests.log" | sort -u | head -40 || true
   fi
+  done
   # A test that never ran would pass unseen.
   while read -r _ test _; do
     if ! grep -q "TourTests $test\]' passed" "$out/tests.log"; then
