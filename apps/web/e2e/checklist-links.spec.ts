@@ -2,7 +2,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { addTask, clippedEdges, setUp, tasks, test, touchAgain } from './helpers';
 
 // Links in a checklist's lines, as in titles (RVjr348K): shown as their text, a link to a task as
-// its chip. Pressed they open, and neither tick, edit nor drag the line.
+// its chip. Each has the menu of the card's other links (T31YgrjM): a tap, Enter or the mouse
+// resting on it shows it, a click opens the link. None of it ticks, edits or drags the line.
 
 const DOCS = 'https://example.com/docs';
 const LONG = `https://example.com/${'a-very-long-path-without-any-break'.repeat(6)}`;
@@ -153,7 +154,17 @@ test('links in checklist lines: shown as in titles, open on a click, the line ed
   await a.keyboard.press('Tab');
   await expect(link).toBeFocused();
   await a.keyboard.press('Enter');
+  // Its menu, the focus in it and back.
+  const menu = a.getByTestId('link-menu');
+  await expect(menu.getByTestId('link-menu-open')).toBeFocused();
+  await a.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(link).toBeFocused();
+  await a.keyboard.press('Enter');
+  await expect(menu.getByTestId('link-menu-open')).toBeFocused();
+  await a.keyboard.press('Enter');
   await expect.poll(opens).toEqual([DOCS, DOCS]);
+  await expect(link).toBeFocused();
   await expect(field).not.toBeFocused();
   await a.keyboard.press('Tab');
   await expect(field).toBeFocused();
@@ -183,7 +194,88 @@ test('links in checklist lines: shown as in titles, open on a click, the line ed
 });
 
 // @feature:tasks.checklist-links
-test('phone: a tap on a link in a checklist line opens it, holding it drags the line', async ({
+test('a link in a checklist line has the menu of the other links: open, copy, edit, remove', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-check-link-menu-${Date.now()}`, (s) =>
+    s.tasks(s.inbox, [{ title: 'Shopping', checklistMode: true }]),
+  );
+  const both = `Read [the docs](${DOCS}) or [the docs](${DOCS}) today`;
+  await write(a, 'Shopping', [both]);
+  const line = linesOf(a).first();
+  const link = line.getByTestId('title-link');
+  const field = line.getByLabel('Checklist item');
+  const menu = a.getByTestId('link-menu');
+
+  // The mouse resting on it shows it; away, it goes.
+  await link.last().hover();
+  await expect(menu.getByTestId('link-menu-open')).toContainText(DOCS);
+  await a.mouse.move(2, 2);
+  await expect(menu).toHaveCount(0);
+  await link.last().hover();
+  await menu.getByRole('button', { name: 'Copy link' }).click();
+  expect(await a.evaluate(() => navigator.clipboard.readText())).toBe(DOCS);
+
+  // Edited: this one only.
+  await menu.getByRole('button', { name: 'Edit link' }).click();
+  await menu.getByLabel('Link address').fill('javascript:alert(1)');
+  await expect(menu.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await menu.getByLabel('Link address').fill('https://example.com/guide');
+  await menu.getByLabel('Text', { exact: true }).fill('the guide');
+  await menu.getByRole('button', { name: 'Save' }).click();
+  await expect(menu).toHaveCount(0);
+  const guide = `Read [the docs](${DOCS}) or [the guide](https://example.com/guide) today`;
+  await expect.poll(texts(a)).toEqual([guide]);
+  await expect(link).toHaveText(['the docs', 'the guide']);
+  await expect(field).not.toBeFocused();
+
+  // Ticked, by the keyboard: edited and removed, the focus back on the link, then on the box.
+  await line.getByRole('checkbox').click();
+  await expect(detailOf(a).getByTestId('checklist-done')).toHaveText('Done (1)');
+  await link.first().focus();
+  await a.keyboard.press('Enter');
+  await menu.getByRole('button', { name: 'Edit link' }).press('Enter');
+  await expect(menu.getByLabel('Text', { exact: true })).toBeFocused();
+  await a.keyboard.press('ControlOrMeta+a');
+  await a.keyboard.type('docs');
+  await a.keyboard.press('Enter');
+  await expect(link.first()).toHaveText('docs');
+  await expect(link.first()).toBeFocused();
+  for (const left of [1, 0]) {
+    await a.keyboard.press('Enter');
+    await menu.getByRole('button', { name: 'Remove link' }).press('Enter');
+    await expect(link).toHaveCount(left);
+    await expect(left ? link.first() : line.getByRole('checkbox')).toBeFocused();
+  }
+  await expect.poll(texts(a)).toEqual(['Read docs or the guide today']);
+  await expect(line.getByRole('checkbox')).toBeChecked();
+  await ctx.close();
+});
+
+// @feature:tasks.checklist-links
+test('a link in a checklist line: a middle click and Ctrl or Cmd open a tab, as on any link', async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-check-link-tabs-${Date.now()}`, (s) =>
+    s.tasks(s.inbox, [{ title: 'Shopping', checklistMode: true }]),
+  );
+  const tabs: string[] = [];
+  await a.context().route('https://example.com/**', (r) => r.fulfill({ body: '' }));
+  a.context().on('page', (p) => tabs.push(p.url()));
+  await write(a, 'Shopping', [`[the docs](${DOCS})`]);
+  const link = linesOf(a).getByTestId('title-link');
+  await link.click({ modifiers: ['ControlOrMeta'] });
+  await expect.poll(() => tabs.length).toBe(1);
+  await link.click({ button: 'middle' });
+  await expect.poll(() => tabs.length).toBe(2);
+  await expect(a.getByTestId('link-menu')).toHaveCount(0);
+  await expect(linesOf(a).getByLabel('Checklist item')).not.toBeFocused();
+});
+
+// @feature:tasks.checklist-links
+test('phone: a tap on a link in a checklist line shows its menu, holding it drags the line', async ({
   browser,
 }) => {
   const ctx = await browser.newContext({
@@ -201,7 +293,12 @@ test('phone: a tap on a link in a checklist line opens it, holding it drags the 
   const lines = linesOf(a);
   const opens = await opened(a);
   const link = a.getByTestId('title-link').filter({ hasText: 'the docs', visible: true });
+  const sheet = a.getByTestId('link-menu');
   await link.tap();
+  await expect(sheet.getByRole('menuitem')).toHaveText([/Open/, /Copy/, /Edit/, /Remove/]);
+  expect(await opens()).toEqual([]);
+  await sheet.getByRole('menuitem', { name: /Open link/ }).tap();
+  await expect(sheet).toHaveCount(0);
   await expect.poll(opens).toEqual([DOCS]);
   await expect(lines.nth(1).getByLabel('Checklist item')).not.toBeFocused();
   await expect(lines.nth(1).getByTestId('checklist-delete')).toBeHidden();
@@ -244,5 +341,12 @@ test('phone: a tap on a link in a checklist line opens it, holding it drags the 
     await field.blur();
   }
   expect(await opens()).toEqual([DOCS]);
+
+  // Removed: its text stays, nothing is typed in.
+  await link.tap();
+  await sheet.getByRole('menuitem', { name: /Remove link/ }).tap();
+  await expect.poll(texts(a)).toEqual(['the docs', 'milk', LONG]);
+  await expect(sheet).toHaveCount(0);
+  await expect(lines.first().getByLabel('Checklist item')).not.toBeFocused();
   await ctx.close();
 });

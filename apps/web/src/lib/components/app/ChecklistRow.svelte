@@ -21,10 +21,10 @@
   import type { ChecklistItem } from '#lib/checklist.js';
   import { oneLine } from '#lib/one-line.js';
   import { holdUnsaved } from '#lib/unsaved.js';
-  import { titleParts } from '#lib/links.js';
-  import { openLink } from '#lib/open.js';
+  import { replaceLinkAgain, titleParts, type WrittenLink } from '#lib/links.js';
+  import { OlderTexts } from '#lib/older-texts.js';
   import { tick } from 'svelte';
-  import TitleText from './TitleText.svelte';
+  import LineText from './LineText.svelte';
 
   let {
     item,
@@ -86,19 +86,14 @@
   /** Its text as read, with its links (none to show: null) */
   let shown = $state<HTMLElement | null>(null);
   /**
-   * A link in it opens, without ticking or editing the line. Pressed beside one, the line is edited.
+   * A link in it is its own (LineText): neither ticks nor edits the line. Pressed beside one, the
+   * line is edited.
    * Touch: the text takes no touches until the line is tapped, so holding it drags the line
    * instead of selecting a word; a tap puts the caret at its end.
    */
   function tapped(e: MouseEvent) {
     const on = e.target as Element;
-    const link = on.closest<HTMLAnchorElement>('a[href]');
-    if (link) {
-      // (A finger leaves no focus on it, which would show the line's x.)
-      if (touchOnly()) link.blur();
-      return void openLink(link.href);
-    }
-    if (editing || !field || on.closest('button')) return;
+    if (editing || !field || on.closest('button, a[href]')) return;
     const touch = touchOnly();
     if (!touch && !shown?.contains(on)) return;
     // (Some of it was selected with the mouse, to copy it.)
@@ -167,13 +162,25 @@
   let moving = false;
   /** The x is pressed by a finger, not with a mouse */
   let touched = false;
+  const older = new OlderTexts();
   $effect(() => {
-    if (!editing && !pressed) draft = item.text;
+    const now = item.text;
+    if (editing) older.clear();
+    if (editing || pressed || !older.takes(now)) return;
+    draft = now;
   });
   function flush() {
     clearTimeout(timer);
     pending?.(draft);
     pending = null;
+  }
+  /** A link's menu changed it or took it away (`href` left out): that much of the line, as it is now */
+  function onrelink(link: WrittenLink, text: string, href?: string) {
+    const next = replaceLinkAgain(draft, link, text, href);
+    if (next === null || next === draft) return;
+    older.changed(draft, next);
+    draft = next;
+    ontext(next);
   }
   $effect(() => () => flush());
   // Typed right before the page goes: stored, or kept for the next start.
@@ -250,7 +257,7 @@
     />
     {#if showsLinks}
       <ChecklistText bind:ref={shown} done={!!item.done} room={endsInLink}>
-        <TitleText title={draft} linksOpen={false} />
+        <LineText text={draft} {onrelink} />
       </ChecklistText>
     {/if}
     <ChecklistField

@@ -75,6 +75,27 @@ export function replaceTitleLink(
   return title.slice(0, from) + link + title.slice(to);
 }
 
+/** A link in a text as it was when its menu opened: how it was written there (`raw`), and where */
+export interface WrittenLink {
+  raw: string;
+  from: number;
+}
+
+/**
+ * `replaceTitleLink` for a text that may have changed since the link's menu opened (another device):
+ * the link is looked up again in `now`, the nearest one written the same. Null: it's gone.
+ */
+export function replaceLinkAgain(now: string, link: WrittenLink, text: string, href?: string) {
+  let found: { from: number; to: number } | null = null;
+  for (const { href: to, from, to: end } of titleParts(now)) {
+    if (!to || from === undefined || end === undefined || now.slice(from, end) !== link.raw)
+      continue;
+    if (!found || Math.abs(from - link.from) < Math.abs(found.from - link.from))
+      found = { from, to: end };
+  }
+  return found && replaceTitleLink(now, found, text, href);
+}
+
 /** The title as read: Markdown links as their text (for sorting, search and notifications). */
 export const plainTitle = (title: string) =>
   titleParts(title)
