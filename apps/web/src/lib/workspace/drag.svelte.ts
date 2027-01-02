@@ -32,6 +32,7 @@ import { undoable } from '#lib/undo.js';
 import {
   COMPLETE,
   DONE,
+  EVENTS,
   INTO,
   NO_SECTION,
   groupKey,
@@ -176,17 +177,26 @@ export class Drag {
       );
   });
 
-  /**
-   * Upcoming grouped by date (in a list layout): the week's events, by day, to go under their days
-   * (6zRmgfRH); else none (the Schedule shows them after the groups, Today's above).
-   */
-  readonly #eventDays = $derived.by(() => {
-    const { nav, model, calendars } = this.#ws;
-    const byDay =
-      !nav.list && !nav.board && nav.current === 'upcoming' && model.config.group === 'due';
-    return byDay ? calendars.schedule(nav.today, 7) : [];
+  /** Today's events, or Upcoming's for the week, by day; none on other pages */
+  readonly #events = $derived.by(() => {
+    const { nav, calendars } = this.#ws;
+    if (nav.list || (nav.current !== 'today' && nav.current !== 'upcoming')) return [];
+    return calendars.schedule(nav.today, nav.current === 'today' ? 1 : 7);
   });
-  /** What a view of tasks from several lists shows: `shownTaskGroups`, with Upcoming's events */
+  /**
+   * By date, each day's events are in its group: in Upcoming (6zRmgfRH) and on both pages' boards
+   * (aANPPMy5). Today's list has them above its groups, whatever the grouping.
+   */
+  readonly #byDay = $derived(
+    this.#ws.model.config.group === 'due' &&
+      (this.#ws.nav.board || this.#ws.nav.current === 'upcoming'),
+  );
+  readonly #eventDays = $derived(this.#byDay ? this.#events : []);
+  /** A board not by date: the days with events, which get a column before the others */
+  readonly schedule = $derived(this.#ws.nav.board && !this.#byDay ? this.#events : []);
+  /** The board of a view of tasks from several lists has events, in whichever column */
+  readonly boardEvents = $derived(!!this.#ws.nav.board && this.#events.length > 0);
+  /** What a view of tasks from several lists shows: `shownTaskGroups`, with their days' events */
   readonly shownSmartGroups = $derived(
     withEventDays(this.shownTaskGroups, this.#eventDays, this.#ws.nav.today),
   );
@@ -1373,7 +1383,7 @@ export class Drag {
       // Over Completed: it stays where it was until dropped (and checked off).
       if (target === COMPLETE) return;
       // Below a board column, or in a section's free space: to the end of that section.
-      const into = ['below:', INTO].find((p) => target.startsWith(p));
+      const into = ['below:', EVENTS, INTO].find((p) => target.startsWith(p));
       if (into && typeof source === 'string') {
         const key = target.slice(into.length);
         // A grouped view: over a group's heading, it goes to the group's top.

@@ -326,9 +326,6 @@
     }
   },
   "apps/web/src/lib/components/app/MainPane.svelte": {
-    "ensydo-style/arbitrary-values": {
-      "count": 1
-    },
     "ensydo-style/primitive-looks": {
       "count": 1
     }

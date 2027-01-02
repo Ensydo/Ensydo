@@ -11,10 +11,12 @@
   import { CLOSE_MS } from '#lib/motion.svelte.js';
   import type { Section, Task } from '#lib/tasks.js';
   import type { TaskGroup } from '#lib/arrange.js';
+  import type { ScheduleDay } from '#lib/workspace/calendars.svelte.js';
   import { groupKey } from '#lib/workspace/drag.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import ColumnAdd from './ColumnAdd.svelte';
   import ColumnBelow from './ColumnBelow.svelte';
+  import DayEventsDrop from './DayEventsDrop.svelte';
   import NewTaskCard from './NewTaskCard.svelte';
   import SectionDrop from './SectionDrop.svelte';
   import SectionHeader from './SectionHeader.svelte';
@@ -35,7 +37,8 @@
     group: { section: Section | null; tasks: Task[] };
     /** Drags the column, by its header (the "No section" column can't be) */
     handle?: Attachment<HTMLElement>;
-    grouped?: TaskGroup & { empty?: boolean };
+    /** `events`: its day's calendar events, above its tasks */
+    grouped?: TaskGroup & { empty?: boolean; events?: ScheduleDay };
   } = $props();
 
   const { data, nav, model, sel, shell, act, lists, addBar, board: boardUi, drag } = getWorkspace();
@@ -148,19 +151,15 @@
       />
     </div>
   {:else}
-    <!-- "No section" is a column with a heading too (a list's list view has none, KeJ6rqp6),
-         level with a section's, whose height is its name's or, on touch, its ⋯'s (control-xs,
-         36 px). -->
-    <div class="flex min-h-control-xs flex-col justify-center">
-      <SectionHeader
-        section={null}
-        label={name}
-        count={group.tasks.length}
-        collapsed={false}
-        horizontal
-        testid="no-section"
-      />
-    </div>
+    <!-- "No section" is a column with a heading too (a list's list view has none, KeJ6rqp6). -->
+    <SectionHeader
+      section={null}
+      label={name}
+      count={group.tasks.length}
+      collapsed={false}
+      horizontal
+      testid="no-section"
+    />
   {/if}
   {#if !grouped && shell.phone}
     <!-- Where + dragged into the column while it's empty opens its room (drop-room) -->
@@ -197,11 +196,21 @@
     {@attach shell.phone ? columnRoom : undefined}
     {@attach spread ? reachOut : undefined}
   >
+    <!-- (A day's events are room enough to drop on: an empty column's, pulled up over what follows,
+         would cut them off.) -->
     <SectionDrop
       id={key}
-      active={drag.dragging}
+      active={drag.dragging && !grouped?.events}
       class={boardUi.belowColumn === key ? 'bg-selection' : ''}
     >
+      {#if grouped?.events}
+        <DayEventsDrop id={key} day={grouped.events} />
+        {#if shell.phone}
+          <!-- Where + dragged into a day without tasks opens its room, as below an empty column's
+               heading -->
+          <li data-add-start="" data-add-day={grouped.key} aria-hidden="true"></li>
+        {/if}
+      {/if}
       <!-- Beside a card (N or + over it), a new task is written there, sorted another way too:
            once added, it goes where the sort puts it. -->
       <!-- Sorted, the cards show sorted (while dragging: in the dragged order, sorted when it
