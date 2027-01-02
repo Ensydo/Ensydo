@@ -584,8 +584,15 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
         const kept = its(view);
         if (!list || !live(list) || !field(list, 'name'))
           problems.push(`${device.name}: the restored Inbox ${old} isn't a list with its name`);
-        if (had.some((id) => !kept.includes(id)))
-          problems.push(`${device.name}: the restored Inbox ${old} lost tasks`);
+        for (const id of had.filter((id) => !kept.includes(id))) {
+          const task = first.records.find((r) => r.id === id)!;
+          const lost = `${device.name}: the restored Inbox ${old} lost ${describe(task)}`;
+          if (!oracle.movedHereOnly(id, old, { device, view }, views)) problems.push(lost);
+          else {
+            say(`${lost}: moved there, and the move couldn't be sent`);
+            count('moves not sent, gone from a restored Inbox');
+          }
+        }
         if (now && namedInbox(view, p) !== now)
           problems.push(`${device.name}: restored, ${old} took the Inbox from ${now}`);
       }
