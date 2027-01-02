@@ -131,15 +131,16 @@
   let draft = $state('');
   let editing = $state(false);
   /**
-   * Something was pressed while it's written in: its links show once that press is over. Shown they
-   * can take fewer lines, and what was pressed would move away from under the finger.
+   * Something was pressed while it's written in: it stays as it was written until that press is
+   * over. With its links, or saying what it did until what was typed is stored, it can take fewer
+   * lines, and what was pressed would move away from under the finger.
    */
   let pressed = $state(false);
   const parts = $derived(titleParts(draft));
   const hasLinks = $derived(parts.some((p) => p.href));
   const showsLinks = $derived(hasLinks && !editing && !pressed);
   $effect(() => {
-    if (!editing || !hasLinks) return;
+    if (!editing) return;
     const press = () => {
       pressed = true;
       const over = () => {
@@ -165,7 +166,7 @@
   /** The x is pressed by a finger, not with a mouse */
   let touched = false;
   $effect(() => {
-    if (!editing) draft = item.text;
+    if (!editing && !pressed) draft = item.text;
   });
   function flush() {
     clearTimeout(timer);
