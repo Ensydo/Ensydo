@@ -598,9 +598,15 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
       }
       count('Inboxes trashed and restored');
     }
-    await Promise.all(
+    const opened = await Promise.all(
       fresh.map((d) => filesOpen(d, attached, oracle, broughtBack, problems, count)),
     );
+    // Without its file the task came back, so it has none where it was moved to after that; the
+    // one it was before the backup still has it.
+    const open = new Set(opened.flatMap((o) => o.open));
+    for (const { file, problem } of opened.flatMap((o) => o.movedOn))
+      if (open.has(file)) count('files not in the backup, their task moved on');
+      else problems.push(problem);
 
     // --- the server never saw what they wrote
     for (const said of server.ended) problems.push(`the server ended by itself:\n${said}`);
@@ -629,7 +635,10 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
   return { problems: [...new Set(problems)], log };
 }
 
-/** What's attached to its tasks can be downloaded and opened, and is what was attached */
+/**
+ * What's attached to its tasks can be downloaded and opened, and is what was attached. The files
+ * that opened; and those that didn't, of tasks moved on from a list a backup brought back.
+ */
 async function filesOpen(
   d: Device,
   attached: Map<string, Buffer>,
@@ -638,6 +647,8 @@ async function filesOpen(
   problems: string[],
   count: (what: string) => void,
 ) {
+  const open: string[] = [];
+  const movedOn: { file: string; problem: string }[] = [];
   for (const r of (await d.view()).records.filter((r) => isOf('item')(r) && live(r)))
     for (const [id, a] of Object.entries(files(r))) {
       if (a.fields.deletedAt) continue;
@@ -645,10 +656,15 @@ async function filesOpen(
       count('files opened');
       if (!got && oracle.leftBehind(r.spaceId, id)) count('files left behind');
       else if (!got && broughtBack.has(r.spaceId)) count('files not in the backup');
-      else if (!got) problems.push(`${d.name} can't open ${a.fields.name} of ${describe(r)}`);
-      else if (!got.equals(attached.get(a.fields.name)!))
+      else if (!got) {
+        const problem = `${d.name} can't open ${a.fields.name} of ${describe(r)}`;
+        if (oracle.cameFrom(r, broughtBack)) movedOn.push({ file: id, problem });
+        else problems.push(problem);
+      } else if (!got.equals(attached.get(a.fields.name)!))
         problems.push(`${a.fields.name} of ${describe(r)} isn't what was attached`);
+      else open.push(id);
     }
+  return { open, movedOn };
 }
 
 /** Up to an hour off, as the simulation has it; most are about right */
