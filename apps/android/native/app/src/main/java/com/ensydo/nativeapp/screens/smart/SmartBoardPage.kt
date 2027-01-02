@@ -69,6 +69,8 @@ fun SmartBoardPage(
     columnWidth: Int? = null,
     /** The filter chips' taps (Completed's is [onShowDone]: on or off). */
     chips: ChipTaps = ChipTaps(),
+    /** The icon of the day today's column: Today's, where every heading has one. */
+    todayIcon: List<String>? = null,
 ) {
     val insetPx = with(LocalDensity.current) { stayingHeight().roundToPx() }
     // The row of columns, kept here for the jump menu (phones only, as the web's).
@@ -129,6 +131,7 @@ fun SmartBoardPage(
                                     }
                                 },
                                 onOpenEvent = onOpenEvent,
+                                todayIcon = todayIcon,
                                 modifier = underHeader(insetPx),
                             )
                         } }

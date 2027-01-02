@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.ensydo.nativeapp.screens.list.HeadingIconButton
 import com.ensydo.nativeapp.screens.list.HeadingRow
 import com.ensydo.nativeapp.screens.list.headingIcon
+import com.ensydo.nativeapp.screens.list.isToday
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.derivedStateOf
 import com.ensydo.nativeapp.screens.list.PageJump
@@ -688,8 +689,6 @@ private fun SectionTitle(group: TodayGroup, reschedule: (() -> Unit)?, onTap: ((
         )
     }
 }
-
-private fun isToday(head: PartHead): Boolean = head is PartHead.Group && head.kind == "day" && head.days == 0L
 
 /** The section a list item of Today is in, from its [key]: Schedule, the routines, a group; null for the page's header. */
 internal fun todaySectionOf(model: TodayModel, key: Any): String? {

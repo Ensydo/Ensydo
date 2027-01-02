@@ -125,6 +125,7 @@ import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.ClockAlert
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.lucide.Moon
 import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.tap
@@ -1275,10 +1276,14 @@ private fun groupLook(head: PartHead): GroupLook {
         }
         // A tag's own colour isn't in the core's key: the icon stays quiet.
         head.kind == "tag" -> GroupLook(LucidePaths.Tag, c.foreground.copy(alpha = 0.7f))
+        head.kind == "evening" -> GroupLook(LucidePaths.Moon, c.mutedForeground)
         head.kind == "noTag" -> GroupLook(LucidePaths.Tag, c.mutedForeground)
         else -> GroupLook()
     }
 }
+
+/** The day today's group: in Today it has the view's icon (every heading has one there), in Upcoming none, as its other days. */
+internal fun isToday(head: PartHead): Boolean = head is PartHead.Group && head.kind == "day" && head.days == 0L
 
 /** A day's date and how far off it is ("Dec 18 · in 2 days"); not for today. */
 @Composable
