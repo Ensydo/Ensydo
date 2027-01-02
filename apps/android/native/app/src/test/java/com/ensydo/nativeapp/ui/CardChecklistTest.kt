@@ -103,9 +103,14 @@ class CardChecklistTest {
     private val core = object : NotesCore {
         override fun open(markdown: String) = notes
 
-        /** The core's, for a text that's a link to x.org and no more. */
+        /** The core's, for a text that's a link to x.org and no more, or has `[text](url)` in it. */
         override fun titleLinks(title: String) =
-            if (title.startsWith("https://x.org")) "[{\"from\":0,\"to\":${title.length},\"text\":\"$title\",\"url\":\"$title\"}]" else "[]"
+            if (title.startsWith("https://x.org")) "[{\"from\":0,\"to\":${title.length},\"text\":\"$title\",\"url\":\"$title\"}]"
+            else Regex("\\[([^]]+)]\\(([^)]+)\\)").findAll(title).joinToString(",", "[", "]") {
+                "{\"from\":${it.range.first},\"to\":${it.range.last + 1},\"text\":\"${it.groupValues[1]}\",\"url\":\"${it.groupValues[2]}\"}"
+            }
+        override fun replaceTitleLink(title: String, from: Int, to: Int, text: String, href: String?) =
+            title.replaceRange(from, to, if (href == null) text else "[$text]($href)")
         override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
     }
 
@@ -1351,18 +1356,78 @@ class CardChecklistTest {
         return link.center - field.topLeft
     }
 
-    // As in a title (RVjr348K): its words, and a tap on them opens it; nothing is ticked, typed in or changed.
+    private fun menu(item: String) {
+        compose.onNodeWithTag("link-menu-$item").performClick()
+        compose.waitForIdle()
+    }
+
+    private fun tapLink(line: String) {
+        // (What it was changed to is read off the main thread.)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("checklist-link", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        val spot = linkSpot(line)
+        compose.onNodeWithTag("checklist-text-$line").performTouchInput { click(spot) }
+        compose.waitForIdle()
+    }
+
+    // As in a title: its words, and a tap on them shows its menu (T31YgrjM); nothing is ticked, typed in or changed.
     // @feature:tasks.checklist-links
     @Test
-    fun aTapOnALinkInALineOpensIt() {
+    fun aTapOnALinkInALineShowsItsMenu() {
         show(docs, links = opens)
         assertEquals("Read the docs today", says("c1"))
         val spot = linkSpot("c1")
         compose.onNodeWithTag("checklist-text-c1").performTouchInput { click(spot) }
         compose.waitForIdle()
+        assertEquals(emptyList<String>(), opened)
+        for (item in listOf("open", "copy", "edit", "remove")) compose.onNodeWithTag("link-menu-$item").assertExists()
+        menu("open")
+        compose.onNodeWithTag("link-menu").assertDoesNotExist()
         assertEquals(listOf("https://x.org/docs"), opened)
         compose.onNodeWithTag("checklist-text-c1").assertIsNotFocused()
         assertEquals(emptyList<String>(), heard)
+    }
+
+    // @feature:tasks.checklist-links
+    @Test
+    fun aLinksMenuChangesAndRemovesItInItsLine() {
+        show(docs.copy(open = emptyList(), done = docs.open.map { it.copy(done = true) }), links = opens)
+        tapLink("c1")
+        menu("edit")
+        compose.onNodeWithTag("link-menu-text").performTextReplacement("the guide")
+        compose.onNodeWithTag("link-menu-url").performTextReplacement("https://x.org/guide")
+        compose.onNodeWithTag("link-menu-save").performClick()
+        compose.waitUntil(5_000) { says("c1") == "Read the guide today" }
+        tapLink("c1")
+        menu("remove")
+        compose.waitUntil(5_000) { heard.size == 2 }
+        assertEquals(
+            listOf("t1:Edit(line=c1, text=Read [the guide](https://x.org/guide) today)", "t1:Edit(line=c1, text=Read the guide today)"),
+            heard,
+        )
+        compose.onNodeWithTag("checklist-text-c1").assertIsNotFocused()
+    }
+
+    // Another device changes the line while the menu is open: only the link in it changes, and nothing if it's gone.
+    // @feature:tasks.checklist-links
+    @Test
+    fun aLinksMenuChangesTheLineAsItIsByThen() {
+        show(docs, answer = true, links = opens)
+        fun arrives(text: String) {
+            compose.runOnIdle { shown = docs.copy(open = listOf(CheckLine("c1", text, false))) }
+            compose.waitForIdle()
+        }
+        tapLink("c1")
+        arrives("Now read [the docs](https://x.org/docs) twice")
+        menu("remove")
+        compose.waitUntil(5_000) { heard.isNotEmpty() }
+        assertEquals(listOf("t1:Edit(line=c1, text=Now read the docs twice)"), heard)
+        arrives("Or [the docs](https://x.org/docs)")
+        tapLink("c1")
+        arrives("Or nothing")
+        menu("remove")
+        compose.waitForIdle()
+        assertEquals(1, heard.size)
+        assertEquals("Or nothing", says("c1"))
     }
 
     // @feature:tasks.checklist-links
@@ -1420,6 +1485,8 @@ class CardChecklistTest {
         val link = compose.onNodeWithTag("checklist-link", useUnmergedTree = true)
         assertEquals(listOf("the docs"), link.fetchSemanticsNode().config[SemanticsProperties.ContentDescription])
         link.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        menu("open")
         // Tab comes to it from the box, before the text.
         compose.runOnIdle { keys.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
         compose.onNodeWithTag("checklist-check-c1").performSemanticsAction(SemanticsActions.RequestFocus)
@@ -1428,13 +1495,15 @@ class CardChecklistTest {
         link.assertIsFocused()
         link.performKeyInput { pressKey(Key.Enter) }
         compose.waitForIdle()
+        menu("open")
         assertEquals(listOf("https://x.org/docs", "https://x.org/docs"), opened)
+        link.assertIsFocused()
         link.performKeyInput { pressKey(Key.Tab) }
         compose.onNodeWithTag("checklist-text-c1").assertIsFocused()
         assertEquals(emptyList<String>(), heard)
     }
 
-    // A link to a task is its chip, which opens the task.
+    // A link to a task is its chip, whose menu opens the task, as a title's.
     // @feature:tasks.checklist-links
     @Test
     fun aLinkToATaskInALineIsItsChip() {
@@ -1452,8 +1521,8 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist-add").performClick()
         compose.waitForIdle()
         // The card closes, then the task opens.
-        val spot = linkSpot("c1")
-        compose.onNodeWithTag("checklist-text-c1").performTouchInput { click(spot) }
+        tapLink("c1")
+        menu("open")
         compose.waitUntil(5_000) { opened.isNotEmpty() }
         assertEquals(listOf("task t9"), opened)
         assertEquals(emptyList<String>(), heard)

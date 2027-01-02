@@ -16,7 +16,7 @@
   import TaskComments from './TaskComments.svelte';
   import TaskAttachments from './TaskAttachments.svelte';
   import AttachmentList from './AttachmentList.svelte';
-  import TitleText from './TitleText.svelte';
+  import LineText from './LineText.svelte';
   import { localAttachment, type Attachment } from '#lib/attachments.js';
   import { editLocal } from '#lib/edit-attached.js';
   import { feedback } from '#lib/feedback.svelte.js';
@@ -120,7 +120,7 @@
             class={[
               'min-w-0 flex-1 wrap-anywhere',
               item.done && 'text-muted-foreground line-through',
-            ]}><TitleText title={item.text} /></span
+            ]}><LineText text={item.text} /></span
           >
         </li>
       {/each}
