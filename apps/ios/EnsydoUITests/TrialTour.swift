@@ -56,7 +56,57 @@ nonisolated extension TourTests {
     }
   }
 
-  @MainActor func testTrialLateTap() { late(["tap"], ["once"], [0, 0.4, 0.8, 1.2, 2], 3) }
-  @MainActor func testTrialLateDrop() { late(["drop"], ["once"], [0, 0.4, 0.8, 1.2, 2], 2) }
-  @MainActor func testTrialLateAgain() { late(["tap", "drop"], ["again"], [0.8, 1.2, 2], 2) }
+  /// testDraggingThePlusAmongRoutines again and again, nothing held up on purpose; on the cards more often.
+  @MainActor private func again(_ rounds: Int) {
+    try? "none 0 once".write(toFile: "/tmp/ensydo-late.txt", atomically: true, encoding: .utf8)
+    func drag(_ app: XCUIApplication, _ plus: String, _ end: XCUICoordinate, _ name: String, _ kind: String) {
+      let before = said().last?.at ?? 0
+      app.buttons[plus].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        .drag("the plus of routines", to: end, list: false)
+      let field = app.textFields["routine name"]
+      _ = field.waitForExistence(timeout: 15)
+      Thread.sleep(forTimeInterval: 5.5)
+      let new = said().filter { $0.at > before }
+      let opened = new.first { $0.what == "opens" }?.at ?? 0
+      let after = new.firstIndex { $0.what.hasPrefix("after 4 s") } ?? new.endIndex
+      let has = new[..<after].contains { $0.what == "field has it" }
+      print(" | DROP \(kind) \(opened == 0 ? "NO SHEET" : has ? "HAS" : "WITHOUT")")
+      for one in new where one.at >= opened {
+        print(String(format: " | DROP   %.2f ", one.at - opened) + one.what)
+      }
+      if !has { field.tap() }
+      field.typeText(name)
+      app.buttons["save routine"].tap()
+    }
+    for _ in 0..<rounds {
+      let app = XCUIApplication()
+      app.launchArguments = ["-demo", "YES", "-routines", "YES"]
+      app.start()
+      let read = app.buttons["check Read"]
+      XCTAssert(read.waitForExistence(timeout: 20))
+      Thread.sleep(forTimeInterval: 1.5)
+      drag(app, "add", read.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)), "Vitamins", "circles")
+      XCTAssert(app.buttons["check Vitamins"].waitForExistence(timeout: 15))
+      Thread.sleep(forTimeInterval: 1)
+      app.buttons["routines-all"].tap()
+      let row = app.any("open Read")
+      XCTAssert(row.waitForExistence(timeout: 20))
+      Thread.sleep(forTimeInterval: 1.5)
+      drag(app, "add routine", row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)), "Yoga", "rows")
+      XCTAssert(app.any("open Yoga").waitForExistence(timeout: 15))
+      Thread.sleep(forTimeInterval: 1)
+      app.segment("Month").tap()
+      for name in ["Piano", "Violin", "Cello"] {
+        let card = app.any("open Read")
+        XCTAssert(card.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1.5)
+        drag(app, "add routine", card.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)), name, "cards")
+        XCTAssert(app.any("open \(name)").waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1)
+      }
+    }
+  }
+
+  @MainActor func testTrialDropOne() { again(8) }
+  @MainActor func testTrialDropTwo() { again(8) }
 }

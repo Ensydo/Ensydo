@@ -263,9 +263,8 @@ sixth() {
       took[to] += $3 ? $3 : 40; if (to == sixth) print }'
 }
 case $part in
-tests-1) tests="trial-tap testTrialLateTap
-trial-drop testTrialLateDrop
-trial-again testTrialLateAgain" ;;
+tests-1) tests="drop-one testTrialDropOne
+drop-two testTrialDropTwo" ;;
 esac
 
 recorder=

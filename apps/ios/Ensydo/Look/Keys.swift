@@ -477,7 +477,12 @@ private struct KeyCatcher: UIViewRepresentable {
           try? await Task.sleep(for: .milliseconds(wait))
           guard !Task.isCancelled, let self, window != nil else { return }
           guard front.now, !isFirstResponder, Launch.keyboard || GCKeyboard.coalesced != nil
-          else { continue }
+          else {
+            FocusLog.trial(
+              "catcher after \(wait): skipped, front \(front.now) first \(isFirstResponder) "
+                + "keyboard \(Launch.keyboard || GCKeyboard.coalesced != nil)")
+            continue
+          }
           // While another window has the keys, like one of iOS's own, who has the keyboard here
           // can't be asked.
           guard window?.isKeyWindow == true else {
@@ -485,7 +490,10 @@ private struct KeyCatcher: UIViewRepresentable {
             continue
           }
           // A field, or what stands for one.
-          if let now = UIResponder.first, now is UIKeyInput { continue }
+          if let now = UIResponder.first, now is UIKeyInput {
+            FocusLog.trial("catcher after \(wait): a field has it")
+            continue
+          }
           let took = becomeFirstResponder()
           FocusLog.trial("catcher after \(wait): \(took ? "TAKEN" : "REFUSED"), \(Late.sheet(window))")
           if took { FocusLog.keys() }
@@ -565,6 +573,24 @@ enum Late {
     FocusLog.trial("stall from")
     usleep(UInt32(now.seconds * 1_000_000))
     FocusLog.trial("stall to")
+  }
+
+  /// Four seconds after the sheet asked: who has the keyboard, and if it's nobody, whether iOS gives it
+  /// to the field when asked directly.
+  static func look() {
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(4))
+      let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+      let first = UIResponder.first.map { _typeName(Swift.type(of: $0), qualified: false) } ?? "nobody"
+      FocusLog.trial("after 4 s: first \(first.prefix(40)), \(sheet(window))")
+      if UIResponder.first is UIKeyInput { return }
+      func fields(_ view: UIView) -> [UITextField] {
+        ((view as? UITextField).map { [$0] } ?? []) + view.subviews.flatMap { fields($0) }
+      }
+      let found = window.map { fields($0) } ?? []
+      FocusLog.trial("fields \(found.count), can \(found.map { $0.canBecomeFirstResponder })")
+      if let field = found.first { FocusLog.trial("asked directly: \(field.becomeFirstResponder())") }
+    }
   }
 
   /// When the sheet has come all the way.

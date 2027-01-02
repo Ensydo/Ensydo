@@ -38,6 +38,7 @@ struct RoutineEditorSheet: View {
               (naming, began) = (true, true)
               FocusLog.asked()
               Late.watch()
+              Late.look()
               Late.stall("build")
               DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { Late.stall("slide") }
             }
