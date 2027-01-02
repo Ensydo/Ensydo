@@ -4616,3 +4616,213 @@ fn a_request_to_join_a_group_is_declined() {
     }
     assert!(records_of(&bob, "contact").is_empty());
 }
+
+/// Another device of `phone`'s user, signed in now, with the app on screen. Not synced yet.
+fn another_device(server: &Server, clock: &Clock, phone: &Phone, name: &str) -> Phone {
+    let (token, master) = server.log_in(&Account::of(&email(name), &PW, &phone.user_id));
+    let mut other = Phone::with_master_key(clock, name, Some(master));
+    other.token = Some(token);
+    other.user_id.clone_from(&phone.user_id);
+    assert_eq!(other.open(server), None);
+    follow(server, &mut other, name);
+    other
+}
+
+/// What `phone` noted of when `user` was invited to `list` and gone from it, and whether that's
+/// still to be pushed.
+fn invite_times(phone: &Phone, list: &str, user: &str) -> Option<(Value, bool)> {
+    let mut all = phone.store.all().unwrap().into_iter().filter_map(|r| {
+        let p = json!(r.payload?);
+        let f = &p["fields"];
+        let same = p["type"] == "inviteTimes" && f["list"] == list && f["user"] == user;
+        same.then(|| (p.clone(), r.dirty))
+    });
+    let one = all.next();
+    assert!(all.next().is_none(), "one record per person and list");
+    one
+}
+
+/// Alice on two devices, with a list on its second key that Bob was invited to: both of her
+/// devices looked who holds that key before he said so. `off`: how far the clock of her second
+/// device is off.
+fn looked_before_he_said_so(server: &Server, off: i64) -> (Clock, Phone, Phone, Phone, String) {
+    let (mut alice, mut bob, list) = start(server);
+    let clock = alice.clock.clone();
+    follow(server, &mut alice, "alice");
+    let mut second = another_device(server, &clock.off_by(off), &alice, "alice");
+    // Carol joins and goes: the list's second key.
+    let carol = joined(server, &mut alice, &list, "carol");
+    settle(server, &mut [&mut alice, &mut second]);
+    let event = SharingEvent::Remove {
+        now: alice.now(),
+        list: list.clone(),
+        user: carol.user_id.clone(),
+    };
+    assert_eq!(alice.sharing(server, &event), removed());
+    settle(server, &mut [&mut alice, &mut second]);
+    assert_eq!(key_version(&second, &list), 2);
+
+    let out = invite(server, &mut alice, &list, "bob", Some(Role::Editor));
+    assert!(matches!(out, Outcome::Invited { .. }), "{out:?}");
+    let inv = invitation(server, &mut bob);
+    // He accepts, and is cut off before he can say which key he holds.
+    let accept = ensydo_core::Event::Sharing(SharingEvent::Accept {
+        now: bob.now(),
+        share_id: inv.share_id,
+        verified: false,
+        expected_fingerprint: None,
+        space_id: None,
+    });
+    drive(server, &mut bob, accept, |phone, _, _| {
+        if role_on_server(server, &phone.user_id, &list) == "editor" {
+            phone.offline = true;
+        }
+    });
+    assert_eq!(role_on_server(server, &bob.user_id, &list), "editor");
+    settle(server, &mut [&mut alice, &mut second]);
+    for phone in [&alice, &second] {
+        assert!(said(phone, &list, &bob.user_id).unwrap_or(0) < 2);
+        let (times, _) = invite_times(phone, &list, &bob.user_id).unwrap();
+        assert_eq!(times["fields"]["goneAt"], Value::Null, "{times}");
+    }
+    bob.offline = false;
+    follow(server, &mut bob, "bob");
+    settle(server, &mut [&mut bob, &mut alice, &mut second]);
+    for phone in [&alice, &second] {
+        assert_eq!(said(phone, &list, &bob.user_id), Some(2));
+    }
+    (clock, alice, second, bob, list)
+}
+
+/// Every record but the device's own log, and whether it's still to be pushed.
+fn held(phone: &Phone) -> BTreeMap<String, (Value, bool)> {
+    let all = phone.store.all().unwrap().into_iter();
+    all.filter_map(|r| Some((r.id, (json!(r.payload?), r.dirty))))
+        .filter(|(_, (p, _))| p["type"] != "log")
+        .collect()
+}
+
+#[test]
+fn a_new_devices_note_reaches_the_others() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (clock, mut alice, mut second, mut bob, list) = looked_before_he_said_so(&server, 0);
+    clock.advance(3_600_000);
+    let signed_in = clock.tick();
+    let mut fresh = another_device(&server, &clock, &alice, "alice");
+    let mut sent = Vec::new();
+    for _ in 0..3 {
+        let now = fresh.now();
+        let sync = ensydo_core::Event::Sync(ensydo_core::features::sync::Event::Sync { now });
+        drive(&server, &mut fresh, sync, |_, method, path| {
+            if method == "post" && path.contains("/shares") {
+                sent.push(path.to_owned());
+            }
+        });
+    }
+    let (times, dirty) = invite_times(&fresh, &list, &bob.user_id).unwrap();
+    assert!(!dirty, "pushed");
+    assert_eq!(times["fields"]["goneAt"], times["fields"]["invitedAt"]);
+    let at = times["ts"]["goneAt"].as_str().unwrap();
+    assert!(i64::from_str_radix(at.get(..9).unwrap(), 36).unwrap() >= signed_in);
+    for phone in [&alice, &second] {
+        let (old, _) = invite_times(phone, &list, &bob.user_id).unwrap();
+        assert_eq!(old["fields"]["goneAt"], Value::Null, "{old}");
+    }
+    assert!(sent.is_empty(), "a key sent again: {sent:?}");
+    // Once each, and all three have the same.
+    for phone in [&mut alice, &mut second] {
+        assert_eq!(phone.sync(&server), None);
+        let now = invite_times(phone, &list, &bob.user_id).unwrap();
+        assert_eq!(now, (times.clone(), false));
+    }
+    settle(
+        &server,
+        &mut [&mut alice, &mut second, &mut fresh, &mut bob],
+    );
+    let all = held(&fresh);
+    assert_eq!(held(&alice), all);
+    assert_eq!(held(&second), all);
+    assert!(all.values().all(|(_, dirty)| !dirty));
+    assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
+    assert_eq!(keys_waiting(&server, &bob, &list), 0);
+    assert_eq!(key_version(&bob, &list), 2);
+    settle(
+        &server,
+        &mut [&mut alice, &mut second, &mut fresh, &mut bob],
+    );
+    assert_eq!(held(&alice), all, "a further round changes nothing");
+    assert_eq!(held(&second), all);
+    assert_eq!(held(&fresh), all);
+}
+
+#[test]
+fn taken_out_before_a_new_devices_note_arrives_stays_out() {
+    // The device that takes him out: its clock right, an hour behind, an hour ahead. The new
+    // device's note is pushed before he's taken out, or after.
+    std::thread::scope(|threads| {
+        for off in [0, -3_600_000, 3_600_000] {
+            for late in [false, true] {
+                threads.spawn(move || taken_out_around_the_note(off, late));
+            }
+        }
+    });
+}
+
+fn taken_out_around_the_note(off: i64, late: bool) {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (clock, mut alice, mut second, mut bob, list) = looked_before_he_said_so(&server, off);
+    clock.advance(60_000);
+    let mut fresh = another_device(&server, &clock, &alice, "alice");
+    let now = fresh.now();
+    let sync = ensydo_core::Event::Sync(ensydo_core::features::sync::Event::Sync { now });
+    let bob_id = bob.user_id.clone();
+    drive(&server, &mut fresh, sync, |phone, _, _| {
+        let noted = invite_times(phone, &list, &bob_id);
+        if late && noted.is_some_and(|(t, _)| t["fields"]["goneAt"] != Value::Null) {
+            phone.offline = true;
+        }
+    });
+    if !late {
+        assert_eq!(fresh.sync(&server), None);
+    }
+    let (times, dirty) = invite_times(&fresh, &list, &bob_id).unwrap();
+    assert_eq!(times["fields"]["goneAt"], times["fields"]["invitedAt"]);
+    assert_eq!(dirty, late);
+    let (old, _) = invite_times(&second, &list, &bob_id).unwrap();
+    assert_eq!(old["fields"]["goneAt"], Value::Null, "{old}");
+
+    let event = SharingEvent::Remove {
+        now: second.now(),
+        list: list.clone(),
+        user: bob_id.clone(),
+    };
+    assert_eq!(second.sharing(&server, &event), removed());
+    fresh.offline = false;
+    let _ = bob.sync(&server);
+    settle(&server, &mut [&mut fresh, &mut alice, &mut second]);
+    settle(&server, &mut [&mut fresh, &mut alice, &mut second]);
+    let _ = bob.sync(&server);
+    assert_eq!(role_on_server(&server, &bob_id, &list), "");
+    assert_eq!(keys_waiting(&server, &bob, &list), 0);
+    for phone in [&alice, &second, &fresh] {
+        assert_eq!(key_version(phone, &list), 3, "{off} {late}");
+        let all = held(phone);
+        let his: Vec<_> = all
+            .values()
+            .filter(|(p, _)| p["type"] == "member" && p["fields"]["user"] == json!(bob_id))
+            .collect();
+        assert!(!his.is_empty());
+        for (p, _) in his {
+            assert_eq!(p["fields"]["removed"], true, "{off} {late}: {p}");
+        }
+        assert_eq!(held(phone), held(&fresh), "{off} {late}");
+    }
+    let title = json!({ "title": "Bread", "order": "a1" });
+    put(&server, &mut alice, &list, &task(9), title);
+    let _ = bob.sync(&server);
+    assert_eq!(bob.title(&task(9)), None, "{off} {late}");
+}
