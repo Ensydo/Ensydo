@@ -172,3 +172,22 @@ test('shares and members reach open devices by the stream; pulls that bring none
   await ann.keyboard.press('Escape');
   await expect(bob.getByTestId('list').filter({ hasText: 'Live' })).toHaveCount(0, live);
 });
+
+// @feature:sync.live
+test('back online, a change goes out within seconds though the last pull got no answer (VPnHgBvN)', async ({
+  page,
+}) => {
+  await setUp(page, `e2e-hung-${Date.now()}`);
+  await syncNow(page);
+  // The first pull from now on hangs, as on a connection the network change cut off.
+  let hangs!: () => void;
+  const hung = new Promise<void>((r) => (hangs = r));
+  await page.route('**/api/sync/pull', () => hangs(), { times: 1 });
+  await addTask(page, 'Written on the train');
+  await hung;
+  const pushed = page.waitForResponse((r) => r.url().endsWith('/api/sync/push') && r.ok(), {
+    timeout: 15_000,
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await pushed;
+});

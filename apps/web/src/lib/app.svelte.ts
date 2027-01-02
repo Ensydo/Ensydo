@@ -162,6 +162,7 @@ class App {
     (id) => this.launch.focusTask(id),
     async () => (await this.engine?.flushHistory()) ?? false,
     (view) => (this.launch.view = view),
+    () => this.loop.unansweredPull(),
   );
   private readonly booting: Boot = new Boot(this, {
     account: this.account,
