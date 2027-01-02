@@ -33,6 +33,8 @@ interface Seen {
   device: string;
   /** Known to have left the device it was made on: another one had it, or it was pushed */
   out: boolean;
+  /** Where a device last had it, and when */
+  last: string;
 }
 
 /** Each device's own to trim */
@@ -149,7 +151,11 @@ export class Oracle {
   readonly problems: string[] = [];
   seen = 0;
 
-  constructor(readonly people: Person[]) {
+  constructor(
+    readonly people: Person[],
+    /** The time as the log has it */
+    readonly time: () => string,
+  ) {
     for (const p of people) this.#allowed.set(p, new Set());
   }
 
@@ -283,6 +289,7 @@ export class Oracle {
   /** Backups are restored from here on: what they may bring is what was seen until now */
   backupsComeBack() {
     this.#beforeBackups = new Map(this.#fields);
+    this.#commentsBefore = new Map([...this.#comment].map(([at, s]) => [at, s.last]));
   }
 
   /** What's wrong with the Inbox it shows, with what it had before and after (its own copy) */
@@ -339,6 +346,7 @@ export class Oracle {
       device: d.name,
       out: !r.dirty && r.seq > 0,
       on: describe(r),
+      last: this.#where(d, r),
     };
     if (key) {
       set(this.#ids, key).add(r.id);
@@ -353,13 +361,19 @@ export class Oracle {
       const was = this.#fields.get(at);
       if (!was || outdone(p, name, was, { stamp, value }))
         this.#fields.set(at, { ...base, stamp, value });
-      else if (stamp === was.stamp && (base.out || d.name !== was.device)) was.out = true;
+      else if (stamp === was.stamp) {
+        was.out ||= base.out || d.name !== was.device;
+        if (value === was.value) was.last = base.last;
+      }
     }
     if (!key) return;
     const line = (token: string, stamp: string) => {
       const was = this.#lines.get(token);
       if (!was) this.#lines.set(token, { ...base, stamp, value: token, key });
-      else if (base.out || d.name !== was.device) was.out = true;
+      else {
+        was.out ||= base.out || d.name !== was.device;
+        was.last = base.last;
+      }
     };
     for (const l of String(field(r, 'body') ?? '').match(/\bn\d+\./g) ?? [])
       line(l, timeOf(p, 'body'));
@@ -367,6 +381,10 @@ export class Oracle {
       if (l.fields.text) line(l.fields.text.split(' ')[0]!, timeOf(p, 'checklist'));
     for (const a of Object.values(files(r))) line(a.fields.name, timeOf(p, 'attachments'));
   }
+
+  /** For the report */
+  #where = (d: Device, r: Rec) =>
+    `last seen in ${r.id} of the list ${r.spaceId} on ${d.name} at ${this.time()}${r.dirty ? ', not sent' : ''}`;
 
   /** A change that hadn't left its device when its user lost the right to write there */
   #excused = (s: Seen) => !s.out && this.#shutOut.has(`${s.person.user} ${s.space}`);
@@ -498,7 +516,8 @@ export class Oracle {
           if (this.#broughtOver(r, is, name, gone)) continue;
           this.problems.push(
             `${when}, ${device.name}: ${describe(r)}: ${name} was ${value} (${stamp}), and is ${newer ? `${now} (${newer})` : 'gone'}` +
-              this.#otherCopies(view, r, name),
+              this.#otherCopies(view, r, name) +
+              this.#commentBefore(is, name, newer),
           );
         }
       }
@@ -560,6 +579,13 @@ export class Oracle {
       .join('');
   }
 
+  /** Where the text a comment has now was before the backups */
+  #commentBefore(is: Rec, name: string, stamp?: string) {
+    const key = isOf('comment')(is) && commentKey(is);
+    if (!key || name !== 'body' || !stamp) return '';
+    return `\n  that text: ${this.#commentsBefore.get(stamp + key) ?? 'not seen'} before the backups`;
+  }
+
   /** Nothing written may be missing */
   #complete(all: Held[], stuck: Set<string>) {
     const problems = this.problems;
@@ -581,8 +607,11 @@ export class Oracle {
       const there = copies.get(key) ?? [];
       if (!there.length) {
         const writes = [...this.#fields].filter(([at]) => ids.has(at.split(' ')[0]!));
-        if (writes.some(([, s]) => !this.#excused(s)) && !kept.includes(`"${key} #`))
-          problems.push(`${key} is gone, and nobody deleted it for good`);
+        const lost = writes.filter(([, s]) => !this.#excused(s)).map(([, s]) => s.last);
+        if (lost.length && !kept.includes(`"${key} #`))
+          problems.push(
+            `${key} is gone, and nobody deleted it for good; ${[...new Set(lost)].join('; ')}`,
+          );
       } else if (there.length > 1 && ids.size === there.length && !key.startsWith('R'))
         // (Moved on two devices at once, both copies stay: known. Each move but one took its
         // original away, or waits where its mover may only view.)
@@ -600,13 +629,13 @@ export class Oracle {
         // (A comment goes along with its task, under another ID, and what a list holds goes with
         // the right to see it.)
         if (key || s.on.startsWith('comment') || !this.#still(all, s.space)) continue;
-        problems.push(`${s.on} is gone: ${name} ${s.value} (by ${s.device})`);
+        problems.push(`${s.on} is gone: ${name} ${s.value} (by ${s.device}), ${s.last}`);
         continue;
       }
       const [, stamp, value] = pieces(now.payload!).find(([n]) => n === name) ?? [name, '', ''];
       if (outdone(now.payload!, name, { stamp, value }, s))
         problems.push(
-          `${s.on}: lost ${name} = ${s.value} (${s.stamp}, ${s.device}), it's ${value} (${stamp})`,
+          `${s.on}: lost ${name} = ${s.value} (${s.stamp}, ${s.device}), it's ${value} (${stamp}); ${s.last}`,
         );
       else if (stamp === s.stamp && !MERGED.has(name) && value !== s.value)
         problems.push(`${s.on}: ${name} was ${s.value}, and is ${value} without a newer time`);
@@ -618,7 +647,7 @@ export class Oracle {
       if (this.#purged.has(s.key) || this.#excused(s) || kept.includes(token)) continue;
       const task = lines.get(s.key);
       if (task !== undefined && !task.includes(token))
-        problems.push(`${s.key}: lost "${token}", written on ${s.device} (${s.stamp})`);
+        problems.push(`${s.key}: lost "${token}", written on ${s.device} (${s.stamp}), ${s.last}`);
     }
     this.#comments(everything, copies, kept);
   }
@@ -638,12 +667,15 @@ export class Oracle {
       if (!task || this.#purged.has(task) || !copies.has(task) || kept.includes(`"${key} #`))
         continue;
       const now = there.get(key) ?? [];
-      if (!now.length) this.problems.push(`${task}: the comment ${key} is gone (${s.device})`);
+      if (!now.length)
+        this.problems.push(`${task}: the comment ${key} is gone (${s.device}), ${s.last}`);
       else if (!now.some((r) => timeOf(r.payload!, 'body') >= s.stamp))
-        this.problems.push(`${task}: lost the comment ${s.value} (${s.device})`);
+        this.problems.push(`${task}: lost the comment ${s.value} (${s.device}), ${s.last}`);
     }
   }
   readonly #comment = new Map<string, Seen>();
+  /** Where each text of a comment was last seen before the first backup was restored */
+  #commentsBefore: ReadonlyMap<string, string> = new Map();
   readonly #commentOn = new Map<string, string>();
   /** Comments, noted apart from `look`'s records */
   lookAtComments(d: Device, view: View) {
@@ -655,8 +687,10 @@ export class Oracle {
       const stamp = timeOf(r.payload!, 'body');
       const out = !r.dirty && r.seq > 0;
       const was = this.#comment.get(stamp + key);
-      if (was) was.out ||= out || was.device !== d.name;
-      else
+      if (was) {
+        was.out ||= out || was.device !== d.name;
+        was.last = this.#where(d, r);
+      } else
         this.#comment.set(stamp + key, {
           stamp,
           value: String(field(r, 'body')),
@@ -665,6 +699,7 @@ export class Oracle {
           person: d.person,
           device: d.name,
           out,
+          last: this.#where(d, r),
         });
     }
   }
