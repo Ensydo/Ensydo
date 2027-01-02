@@ -91,6 +91,18 @@ test('links in checklist lines: shown as in titles, open on a click, the line ed
   expect(long.height).toBeGreaterThan(30);
   await expect.poll(() => clippedEdges(a, '[data-testid=checklist]')).toEqual([]);
 
+  // Words after a link take the line's whole width, as they do without one; a link at the end leaves
+  // room beside it.
+  const inner = (i: number) =>
+    lines.nth(i).evaluate((el) => {
+      const width = (at: Element) => {
+        const s = getComputedStyle(at);
+        return at.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+      };
+      return width(el.querySelector('[data-testid=title-link]')!.closest('.cursor-text')!);
+    });
+  expect(await inner(0)).toBeGreaterThan(await inner(3));
+
   // A click opens it: nothing ticked, nothing edited.
   const opens = await opened(a);
   await link.click();
