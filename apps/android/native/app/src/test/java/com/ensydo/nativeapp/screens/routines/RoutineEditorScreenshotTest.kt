@@ -3,10 +3,14 @@ package com.ensydo.nativeapp.screens.routines
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.testing.pictureOnce
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Icons
 import kotlinx.coroutines.runBlocking
@@ -15,18 +19,13 @@ import com.ensydo.nativeapp.ui.SheetSurface
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * The routine editor's pages at the phone's 412 dp, light and dark, on the core's own editors
  * (src/test/resources/routine-editor.json), against the recorded images in app/screenshots.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class RoutineEditorScreenshotTest {
+class RoutineEditorScreenshotTest : NotesComposeTest() {
     private val sample = JSONObject(javaClass.getResource("/routine-editor.json")!!.readText())
 
     /** Editor [i] of the sample's [from] on [page], as the sheet holds it. */
@@ -37,10 +36,15 @@ class RoutineEditorScreenshotTest {
             Icons.lucide(ApplicationProvider.getApplicationContext())
             Icons.load(ApplicationProvider.getApplicationContext())
         }
-        capture(name, sample.getJSONArray(from).getJSONObject(i), page)
+        val editor = sample.getJSONArray(from).getJSONObject(i)
+        val path = "screenshots/$name.png"
+        // The icon's groups scroll to the one it's in once they're laid out (a dumbbell: Health & sport).
+        if (page == EditorPage.Icon) rule.pictureOnce(hasTestTag("icon-categories-health"), path) { Editor(editor, page) }
+        else captureRoboImage(path) { Editor(editor, page) }
     }
 
-    private fun capture(name: String, editor: JSONObject, page: EditorPage) = captureRoboImage("screenshots/$name.png") {
+    @Composable
+    private fun Editor(editor: JSONObject, page: EditorPage) {
         EnsydoTheme {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {

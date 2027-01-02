@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,14 +49,8 @@ class RoutinesScreenshotTest {
         }
     }
 
-    /** The page in [view]. */
-    private fun view(name: String, view: RoutinesView) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme {
-            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                RoutinesContent(ScreenState.Ready(sampleRoutines(view)), remember { Chrome() }, rememberLazyListState(), onView = {}, views = { RoutinesViewTabs(view) {} }) {}
-            }
-        }
-    }
+    /** The page in [view] (the longer ones: [RoutinesLongViewScreenshotTest]). */
+    private fun view(name: String, view: RoutinesView) = captureRoboImage("screenshots/$name.png") { RoutinesIn(view) }
 
     /** The details as the sheet holds them: the popover's colour, its top corners, at the bottom. */
     private fun details(name: String) = captureRoboImage("screenshots/$name.png") {
@@ -287,32 +282,12 @@ class RoutinesScreenshotTest {
     // @feature:habits.page
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun weekViewLight() = view("routines-week-light", RoutinesView.Week)
-
-    // @feature:habits.page
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun weekViewDark() = view("routines-week-dark", RoutinesView.Week)
-
-    // @feature:habits.page
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun monthViewLight() = view("routines-month-light", RoutinesView.Month)
 
     // @feature:habits.page
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun monthViewDark() = view("routines-month-dark", RoutinesView.Month)
-
-    // @feature:habits.page
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun yearViewLight() = view("routines-year-light", RoutinesView.Year)
-
-    // @feature:habits.page
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun yearViewDark() = view("routines-year-dark", RoutinesView.Year)
 
     // @feature:habits.page
     @Test
@@ -344,3 +319,13 @@ internal val withSkips: RoutinesModel = sampleRoutines.copy(
         })
     },
 )
+
+/** The page in [view], on the sample's routines. */
+@Composable
+internal fun RoutinesIn(view: RoutinesView) {
+    EnsydoTheme {
+        Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+            RoutinesContent(ScreenState.Ready(sampleRoutines(view)), remember { Chrome() }, rememberLazyListState(), onView = {}, views = { RoutinesViewTabs(view) {} }) {}
+        }
+    }
+}

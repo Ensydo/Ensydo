@@ -209,7 +209,8 @@ class OffersComposeTest : NotesComposeTest() {
         rule.runOnIdle { list = "l2"; board = true }
         await { rule.mainClock.advanceTimeBy(250); watched.size == 2 }
         assertEquals(listOf("""{"screen":"offers","board":false}""", """{"screen":"offers","list":"l2","board":true}"""), watched)
-        assertEquals("the first is let go", 1, open)
+        // (Let go once its read, on another thread, has come back: that can be after the second is watched.)
+        await { open == 1 }
     }
 
     // @feature:onboarding.guide
