@@ -54,6 +54,9 @@ class Together(Cases):
         self.tap_row(self.title)
         if body:
             self.there("the notes made on the other device", lambda s: self.row_of(s, body.split("\n")[0].removeprefix("- [ ] ")))
+        # Leaving the case before may have shown "Go back again to close Ensydo", which lies over a line of the notes.
+        if not self.phone.wait(lambda s: not s.has("leave-note"), 10):
+            raise Broken("the message about going back again stays")
 
     def edit(self, body, seen=True):
         """The other device changes the notes. The new title in the same change says on the screen that it's here."""
