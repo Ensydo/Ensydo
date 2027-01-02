@@ -128,12 +128,13 @@ test('links in checklist lines: shown as in titles, open on a click, the line ed
   const only = await beside(lines.nth(1).getByTestId('title-link'));
   await a.mouse.click(only.x, only.y);
   await expect(lines.nth(1).getByLabel('Checklist item')).toBeFocused();
-  await a.keyboard.type('!');
-  // Pressing the next line's box, which moves up once this line shows its chip again, ticks it.
+  const more = '! And a good deal more, so it takes more rows than what is stored until now';
+  await a.keyboard.type(more);
+  // Pressing the next line's box, which moves once this line shows its chip again, ticks it.
   await lines.nth(2).getByRole('checkbox').click();
   await expect(detailOf(a).getByTestId('checklist-done')).toHaveText('Done (1)');
   await expect(lines.nth(1).getByTestId('title-link')).toBeVisible();
-  expect((await texts(a)())[1]).toBe(`See ${venue}!`);
+  expect((await texts(a)())[1]).toBe(`See ${venue}${more}`);
 
   // The keyboard reaches the link on its own, before the line.
   await lines.first().getByRole('checkbox').focus();
