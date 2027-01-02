@@ -319,9 +319,8 @@ export class Oracle {
     return this.problems;
   }
 
-  /** Every device shows the same, and the server has it; the records whose mover may only view */
-  agree(all: Held[]) {
-    const problems = this.problems;
+  /** The records whose mover may only view where they went, and their originals, which wait for them */
+  stuck(all: Held[]) {
     const stuck = new Set<string>();
     for (const { view } of all) {
       const watched = new Set(view.spaces.filter((s) => s.role === 'viewer').map((s) => s.id));
@@ -332,6 +331,30 @@ export class Oracle {
       for (const { view } of all)
         for (const p of view.purges) if (p.copies?.some((c) => stuck.has(c))) stuck.add(p.id);
     }
+    return stuck;
+  }
+
+  /**
+   * Whether a task is gone from its list on this device alone: moved there to where its user may
+   * only view since, and still in the list on each of their other devices.
+   */
+  movedHereOnly(id: string, list: string, here: Held, all: Held[]) {
+    const others = all.filter(
+      (h) => h.device !== here.device && h.device.person === here.device.person,
+    );
+    return (
+      this.stuck([here]).has(id) &&
+      others.length > 0 &&
+      others.every(({ view }) =>
+        view.records.some((r) => r.id === id && r.spaceId === list && live(r)),
+      )
+    );
+  }
+
+  /** Every device shows the same, and the server has it; the {@link stuck} ones */
+  agree(all: Held[]) {
+    const problems = this.problems;
+    const stuck = this.stuck(all);
     // Taken out by one device and invited again by another that hadn't heard of it: the list goes
     // on saying they're out (known, see the simulation).
     const away = new Set<string>();
