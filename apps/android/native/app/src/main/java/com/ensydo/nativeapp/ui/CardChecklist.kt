@@ -136,6 +136,12 @@ internal val LINE = 36.dp
 /** A line's text, its rows as close as the web's (1.2). */
 private val LINE_TEXT = Type.row.copy(lineHeight = 18.sp)
 
+/**
+ * The keyboard's real Enter key, not Done or Next (5o1XdPt2). A keyboard then sends the key or a line break ([enterIn]),
+ * and one that sends an action all the same is heard too.
+ */
+private val ENTER_KEY = KeyboardOptions(imeAction = ImeAction.Default)
+
 /** The most rows a line takes; a longer one scrolls within itself. */
 private const val MAX_ROWS = 12
 
@@ -175,6 +181,9 @@ sealed interface ChecklistTap {
 
     /** Add an item. */
     data class Add(val text: String) : ChecklistTap
+
+    /** Enter in an open line: a new one, [line], says [text] right below [after] (null: as the first). */
+    data class AddBelow(val after: String?, val line: String, val text: String) : ChecklistTap
 
     /** A line's box. */
     data class Tick(val line: String, val done: Boolean) : ChecklistTap
@@ -217,7 +226,8 @@ fun ChecklistToggle(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier
 /**
  * The checklist under the notes (TaskDetailContent's heading and ChecklistEditor): "Checklist 1/2",
  * the open lines, "Add an item", then the done lines under a "Done (n)" fold, open at first.
- * A line's box ticks it; Enter in the field adds what's typed and keeps the field for the next.
+ * A line's box ticks it; Enter in the field adds what's typed and keeps the field for the next, and in an open line
+ * puts a new one below it, in an empty one the cursor goes to the field (5o1XdPt2, as on the web).
  * A tap on a line's text edits it (kept as the focus leaves it; emptied, it's deleted), with a red ✕
  * beside it meanwhile; an open line held anywhere is dragged to another place (7LkRk0aN); the ✕ or a
  * swipe deletes a line, and the toast's Undo brings it back (gohxtBNy). The core works out every order: a drop sends the line's new place.
@@ -238,8 +248,11 @@ fun CardChecklistSection(
 ) {
     if (!checklist.on || !checklist.allowed) return
     val c = LocalColors.current
-    val open = checklist.open
+    val news = remember { NewLines() }
+    val open = news.among(checklist.open)
     val done = checklist.done
+    LaunchedEffect(checklist.open, done) { news.drop((checklist.open + done).mapTo(mutableSetOf()) { it.id }) }
+    val onLine: (ChecklistTap) -> Unit = { news.tap(it, open.map { l -> l.id }, onTap) }
     var doneOpen by rememberSaveable { mutableStateOf(true) }
     // The line typed below is added on Enter and when the field loses the focus, as the web's
     // `addTyped` on blur: the card's ✓, Back or the veil clear the focus first, so it's kept.
@@ -270,7 +283,8 @@ fun CardChecklistSection(
             Modifier.padding(bottom = 4.dp).semantics { heading() }.testTag("checklist-count"),
             style = Type.xs.copy(fontWeight = FontWeights.fontMedium, color = c.mutedForeground),
         )
-        OpenLines(open, onTap, links, notesCore) { runCatching { addFocus.requestFocus() } }
+        val toAdd: () -> Unit = { runCatching { addFocus.requestFocus() } }
+        OpenLines(open, onLine, links, notesCore, news, toAdd)
         // Add an item: a + and a field that wraps like a line.
         Row(Modifier.fillMaxWidth().tipAnchor(Tips.CHECKLIST).heightIn(min = LINE), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = BOX, height = lineRoom()), contentAlignment = Alignment.CenterStart) {
@@ -279,10 +293,10 @@ fun CardChecklistSection(
             val add = stringResource(R.string.checklist_add)
             TextInput(
                 value = line.text,
-                onValueChange = line::typed,
+                onValueChange = { if (line.entered(it)) addTyped(line) },
                 textStyle = LINE_TEXT.copy(color = c.foreground),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(onNext = { addTyped(line) }),
+                keyboardOptions = ENTER_KEY,
+                keyboardActions = KeyboardActions { addTyped(line) },
                 modifier = Modifier
                     .weight(1f)
                     .padding(vertical = linePad())
@@ -321,7 +335,7 @@ fun CardChecklistSection(
                 Txt(stringResource(R.string.checklist_completed, checklist.progress?.done ?: 0), Type.meta.copy(fontWeight = FontWeights.fontMedium), c.subtleForeground)
             }
             if (doneOpen) {
-                Column(Modifier.testTag("checklist-done-list")) { done.forEach { line -> Line(line, onTap, links, notesCore) } }
+                Column(Modifier.testTag("checklist-done-list")) { done.forEach { line -> key(line.id) { Line(line, onLine, links, notesCore, onEnter = { toAdd() }) } } }
             }
         }
     }
@@ -333,7 +347,7 @@ fun CardChecklistSection(
  * line's new place among the others.
  */
 @Composable
-private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit, links: NoteLinkContext, notesCore: NotesCore?, toAdd: () -> Unit) {
+private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit, links: NoteLinkContext, notesCore: NotesCore?, news: NewLines, toAdd: () -> Unit) {
     val ids = open.map { it.id }
     val fields = remember { mutableMapOf<String, LineField>() }
     val haptics = rememberHaptics()
@@ -385,6 +399,9 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit, link
                 },
                 // To the line above, as the web's Backspace in an empty one; above the first is none.
                 onRemoved = { ids.getOrNull(place - 1)?.let(fields::get)?.write() ?: toAdd() },
+                onEnter = { empty -> if (empty) toAdd() else news.below(line.id) },
+                onTypedOn = news::typedSince,
+                start = if (news.next == line.id) news::take else null,
                 lifted = lifted,
                 drag = HoldDrag(
                     onStart = {
@@ -529,6 +546,12 @@ private fun Line(
     field: LineField = remember { LineField() },
     /** Its ✕ was tapped: where the typing goes on, so the keyboard stays. Null: nowhere. */
     onRemoved: (() -> Unit)? = null,
+    /** Enter, in a line that's empty or not: takes the cursor elsewhere, so the keyboard stays. */
+    onEnter: (empty: Boolean) -> Unit,
+    /** What was typed since Enter while the cursor is still here. */
+    onTypedOn: (String) -> Unit = {},
+    /** It's new: the cursor goes in it, after what this returns. */
+    start: (() -> String)? = null,
     /** Held and under the finger. */
     lifted: Boolean = false,
     drag: HoldDrag? = null,
@@ -583,6 +606,40 @@ private fun Line(
             typed = TextFieldValue(line.text)
             was = line.text
         }
+    }
+    // What the field held as Enter was pressed, until the cursor has left it: what's typed on meanwhile is the next line's.
+    var left by remember { mutableStateOf<String?>(null) }
+    fun enter(held: String) {
+        if (left != null) return
+        left = held
+        onEnter(typed.text.isBlank())
+    }
+    LaunchedEffect(start != null) {
+        if (start == null) return@LaunchedEffect
+        runCatching { field.focus.requestFocus() }
+        val since = start()
+        // (Enter once more by then: that's this line's, and what comes after it the next one's.)
+        val ends = since.indexOf('\n').takeIf { it > 0 || since.isNotEmpty() && since.isBlank() } ?: since.length
+        val text = since.take(ends).replace("\n", " ").trimStart()
+        if (text.isNotEmpty()) typed = TextFieldValue(text, TextRange(text.length))
+        if (ends == since.length) return@LaunchedEffect
+        enter(text)
+        onTypedOn(since.drop(ends + 1))
+    }
+    /** The field says it holds [now]: typed, or Enter as a line break; other line breaks are spaces. */
+    fun says(now: TextFieldValue) {
+        left?.let {
+            // (The field's own text drawn back over the line break isn't typed.)
+            if (now.text == typed.text) left = now.text else onTypedOn(newIn(it, now.text))
+            return
+        }
+        val entered = enterIn(typed.text, now.text)
+        if (entered == null) {
+            typed = if ('\n' in now.text) now.copy(text = now.text.replace("\n", " ")) else now
+            return
+        }
+        if (entered != typed.text) typed = TextFieldValue(entered, TextRange(entered.length))
+        enter(now.text)
     }
     // Still here once the store has answered (it couldn't be deleted): as it's stored.
     val written by rememberUpdatedState(LocalWritten.current)
@@ -696,15 +753,15 @@ private fun Line(
                 if (!focused && shown != null) laidOut?.let { LinkStops(shown, it, pad, links::open) }
                 TextInput(
                     value = typed,
-                    onValueChange = { typed = if ('\n' in it.text) it.copy(text = it.text.replace("\n", " ")) else it },
+                    onValueChange = ::says,
                     // Done reads muted, as a finished task or subtask does (the web's one convention, D3Z5jj6w).
                     textStyle = LINE_TEXT.copy(color = if (line.done) c.mutedForeground else c.foreground),
                     // (With links all of it: one past the last row couldn't be reached.)
                     maxLines = if (shown == null) MAX_ROWS else Int.MAX_VALUE,
                     visualTransformation = shown?.chips ?: VisualTransformation.None,
                     onTextLayout = { laidOut = it },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                    keyboardOptions = ENTER_KEY,
+                    keyboardActions = KeyboardActions { enter(typed.text) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = pad)
@@ -717,8 +774,9 @@ private fun Line(
                             }
                             if (!focused && it.isFocused) before = typed.text
                             focused = it.isFocused
+                            if (!focused) left = null
                         }
-                        .onEnterKey { focus.clearFocus() }
+                        .onEnterKey { enter(typed.text) }
                         .tabLeaves()
                         .testTag("checklist-text-${line.id}")
                         .semantics {
