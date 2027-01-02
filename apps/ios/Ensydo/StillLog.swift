@@ -35,8 +35,8 @@
     private static let idler = Atomic<UInt32>(0)
     private static let deep = 90
     /// A standstill begins after this, and is looked at as often, in millionths of a second.
-    private static let still: UInt64 = 120_000
-    private static let often: UInt64 = 50_000
+    private static let still: UInt64 = 45_000
+    private static let often: UInt64 = 5_000
     /// A stretch of going on ends at a gap of this. Shorter than `still`, which stays as it is for
     /// what reads the standstills: between two beats seen there are 0.04 s at most on a free Mac.
     private static let gap: UInt64 = 80_000
@@ -133,9 +133,9 @@
       var seen: UInt64 = 0
       var told: UInt64 = 0
       while true {
-        usleep(15_000)
+        usleep(3_000)
         let now = Self.now()
-        let waited = Double(now &- last) / 1_000_000 - 0.015
+        let waited = Double(now &- last) / 1_000_000 - 0.003
         last = now
         let beaten = beat.load(ordering: .relaxed)
         if beaten != seen {

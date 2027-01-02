@@ -68,6 +68,8 @@ nonisolated extension TourTests {
       let lifted: Double?, up: Double?
       let path: [[Double]], by: [String]
     }
+    struct Look: Decodable { let at: Double, stack: [String] }
+    struct Stood: Decodable { let from: Double, to: Double, computed: Double, looks: [Look] }
     func last() -> Said? {
       let data = (try? Data(contentsOf: URL(filePath: "/tmp/ensydo-touches.json"))) ?? Data()
       return (try? JSONDecoder().decode([Said].self, from: data))?.last
@@ -78,12 +80,12 @@ nonisolated extension TourTests {
       "-demo", "YES", "-long", "YES", "-list", "Moving to the new flat", "-density", "normal",
     ]
     for round in 0..<rounds {
-      app.start()
-      let title = app.staticTexts["page title"].firstMatch
-      XCTAssert(title.waitForExistence(timeout: 20))
-      Thread.sleep(forTimeInterval: 1.5)
       for speed in round % 2 == 0 ? [first, second] : [second, first] {
-        for (number, way) in [CGFloat(-36), -120, -200, 200, 180].enumerated() {
+        app.start()
+        let title = app.staticTexts["page title"].firstMatch
+        XCTAssert(title.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1.5)
+        for (number, way) in [CGFloat(-36), -120, -200].enumerated() {
           let before = last()
           let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6))
           from.press(
@@ -109,6 +111,15 @@ nonisolated extension TourTests {
                 format: " late %.3f first %.2f ten %.2f gap %.2f stall %.2f y %.0f ",
                 now.reached - now.down, start, ten, gap, now.stall, now.y)
               + now.by.joined(separator: ", "))
+          // What the main thread was at while it stood still from 0.2 to 0.72 s after the finger came.
+          let data = (try? Data(contentsOf: URL(filePath: "/tmp/ensydo-still.json"))) ?? Data()
+          let stood = (try? JSONDecoder().decode([Stood].self, from: data)) ?? []
+          for one in stood where one.to > now.down + 0.2 && one.from < now.down + 0.72 {
+            print(String(format: " | STOOD %.3f to %.3f computed %.3f", one.from - now.down, one.to - now.down, one.computed))
+            for look in now.lifted != nil || number == 2 ? Array(one.looks.prefix(12)) : [] {
+              print(String(format: " | LOOK %.3f ", look.at - now.down) + look.stack.joined(separator: " < "))
+            }
+          }
           if now.lifted != nil {
             print(" | AGAIN   path " + now.path.map { String(format: "%.2f:%.0f", $0[0], $0[1]) }.joined(separator: " "))
           }
