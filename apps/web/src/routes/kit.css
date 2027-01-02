@@ -89,6 +89,9 @@ html[data-font-scale] {
      arrow after a folded name). */
   --section-icon: round(1.125rem * var(--font-scale, 1), 1px);
   --section-mark: round(0.875rem * var(--font-scale, 1), 1px);
+  /* The room above each of Today's headings (layout.css [data-even-headings]), as Android's
+     SECTION_GAP; a desktop's Add a task line fits in it */
+  --heading-room: 2rem;
 }
 :root[data-pointer='touch'] {
   --control-xs: max(36px, calc(var(--spacing) * 9));

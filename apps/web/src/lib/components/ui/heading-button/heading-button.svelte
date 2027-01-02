@@ -22,7 +22,7 @@
   class={cn(
     'hover:text-foreground flex items-center',
     section
-      ? 'focus-ring text-section title-lg font-title min-w-0 gap-1 rounded-md'
+      ? 'focus-ring text-section title-lg font-title min-w-0 gap-1.5 rounded-md'
       : 'gap-1.5 text-sm font-semibold',
     quiet && 'text-muted-foreground h-7 px-2 pb-1 text-left',
     className,

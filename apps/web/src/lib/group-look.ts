@@ -1,10 +1,12 @@
 import type { Component } from 'svelte';
+import CalendarCheck from '@lucide/svelte/icons/calendar-check';
 import ClockAlert from '@lucide/svelte/icons/clock-alert';
 import Flag from '@lucide/svelte/icons/flag';
+import Moon from '@lucide/svelte/icons/moon';
 import Pin from '@lucide/svelte/icons/pin';
 import TagIcon from '@lucide/svelte/icons/tag';
 import { app } from './app.svelte';
-import { OVERDUE, PINNED } from './arrange';
+import { EVENING, OVERDUE, PINNED } from './arrange';
 import { colorText } from './colors';
 import { dayHint } from './dates';
 import { priority } from './priority';
@@ -23,9 +25,16 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * A day's group: its date and "in 3 days" (not for today), faint after its name (MsSeo3AT). A
- * group's tag or priority: its icon in its colour, and the name in it too (CYMMefpB).
+ * group's tag or priority: its icon in its colour, and the name in it too (CYMMefpB). In Today
+ * (`view`) every heading has an icon, so today's own has the view's, quiet as the Schedule's
+ * (I5wEEUt3); Upcoming's days have none.
  */
-export function groupLook(key: string, label: string, today: string): GroupLook {
+export function groupLook(
+  key: string,
+  label: string,
+  today: string,
+  view?: string | null,
+): GroupLook {
   // Pinned: a pin and its own colour, apart from the sections below it (kVLYF98x). Violet, as
   // amber, red and blue already speak for priorities and dates.
   /* eslint-disable ensydo-style/tokens -- the Pinned colour (data) */
@@ -39,7 +48,13 @@ export function groupLook(key: string, label: string, today: string): GroupLook 
   // Overdue: a late clock in the heading's red (NhSWC1R0; not Reschedule's calendar beside it),
   // as Habits has its target and Schedule its calendar (the tools' icons).
   if (key === OVERDUE) return { icon: ClockAlert, iconClass: 'text-destructive' };
-  if (DAY.test(key)) return { hint: dayHint(key, today) };
+  if (key === EVENING) return { icon: Moon, iconClass: 'text-muted-foreground' };
+  if (DAY.test(key)) {
+    const hint = dayHint(key, today);
+    return view === 'today' && key === today
+      ? { hint, icon: CalendarCheck, iconClass: 'text-muted-foreground' }
+      : { hint };
+  }
   const p = /^p([0-3])$/.exec(key);
   if (p) {
     const prio = priority(Number(p[1]));
