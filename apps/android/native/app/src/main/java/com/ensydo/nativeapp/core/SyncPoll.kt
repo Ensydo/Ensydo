@@ -1,11 +1,14 @@
 package com.ensydo.nativeapp.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -38,6 +41,10 @@ class SyncPoll(
     private val random: () -> Double = Math::random,
     /** The time, ms, on a clock nobody sets: a phone back online often corrects its own, which would move a retry. */
     private val now: () -> Long,
+    /** The running sync's request the server hasn't answered yet, if it may be given up. */
+    private val unanswered: () -> Unanswered? = { null },
+    /** Where a request is given up: closing a connection isn't the main thread's. */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /** The stream is connected and has been heard from lately. */
     var live = false
@@ -61,6 +68,10 @@ class SyncPoll(
 
     /** The network came back while a sync ran: that one may fail on the old network, the next at once. */
     private var backOnline = false
+
+    /** The request that hung as the network came back, and the wait before it's given up. */
+    private var hung: Unanswered? = null
+    private var givingUp: Job? = null
     private var stopped = false
     private var timer: Job? = null
 
@@ -121,7 +132,24 @@ class SyncPoll(
         onlineAt = now()
         failures = 0
         backOnline = running != null
+        if (running != null) giveUpSoon()
         run()
+    }
+
+    /**
+     * What was asked over the lost network may never be answered, and the sync would wait a minute for it: that
+     * one request (not what the sync asks after it) is given up, unless its answer begins in [ONLINE_ANSWER_MS].
+     */
+    private fun giveUpSoon() {
+        val request = unanswered() ?: return
+        if (request === hung) return
+        hung = request
+        givingUp?.cancel()
+        givingUp = scope.launch {
+            delay(ONLINE_ANSWER_MS)
+            // Asked again: answered meanwhile, or the account changes now.
+            if (unanswered() === request) withContext(io) { request.cut() }
+        }
     }
 
     /** A sync failed outside the poll (the unlock of a cold start): retry it like a failed one. */
@@ -186,6 +214,7 @@ class SyncPoll(
         timer?.cancel()
         timer = null
         running?.cancel()
+        givingUp?.cancel()
         delay = null
     }
 
@@ -253,6 +282,9 @@ class SyncPoll(
          */
         const val ONLINE_RETRY_MS = 3_000L
         const val ONLINE_MS = 30_000L
+
+        /** Back online, how long a request from before may still wait for its answer to begin. */
+        const val ONLINE_ANSWER_MS = 3_000L
 
         /** The server pings every 25 s: nothing heard for this long means the stream died silently. */
         const val STALE_MS = 60_000L

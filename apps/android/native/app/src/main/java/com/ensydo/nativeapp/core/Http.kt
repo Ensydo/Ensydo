@@ -5,6 +5,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLConnection
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * How the app names itself to its server, which lists it by that under Signed in ("Android app";
@@ -15,6 +16,31 @@ internal const val APP_AGENT = "Android app"
 /** What came back from the server: any status, with its body. */
 class HttpResponse(val status: Int, val body: ByteArray) {
     val text: String get() = body.toString(Charsets.UTF_8)
+}
+
+/**
+ * A request the server hasn't answered yet, which another thread may give up ([cut]). Whichever comes first
+ * counts, the answer's status or the cut: the request ends with the one or the other, never both.
+ */
+class Unanswered {
+    private val decided = AtomicBoolean()
+
+    @Volatile
+    private var conn: HttpURLConnection? = null
+
+    /** The request goes out on [c] now. */
+    internal fun sentOn(c: HttpURLConnection) {
+        conn = c
+        if (decided.get()) throw IOException("given up")
+    }
+
+    /** Its answer began, or it ended without one: no longer to be cut. False when it was cut before. */
+    internal fun over(): Boolean = decided.compareAndSet(false, true)
+
+    /** Closes its connection, so it fails as if offline; nothing once its answer began. Off the main thread. */
+    fun cut() {
+        if (decided.compareAndSet(false, true)) conn?.disconnect()
+    }
 }
 
 /**
@@ -117,15 +143,16 @@ class Http(server: String, @Volatile var token: String? = null) : TransferNet {
     /**
      * Throws IOException when nothing came back (offline, a timeout). [session]: false sends it
      * without the session's token. [server]: another server than the session's (feedback goes to
-     * the app's default one): never with the session's token.
+     * the app's default one): never with the session's token. [unanswered]: gives it up from outside.
      */
-    fun send(method: String, path: String, headers: List<Pair<String, String>> = emptyList(), body: ByteArray? = null, session: Boolean = true, server: String? = null): HttpResponse {
+    fun send(method: String, path: String, headers: List<Pair<String, String>> = emptyList(), body: ByteArray? = null, session: Boolean = true, server: String? = null, unanswered: Unanswered? = null): HttpResponse {
         val conn = open(URL((server?.let { it.trimEnd('/') + "/api" } ?: base) + path)) as HttpURLConnection
         try {
             conn.requestMethod = method
             conn.connectTimeout = 15_000
             conn.readTimeout = 60_000
             conn.instanceFollowRedirects = false
+            unanswered?.sentOn(conn)
             if (session && server == null) token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
             conn.setRequestProperty("User-Agent", APP_AGENT)
             for ((name, value) in headers) conn.setRequestProperty(name, value)
@@ -135,12 +162,15 @@ class Http(server: String, @Volatile var token: String? = null) : TransferNet {
                 conn.outputStream.use { it.write(body) }
             }
             val status = conn.responseCode
+            if (unanswered?.over() == false) throw IOException("given up")
             val stream = if (status >= 400) conn.errorStream else conn.inputStream
             val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
             return HttpResponse(status, bytes)
         } catch (e: IOException) {
             throw e
         } finally {
+            // Before the connection is let go: a cut later could hit another request's.
+            unanswered?.over()
             conn.disconnect()
         }
     }

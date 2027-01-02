@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import org.json.JSONArray
 import org.json.JSONException
@@ -440,6 +441,15 @@ class Driver(
     /** The store's requests, one at a time in the order asked (reads on its second connection: they don't wait for a write). */
     private val storing: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-store").apply { isDaemon = true } }
     private val network: ExecutorService = Executors.newFixedThreadPool(4) { Thread(it, "ensydo-http").apply { isDaemon = true } }
+
+    /** The sync's pull the server hasn't answered yet, if one is out. */
+    private val pull = AtomicReference<Unanswered?>()
+
+    /**
+     * The sync's pull that's out without an answer: one a lost network left hanging may be given up. A push has
+     * none: when its body has left the phone can't be told, only when the system took it.
+     */
+    fun unansweredPull(): Unanswered? = pull.get()
 
     /** Ask's requests ([ModelRequests]), on their own threads: a model can take minutes, and sync must not wait for it. */
     private val models = ModelRequests()
@@ -929,8 +939,9 @@ class Driver(
         val (server, session) = fetchTarget(request)
         network.execute {
             val started = System.nanoTime()
+            val unanswered = if (path == PULL && session && server == null) Unanswered().also(pull::set) else null
             val answer = try {
-                val response = http.send(method, path, headers, body, session, server)
+                val response = http.send(method, path, headers, body, session, server, unanswered)
                 if (trace) Log.d(TAG, "← $method $bare ${response.status} in ${(System.nanoTime() - started) / 1_000_000} ms")
                 Message(
                     """{"answer":"response","status":${response.status},"body":{"${'$'}bytes":[0,${response.body.size}]}}""",
@@ -942,6 +953,8 @@ class Driver(
             } catch (e: Exception) {
                 // Rule 1: whatever went wrong, the request is answered.
                 Message(failed("server: ${e::class.simpleName}"), ByteArray(0))
+            } finally {
+                if (unanswered != null) pull.compareAndSet(unanswered, null)
             }
             try {
                 thread.execute { step(Call(id) { core.resolve(id, answer) }) }
@@ -1077,6 +1090,7 @@ class Driver(
     companion object {
         private const val TAG = "EnsydoDriver"
         private const val SLOW_MS = 50L
+        private const val PULL = "/sync/pull"
 
         /** An event's kind for the trace: its feature, event and screen, never what's in it. */
         /** What a held event fails with ([hold]): a local profile's tasks are moving. */

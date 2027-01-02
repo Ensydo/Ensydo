@@ -113,6 +113,7 @@ import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.SyncPoll
 import com.ensydo.nativeapp.core.ClosedLimit
 import com.ensydo.nativeapp.core.SyncStream
+import com.ensydo.nativeapp.core.Unanswered
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.links.HeldLink
 import com.ensydo.nativeapp.links.LinkOpener
@@ -1927,7 +1928,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * The sync poll of the core that's open, made with the first sync, and the server's event
      * stream it listens to (`sync.live`): open while the app is on screen.
      */
-    private fun poll(): SyncPoll = syncPoll ?: SyncPoll(viewModelScope, ::syncOnce, reconnect = { syncStream?.start() }, now = SystemClock::elapsedRealtime).also { p ->
+    private fun poll(): SyncPoll = syncPoll ?: SyncPoll(viewModelScope, ::syncOnce, reconnect = { syncStream?.start() }, now = SystemClock::elapsedRealtime, unanswered = ::unansweredPull).also { p ->
         syncPoll = p
         val h = http
         syncStream = state.session?.let { s ->
@@ -1936,6 +1937,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
         if (!shown) p.visible(false) else syncStream?.start()
     }
+
+    /** The sync's pull, if it has no answer yet; none while the account changes (an unlock, a log-out): theirs are waited for. */
+    private fun unansweredPull(): Unanswered? = if (flow == null) driver?.unansweredPull() else null
 
     private var syncPoll: SyncPoll? = null
     private var syncStream: SyncStream? = null
