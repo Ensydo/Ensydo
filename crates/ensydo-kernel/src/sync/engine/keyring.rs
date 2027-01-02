@@ -745,6 +745,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                                 unsent: false,
                                 trashed: None,
                                 gone_with: None,
+                                left: false,
                             });
                         }
                         queue

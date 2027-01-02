@@ -242,6 +242,10 @@ pub struct QueuedPurge {
     /// the server: this waits for the server's answer to that (`push_deletions`, AfgZ1ESQ).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gone_with: Option<String>,
+    /// The list its copies are in went away for this user, and they with it: what somebody wrote
+    /// on it since keeps it where it is (`left_with_news`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left: bool,
 }
 
 /// The server has records in `space` that this device leaves out, as `held` here has their IDs: a

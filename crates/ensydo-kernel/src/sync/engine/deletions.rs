@@ -340,6 +340,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             .map(|p| time_of(p, "deletedAt"))
                             .filter(|t| !t.is_empty()),
                         gone_with: None,
+                        left: false,
                     });
                 }
             }
@@ -714,6 +715,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// was (`stay_unmoved`).
     pub(crate) async fn drop_space(&self, space_id: &str, keep: bool) -> Result<()> {
         let records = self.storage.by_space(space_id).await?;
+        self.note_left(&records, keep).await?;
         if keep {
             self.stay_unmoved(&records).await?;
         } else {
@@ -754,11 +756,89 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.take_back(&queue, lost).await
     }
 
+    /// Notes in the queued purges of moves into a list that goes (`going`: its records) whether it
+    /// went away for this user (`left`), for those moved on from there too.
+    async fn note_left(&self, going: &[LocalRecord], left: bool) -> Result<()> {
+        self.update_queue::<QueuedPurge>(meta::PURGES, |mut queue| {
+            let mut gone: BTreeSet<String> = going.iter().map(|r| r.id.clone()).collect_set();
+            loop {
+                let had = gone.len();
+                for p in &mut queue {
+                    if p.copies
+                        .iter()
+                        .flatten()
+                        .chain(&p.joined)
+                        .any(|c| gone.contains(c))
+                    {
+                        p.left = left;
+                        gone.insert(p.purge.id.clone());
+                    }
+                }
+                if gone.len() == had {
+                    return queue;
+                }
+            }
+        })
+        .await
+    }
+
+    /// The copies of moves whose list went away for this user, where somebody changed what was moved
+    /// since, or put something on it: their change would go with the purge, and there's no copy to
+    /// bring it to. Not where a copy is here, or all were deleted for good: then it goes as asked.
+    async fn left_with_news(&self, queue: &[&QueuedPurge]) -> Result<Vec<String>> {
+        let mut lost = Vec::new();
+        for p in queue.iter().filter(|p| p.left) {
+            let id = &p.purge.id;
+            let changed =
+                |k: &Rescued| k.id == *id && k.partial == Some(true) && k.local != Some(true);
+            if !self.rescued().await?.iter().any(changed)
+                && self
+                    .storage
+                    .children_of(std::slice::from_ref(id))
+                    .await?
+                    .is_empty()
+            {
+                continue;
+            }
+            let copies: Vec<String> = p
+                .copies
+                .iter()
+                .flatten()
+                .chain(&p.joined)
+                .cloned()
+                .collect();
+            let gone = self.purged_ids().await?;
+            if copies.iter().any(|c| !gone.contains(c))
+                && self
+                    .storage
+                    .get_many(&copies)
+                    .await?
+                    .iter()
+                    .all(Option::is_none)
+            {
+                lost.extend(copies);
+            }
+        }
+        Ok(lost)
+    }
+
+    /// Of `ids`, changed by somebody else with no copy to bring that to (`rejoin_moved`): keeps
+    /// those of `left_with_news` where they are.
+    pub(crate) async fn stay_with_news(&self, ids: &BTreeSet<String>) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let queue = self.queue::<QueuedPurge>(meta::PURGES).await?;
+        let of: Vec<&QueuedPurge> = queue.iter().filter(|p| ids.contains(&p.purge.id)).collect();
+        let lost = self.left_with_news(&of).await?;
+        self.take_back(&queue, lost.into_iter().collect_set()).await
+    }
+
     /// The same for a move whose copies were dropped before its purge was queued (a sync ran in
     /// the middle of it), or by a version that didn't do `stay_unmoved` yet: a copy that isn't
     /// here, wasn't moved on and is kept as a draft had changes the server didn't have. (Mostly
     /// all of it. If only an edit was missing there, the task is in both lists: better than in
-    /// neither.)
+    /// neither.) And for one of `left_with_news`.
     /// Whether it took any back out of this `queue`.
     async fn stay_with_draft(&self, queue: &[QueuedPurge]) -> Result<bool> {
         let copies: BTreeSet<&String> = queue
@@ -777,6 +857,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .filter(|k| k.context != Some(true) && copies.contains(&k.id))
             .map(|k| k.id)
             .collect_set();
+        lost.extend(
+            self.left_with_news(&queue.iter().collect::<Vec<_>>())
+                .await?,
+        );
         let ids: Vec<String> = lost.iter().cloned().collect();
         for here in self.storage.get_many(&ids).await?.into_iter().flatten() {
             lost.remove(&here.id);

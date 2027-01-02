@@ -1337,6 +1337,8 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     let mut waits: Option<TransportError> = None;
     let mut done: Vec<Rescued> = Vec::new();
     let mut on: Vec<Rescued> = Vec::new();
+    // Others' changes with no copy to bring them to.
+    let mut nowhere: BTreeSet<String> = BTreeSet::new();
     // The tasks with a comment, here or kept: what a task is kept for that wasn't changed here.
     let commented: BTreeSet<String> = all
         .iter()
@@ -1422,7 +1424,8 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             // the only place that has the changes (1dyej9gQ).
             Some(_) => {}
             // Others' changes to what a move here copied, and the copy is gone (deleted for
-            // good since): nothing to bring them to, and no task to restore.
+            // good since): nothing to bring them to, and no task to restore. (Where its list
+            // went away for this user, the task stays where it was, below.)
             None => {
                 // Check-ins alone are no draft: their routine was deleted for good, unless the one
                 // it was moved to is still to come.
@@ -1430,6 +1433,9 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
                     && now - kept.at > TRASH_DAYS * DAY_MS
                     && !str_field(fields_of(p), "habit")
                         .is_some_and(|habit| kept_routines.contains(habit));
+                if kept.partial == Some(true) {
+                    nowhere.insert(kept.id.clone());
+                }
                 if kept.partial == Some(true) || old {
                     done.push(kept.clone());
                 }
@@ -1437,6 +1443,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
     }
     if !done.is_empty() {
+        engine.stay_with_news(&nowhere).await?;
         // Of one with a comment written here that's still on it (it follows below, or later), the
         // task stays kept.
         let tasks: BTreeMap<&str, bool> = done
