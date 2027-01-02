@@ -19,8 +19,11 @@ use super::{
     Result, SyncEngine, js_number, meta,
 };
 use crate::ids::new_id;
+use crate::js::cmp_utf16;
 use crate::keys::record_ids;
-use crate::merge::{Obj, merge_base, payloads_equal, time_of};
+use crate::merge::{
+    Obj, Strategy, fields_merged_by, merge_base, merge_payloads, payloads_equal, time_of,
+};
 use crate::moved::{CarriedText, changed_since, former_ids_in, rescued_ids};
 use crate::repo::trash::only_taken_back;
 use crate::repo::{fields_of, str_field, type_of};
@@ -104,6 +107,75 @@ fn replaces(now: &Rescued, was: &Rescued) -> bool {
     now.id == was.id
         && local(now) == local(was)
         && (now.context == was.context || now.partial == was.partial)
+}
+
+/// Whether `now` has all that was changed here in `was` (a record, or one of its entries) after
+/// `since`, the newest time in the version both started from (`base`): each value and entry as it
+/// is, of a text each line that `base` doesn't have. In doubt it hasn't, and nothing where only
+/// `now` is deleted: it's out of sight there. Only the place in the list doesn't count.
+fn has_changes(now: &Obj, was: &Obj, base: Option<&Obj>, since: &str) -> bool {
+    let deleted = |p| fields_of(p).get("deletedAt").is_some_and(|t| !t.is_null());
+    let hidden = deleted(now) && !deleted(was);
+    for (name, value) in fields_of(was) {
+        let there = fields_of(now).get(name).filter(|_| !hidden);
+        if name == "order" || there == Some(value) {
+            continue;
+        }
+        if fields_merged_by(type_of(was), Strategy::Entries).any(|n| n == name) {
+            for (id, was) in value.as_object().into_iter().flatten() {
+                let now = there.and_then(|t| t.get(id));
+                if now != Some(was)
+                    && !matches!((now, was), (Some(Value::Object(now)), Value::Object(was))
+                        if has_changes(now, was, None, since))
+                {
+                    return false;
+                }
+            }
+            continue;
+        }
+        let old = base.and_then(|b| fields_of(b).get(name));
+        if old == Some(value) || cmp_utf16(&time_of(was, name), since).is_le() {
+            continue;
+        }
+        let Some(text) = value.as_str() else {
+            return false;
+        };
+        let times = |text: Option<&Value>, line| {
+            let text = text.and_then(Value::as_str).unwrap_or_default();
+            text.split('\n').filter(|l| *l == line).count()
+        };
+        for line in text.split('\n').filter(|l| !l.is_empty()) {
+            if times(Some(value), line) > times(there, line).max(times(old, line)) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Brings what was kept of a record before (`was`) into what's kept of it now, if that was changed
+/// from the same synced version: the list went away twice, and it was written on in between.
+/// Nothing to do where it has all of that; else both are merged, as two devices' changes are.
+/// Whether it did: not where one of them would lose something (or the record, one being in the
+/// trash): then both stay.
+fn with_before(now: &mut Rescued, was: &Rescued) -> bool {
+    if now.partial.is_some() || now.synced != was.synced || now.restored != was.restored {
+        return false;
+    }
+    let base = now.synced.as_ref();
+    let since = base.and_then(|b| b.get("t")).and_then(Value::as_str);
+    let has = |p: &Obj, k: &Obj| has_changes(p, k, base, since.unwrap_or_default());
+    if has(&now.payload, &was.payload) {
+        return true;
+    }
+    match merge_payloads(&now.payload, &was.payload, base) {
+        Ok(both) if has(&both, &now.payload) && has(&both, &was.payload) => {
+            now.payload = both;
+            now.context = None;
+            true
+        }
+        _ => false,
+    }
 }
 
 /// Whether a record is as its base has it: nothing in it was changed here.
@@ -518,10 +590,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// `addRescued`: keeps these, in place of what was kept of the same records before (a local
-    /// partial apart). Changes kept before that were made to another synced version aren't in
-    /// these: they stay, as a draft with an ID of its own. However many there are: only the
-    /// user lets a draft go. A partial is kept with the copies its queued purge names, and those of
-    /// one it replaces ([`replaces`]).
+    /// partial apart). Changes kept before go into these ([`with_before`]), or stay as a draft with
+    /// an ID of its own: those made to another synced version, and where one of the two would lose
+    /// something. However many there are: only the user lets a draft go. A partial is kept with the
+    /// copies its queued purge names, and those of one it replaces ([`replaces`]).
     pub(crate) async fn add_rescued(&self, mut kept: Vec<Rescued>) -> Result<()> {
         if kept.iter().any(|k| k.partial == Some(true)) {
             let made: BTreeMap<String, Vec<String>> = self
@@ -552,11 +624,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let mut next: Vec<Rescued> = list
                 .into_iter()
                 .filter_map(|mut k| {
-                    if kept.iter().any(|n| replaces(n, &k)) {
-                        let other = kept.iter().any(|n| replaces(n, &k) && n.synced != k.synced);
-                        if !other || !changed_here(&k) {
+                    let mut stays = false;
+                    for n in kept.iter_mut().filter(|n| replaces(n, &k)) {
+                        if !changed_here(&k) || with_before(n, &k) {
                             return None;
                         }
+                        stays = true;
+                    }
+                    if stays {
                         k.id = new_id(&mut ShellRandom(&self.shell));
                     }
                     Some(k)
@@ -2049,6 +2124,125 @@ mod tests {
             ..context.clone()
         };
         assert!(!replaces(&another, &context));
+    }
+
+    /// A kept task: its fields changed here, and the synced version's.
+    fn kept_task(fields: &Value, synced: &Value, t: &str) -> Rescued {
+        let was = serde_json::json!({ "type": "item", "t": "1", "fields": synced });
+        let mut payload = was.clone();
+        for (name, value) in fields.as_object().unwrap() {
+            payload["fields"][name] = value.clone();
+            payload["ts"][name] = serde_json::json!(t);
+        }
+        Rescued {
+            id: "r".into(),
+            space_id: "s".into(),
+            key_id: "s:1".into(),
+            payload: payload.as_object().cloned().unwrap(),
+            synced: merge_base(was.as_object().unwrap()).ok(),
+            at: 0.0,
+            context: None,
+            partial: None,
+            local: None,
+            copies: None,
+            restored: None,
+        }
+    }
+
+    /// What [`with_before`] makes of both, `None` where both stay.
+    fn joined(now: &Rescued, was: &Rescued) -> Option<Rescued> {
+        let mut now = now.clone();
+        with_before(&mut now, was).then_some(now)
+    }
+
+    #[test]
+    fn what_was_kept_before_stays_in_what_is_kept_now() {
+        use serde_json::json;
+        let synced = json!({"title": "a", "body": "x", "checklist": {}, "order": "a0"});
+        let both = |was: Value, now: Value| {
+            let (was, now) = (kept_task(&was, &synced, "2"), kept_task(&now, &synced, "3"));
+            joined(&now, &was).map(|k| fields_of(&k.payload).clone())
+        };
+        let line = |id: &str| json!({ id: { "t": "2", "fields": { "text": id } } });
+        // Each has something of its own.
+        let all = both(json!({"title": "b"}), json!({"body": "x\ny"})).unwrap();
+        assert_eq!((&all["title"], &all["body"]), (&json!("b"), &json!("x\ny")));
+        let all = both(json!({"body": "x\ny"}), json!({"body": "z\nx"})).unwrap();
+        assert_eq!(all["body"], "z\nx\ny");
+        let all = both(
+            json!({"checklist": line("l")}),
+            json!({"checklist": line("m")}),
+        )
+        .unwrap();
+        assert_eq!(all["checklist"].as_object().unwrap().len(), 2);
+        // The later one has it all, or only the place differs.
+        let all = both(json!({"body": "x\ny"}), json!({"body": "x\ny\nz"})).unwrap();
+        assert_eq!(all["body"], "x\ny\nz");
+        assert!(both(json!({"order": "a1"}), json!({"order": "a2"})).is_some());
+        let new = |body: &str| Rescued {
+            synced: None,
+            ..kept_task(&json!({ "body": body }), &synced, "2")
+        };
+        // One the server never had, typed on.
+        let all = joined(&new("y\nz"), &new("y")).unwrap();
+        assert_eq!(fields_of(&all.payload)["body"], "y\nz");
+        // One would lose something: part of a word isn't the word.
+        assert_eq!(both(json!({"title": "b"}), json!({"title": "bc"})), None);
+        assert_eq!(both(json!({"due": "1"}), json!({"due": "2"})), None);
+        assert_eq!(both(json!({"deletedAt": "1"}), json!({"title": "b"})), None);
+    }
+
+    #[test]
+    fn a_line_changed_in_one_isn_t_hidden_by_its_deletion_in_the_other() {
+        use serde_json::json;
+        let line = |text: &str, at: Value, t: &str| {
+            let fields = json!({ "text": text, "done": false, "deletedAt": at });
+            json!({ "checklist": { "l": { "t": "1", "ts": { "text": t, "deletedAt": t },
+                "fields": fields } } })
+        };
+        let synced = json!({ "checklist": { "l": { "t": "1",
+            "fields": { "text": "l", "done": false, "deletedAt": null } } } });
+        let (deleted, same) = (line("l", json!("x"), "2"), synced.clone());
+        let changed = line("l, and more", Value::Null, "3");
+        let both = |now: &Value, was: &Value| {
+            let mut now = now.clone();
+            now["title"] = json!("b");
+            let mut was = was.clone();
+            was["body"] = json!("y");
+            joined(
+                &kept_task(&now, &synced, "3"),
+                &kept_task(&was, &synced, "2"),
+            )
+        };
+        assert_eq!(both(&changed, &deleted), None);
+        assert_eq!(both(&deleted, &changed), None);
+        for all in [both(&deleted, &same), both(&same, &deleted)] {
+            let all = fields_of(&all.unwrap().payload).clone();
+            assert_eq!(all["checklist"]["l"]["fields"]["deletedAt"], "x");
+            assert_eq!((&all["title"], &all["body"]), (&json!("b"), &json!("y")));
+        }
+    }
+
+    #[test]
+    fn others_changes_or_ones_to_another_version_never_go_into_a_kept_task() {
+        use serde_json::json;
+        let synced = json!({"title": "a"});
+        let was = kept_task(&json!({"body": "x"}), &synced, "2");
+        let now = kept_task(&json!({"title": "b"}), &synced, "3");
+        assert!(joined(&now, &was).is_some());
+        let others = Rescued {
+            partial: Some(true),
+            ..now.clone()
+        };
+        assert_eq!(joined(&others, &was), None);
+        let mut later = now.clone();
+        later.synced.as_mut().unwrap()["t"] = json!("2");
+        assert_eq!(joined(&later, &was), None);
+        let restored = Rescued {
+            restored: Some("1".into()),
+            ..now
+        };
+        assert_eq!(joined(&restored, &was), None);
     }
 
     /// As the server's own version or as none at all (0) the purge would go through, and with it
