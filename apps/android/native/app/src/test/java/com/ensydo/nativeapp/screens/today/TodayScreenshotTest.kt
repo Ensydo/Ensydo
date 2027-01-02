@@ -29,13 +29,13 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TodayScreenshotTest {
-    private fun capture(name: String, model: TodayModel = sampleToday, now: Long = 0, card: Boolean = false, typed: String? = null, reschedule: ((String) -> Unit)? = null) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, model: TodayModel = sampleToday, now: Long = 0, card: Boolean = false, typed: String? = null, reschedule: ((String) -> Unit)? = null, circles: Boolean = false) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             val ui = remember { Chrome().apply { if (card) headerMenu = HeaderMenu.View } }
             // What the look holds opens the page filter's field with it.
             val filter = typed?.let { rememberPageFilter(ui, it, {}) }
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                TodayContent(ScreenState.Ready(model), ui, rememberLazyListState(), {}, { _, _ -> }, now = now, onView = {}, pageFilter = filter, onReschedule = reschedule)
+                TodayContent(ScreenState.Ready(model), ui, rememberLazyListState(), {}, { _, _ -> }, now = now, onView = {}, pageFilter = filter, onReschedule = reschedule, onAllRoutines = if (circles) ({}) else null)
                 SmartViewCard(ui, model.options, {}, overdue = true)
             }
         }
@@ -118,6 +118,19 @@ class TodayScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun eventsDark() = capture("today-events-dark", withEvents, noon)
+
+    // Every heading Today has, each with its icon and the same room above it (I5wEEUt3).
+    // @feature:habits.today-strip
+    @Test
+    @Config(qualifiers = "w412dp-h1100dp-xxhdpi")
+    fun headingsLight() = capture("today-headings-light", everyHeading, noon, reschedule = {}, circles = true)
+
+    // @feature:habits.today-strip
+    @Test
+    @Config(qualifiers = "w412dp-h1100dp-night-xxhdpi")
+    fun headingsDark() = capture("today-headings-dark", everyHeading, noon, reschedule = {}, circles = true)
+
+    private val everyHeading = sampleTodayByDay.copy(events = withEvents.events, routines = sampleTodayWithRoutines.routines, reschedule = 1)
 
     // Grouped by priority, Overdue at the bottom (View options, 4jaNp1Lu): the groups headed as a view's.
     // @feature:views.options
