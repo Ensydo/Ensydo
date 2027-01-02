@@ -5,6 +5,7 @@ import type { MoveDir } from '#lib/move-key.js';
 import {
   DONE,
   NO_SECTION,
+  besideTarget,
   keyMove,
   liftSubtask,
   pinnedBetween,
@@ -46,6 +47,23 @@ describe('liftSubtask', () => {
   it("changes nothing when that task isn't in the order", () => {
     const ids = { a: ['t1'] };
     expect(liftSubtask(ids, 'sub', 'gone')).toBe(ids);
+  });
+});
+
+describe('besideTarget', () => {
+  const ids: DragIds = { a: ['1', '2', '3'], b: ['4'] };
+
+  it('to the other side of the task it is held over, right beside it', () => {
+    expect(besideTarget(ids, '1', '2', true)).toEqual({ a: ['2', '1', '3'], b: ['4'] });
+    expect(besideTarget(ids, '1', '3', true)).toEqual({ a: ['2', '3', '1'], b: ['4'] });
+    expect(besideTarget(ids, '3', '1', false)).toEqual({ a: ['3', '1', '2'], b: ['4'] });
+  });
+
+  it('nothing when it is on that side, over itself or in another group', () => {
+    expect(besideTarget(ids, '1', '2', false)).toBeNull();
+    expect(besideTarget(ids, '3', '1', true)).toBeNull();
+    expect(besideTarget(ids, '1', '1', true)).toBeNull();
+    expect(besideTarget(ids, '1', '4', true)).toBeNull();
   });
 });
 

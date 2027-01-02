@@ -39,6 +39,7 @@ import {
   moveToEnd,
   moveToStart,
   nestTargetFor,
+  besideTarget,
   crossesSections,
   keyMove,
   liftSubtask,
@@ -809,6 +810,25 @@ export class Drag {
       ]
     );
   }
+  /**
+   * The row the dragged task came in beside, in another group. dnd-kit reports a target only once,
+   * as the pointer reaches it, so a quick drag that stopped on the row's lower half still landed
+   * above it (2JC2PLrP). `onDragMove` keeps it on the pointer's side.
+   */
+  #cameBeside: string | null = null;
+  /** `ids` with the dragged task on the pointer's side of `#cameBeside`; null: it is, or isn't over it */
+  #onPointersSide(
+    ids: DragIds,
+    { source, target }: Pick<DragDropManager['dragOperation'], 'source' | 'target'>,
+    y: number,
+  ): DragIds | null {
+    if (!source || !target || target.id !== this.#cameBeside) return null;
+    // (Measured now: dnd-kit's own measure may be from before the rows made room, or a scroll.)
+    const shape = target.refreshShape();
+    return shape
+      ? besideTarget(ids, String(source.id), this.#cameBeside, y > shape.center.y)
+      : null;
+  }
   /** The order `#setIds` puts in at the next frame */
   #queued: DragIds | null = null;
   /** The order as it is or is about to be */
@@ -1307,6 +1327,7 @@ export class Drag {
       this.dragSource = typeof id === 'string' ? id : null;
       this.moved = this.dragSource;
       this.overCancel = false;
+      this.#cameBeside = null;
       if (e.operation.source?.type === 'column') {
         this.columnIds = [...this.columnOrder];
         if (!this.#ws.nav.board && typeof id === 'string') {
@@ -1376,6 +1397,7 @@ export class Drag {
         return;
       }
       const dragIds = this.#ids;
+      this.#cameBeside = null;
       if (!dragIds || this.overCancel || this.quick !== 'off') return;
       const target = String(e.operation.target?.id ?? '');
       const source = e.operation.source?.id;
@@ -1408,7 +1430,7 @@ export class Drag {
         !Object.values(dragIds).some((ids) => ids.includes(target))
       )
         return;
-      const next = moveIds(dragIds, e);
+      let next = moveIds(dragIds, e);
       // Overdue and pinned take no drops (other than from where it came).
       if (this.groupMode && typeof source === 'string') {
         const to = Object.keys(next).find((k) => next[k]!.includes(source));
@@ -1424,6 +1446,13 @@ export class Drag {
         !dragIds[DONE]?.includes(source)
       )
         return;
+      const groupOf = (ids: DragIds) =>
+        Object.keys(ids).find((k) => ids[k]!.includes(String(source)));
+      if (groupOf(next) !== groupOf(dragIds)) {
+        this.#cameBeside = target;
+        // By the pointer from the start (dnd-kit goes by the middle of what's dragged).
+        next = this.#onPointersSide(next, e.operation, e.operation.position.current.y) ?? next;
+      }
       this.#setIds(next);
     },
     onDragMove: (e, manager) => {
@@ -1459,6 +1488,8 @@ export class Drag {
       if (this.#aimQuick(current.x, current.y, manager)) return;
       this.#aimList(current.x, current.y);
       if (this.#listTarget) return;
+      const beside = this.#ids && this.#onPointersSide(this.#ids, e.operation, current.y);
+      if (beside) this.#setIds(beside);
       this.nestTarget =
         typeof id === 'string' && !this.groupMode
           ? nestTargetFor(
