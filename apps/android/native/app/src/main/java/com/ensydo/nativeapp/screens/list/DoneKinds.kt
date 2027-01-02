@@ -39,15 +39,15 @@ internal val LocalPickDoneKind = staticCompositionLocalOf<(DoneKind) -> Unit> { 
 /**
  * Completed's heading (`DoneSection.svelte`): with won't-do tasks ([split]) it says how many of
  * each, and has chips under it to show one kind; in the heading's own item, so the rows' indices
- * stay as the core's. [chips]: not on the title that stays under the header.
+ * stay as the core's. [chips]: not on the title that stays under the header. [icon]: Today's, where every heading has one.
  */
 // @feature:tasks.wont-do
 @Composable
-internal fun CompletedHeading(split: DoneSplit?, onTap: (() -> Unit)?, modifier: Modifier = Modifier, chips: Boolean = true) {
+internal fun CompletedHeading(split: DoneSplit?, onTap: (() -> Unit)?, modifier: Modifier = Modifier, chips: Boolean = true, icon: List<String>? = null) {
     val counted = split?.let { "${it.done} · " + stringResource(R.string.wontdo_count, it.wontDo) }
-    if (split == null || !chips) return PartHeadingRow(PartHead.Completed, folded = false, onTap = onTap, modifier = modifier, counted = counted)
+    if (split == null || !chips) return PartHeadingRow(PartHead.Completed, folded = false, onTap = onTap, modifier = modifier, counted = counted, icon = icon)
     Column {
-        PartHeadingRow(PartHead.Completed, folded = false, onTap = onTap, modifier = modifier, counted = counted)
+        PartHeadingRow(PartHead.Completed, folded = false, onTap = onTap, modifier = modifier, counted = counted, icon = icon)
         val label = stringResource(R.string.view_completed)
         val pick = LocalPickDoneKind.current
         FlowRow(
