@@ -89,7 +89,7 @@ nonisolated extension TourTests {
     XCTAssertFalse(
       grey.localizedCaseInsensitiveContains("Groceries"), "a list's name can be read: \(grey)")
     XCTAssertFalse(grey.localizedCaseInsensitiveContains("Oat milk"), "a task can be read: \(grey)")
-    text.switches.firstMatch.tap()
+    text.turn()
     let on = NSPredicate(format: "value == '1'")
     wait(for: [XCTNSPredicateExpectation(predicate: on, object: text)], timeout: 5)
     Thread.sleep(forTimeInterval: 2)
@@ -97,7 +97,7 @@ nonisolated extension TourTests {
     XCTAssert(
       full.localizedCaseInsensitiveContains("Groceries"), "the list's name doesn't show: \(full)")
     XCTAssert(full.localizedCaseInsensitiveContains("Oat milk"), "the tasks don't show: \(full)")
-    text.switches.firstMatch.tap()
+    text.turn()
     app.buttons["Cancel"].firstMatch.tap()
     XCTAssert(take.waitForExistence(timeout: 10), "it's the form's without Done")
 
