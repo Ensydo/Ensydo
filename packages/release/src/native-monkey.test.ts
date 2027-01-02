@@ -491,3 +491,71 @@ except (phone.Broken, RuntimeError) as why:
     expect(process(['5842'], ['15842 5971'])).toBe(`${was} 15842 5971)`);
   });
 });
+
+describe("the case with another device's change", () => {
+  /** The task opened with the message about going back again there for `message` seconds more. */
+  const begins = (message: number) =>
+    python(
+      `
+import json, sys, types
+sys.path.insert(0, sys.argv[1])
+import killed, phone, together
+message = json.loads(sys.argv[2])[0]
+now = 0.0
+
+def sleep(seconds):
+    global now
+    now += seconds
+clock = types.SimpleNamespace(monotonic=lambda: now, sleep=sleep)
+phone.time = killed.time = together.time = clock
+together.cli = lambda *words: None
+together.tasks_there = lambda: [{"id": "1", "title": "a b"}]
+
+class Screen:
+    def has(self, *tags):
+        return "leave-note" in tags and now < message
+
+class Fake(phone.Phone):
+    def __init__(self):
+        pass
+    def look(self, idle=0):
+        sleep(0.4)
+        return Screen()
+    def tap(self, what):
+        pass
+    def sound(self):
+        pass
+
+class Case(together.Together):
+    def __init__(self):
+        self.phone, self.words = Fake(), iter("ab")
+    def word(self):
+        return next(self.words)
+    def make(self, title):
+        pass
+    def go_home(self):
+        pass
+    def tap_row(self, title):
+        pass
+    def row_of(self, s, words):
+        # (The notes' first line is above the message, the next one under it.)
+        return words
+try:
+    case = Case()
+    case.begin("eggs\\n\\nflour")
+    print("covered" if case.phone.look().has("leave-note") else "free")
+except phone.Broken as why:
+    print("red:", why)
+`,
+      message,
+    );
+
+  it('starts once nothing lies over the notes', () => {
+    expect(begins(0)).toBe('free');
+    expect(begins(3)).toBe('free');
+  });
+
+  it('is red when the message stays', () => {
+    expect(begins(1000)).toBe('red: the message about going back again stays');
+  });
+});
