@@ -105,6 +105,7 @@ import com.ensydo.nativeapp.ui.PageLoading
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
+import com.ensydo.nativeapp.ui.lucide.CircleCheck
 import com.ensydo.nativeapp.screens.calendar.EventSheet
 import com.ensydo.nativeapp.screens.calendar.EventRowView
 import com.ensydo.nativeapp.screens.calendar.NowLine
@@ -397,7 +398,7 @@ fun TodayContent(
                 item(key = "start", contentType = "start") { GetStartedSlot(ui.start, ui.below) }
                 // (The filter chips are in the header; an empty item, which the rows' indices count.)
                 if (model.chips.any) item(key = "filter-bar", contentType = "filter-bar") {}
-                schedule(model.events, now, onOpenEvent, scheduleFolded, scheduleOpened, onFoldSchedule)
+                schedule(model.events, now, onOpenEvent, scheduleFolded, scheduleOpened, onFoldSchedule, roomAbove(model, SCHEDULE, empty, topped))
                 today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, routinesOpened, onFoldRoutines, circles, rowDrag?.let { it::forGroup }, reschedule, headTap, unfolded, topped)
             }
         }
@@ -573,9 +574,9 @@ private fun LazyListScope.today(
     for (group in model.groups.subList(split, model.groups.size)) group(group, model.options.lines, ui, onOpenTask, onCheck, model.options.group != "list", dragOf?.invoke(group.key), reschedule, headTap(model, group), model.foldKey(group) in unfolded, roomAbove(model, group.key, noneDue, topped))
 }
 
-/** The room above the title of section [key] in its item: none for the page's first, nor for the Schedule; [topped]: Get started stands above it. */
-private fun roomAbove(model: TodayModel, key: String, noneDue: Boolean, topped: Boolean): Dp = when (key) {
-    SCHEDULE -> 0.dp
+/** The room above the title of section [key] in its item: none for the page's first; [topped]: Get started stands above it. */
+internal fun roomAbove(model: TodayModel, key: String, noneDue: Boolean, topped: Boolean): Dp = when (key) {
+    SCHEDULE -> above(first = !topped)
     ROUTINES -> above(first = !topped && model.events.count == 0 && model.aboveRoutines == 0)
     else -> above(first = !topped && startsWith(model, key, noneDue))
 }
@@ -671,9 +672,11 @@ private fun SectionTitle(group: TodayGroup, reschedule: (() -> Unit)?, onTap: ((
             // @feature:tasks.reschedule
             end = reschedule?.let { r -> { RescheduleButton(r) } },
         )
-        TodaySection.Done -> CompletedHeading(group.completed, onTap, tag, chips = !stuck)
-        // Another grouping's (a day, a priority, a tag), as a view's group.
-        TodaySection.Group -> group.head?.let { PartHeadingRow(it, folded = group.folded, onTap = onTap, modifier = tag) }
+        TodaySection.Done -> CompletedHeading(group.completed, onTap, tag, chips = !stuck, icon = LucidePaths.CircleCheck)
+        // Another grouping's (a day, a priority, a tag), as a view's group; the day today has the view's icon.
+        TodaySection.Group -> group.head?.let {
+            PartHeadingRow(it, folded = group.folded, onTap = onTap, modifier = tag, icon = if (isToday(it)) LucidePaths.CalendarCheck else null)
+        }
         TodaySection.Evening -> HeadingRow(
             stringResource(R.string.this_evening), folded = group.folded, onTap = onTap, modifier = tag,
             icon = LucidePaths.Moon, iconColor = c.mutedForeground,
@@ -685,6 +688,8 @@ private fun SectionTitle(group: TodayGroup, reschedule: (() -> Unit)?, onTap: ((
         )
     }
 }
+
+private fun isToday(head: PartHead): Boolean = head is PartHead.Group && head.kind == "day" && head.days == 0L
 
 /** The section a list item of Today is in, from its [key]: Schedule, the routines, a group; null for the page's header. */
 internal fun todaySectionOf(model: TodayModel, key: Any): String? {
@@ -814,10 +819,13 @@ private fun RoutinesHead(folded: Boolean, onFold: () -> Unit, add: (() -> Unit)?
  * whole day, then the day's rows with the "now" line before the first that starts after [now].
  */
 // @feature:calendars.events-in-today
-private fun LazyListScope.schedule(events: TodayEvents, now: Long, onOpen: (String) -> Unit, folded: Boolean, unfolded: Boolean, onFold: (() -> Unit)?) {
+private fun LazyListScope.schedule(events: TodayEvents, now: Long, onOpen: (String) -> Unit, folded: Boolean, unfolded: Boolean, onFold: (() -> Unit)?, above: Dp) {
     if (events.count == 0) return
     item(key = "head:schedule", contentType = "head") {
-        Box(groupGlide().sticks(SCHEDULE)) { ScheduleHead(folded, onFold) }
+        Column(groupGlide()) {
+            Spacer(Modifier.height(above))
+            Box(Modifier.sticks(SCHEDULE)) { ScheduleHead(folded, onFold) }
+        }
     }
     if (folded) return
     items(events.chips, key = { "event:" + it.key }, contentType = { "event" }) { e ->
@@ -887,6 +895,20 @@ internal val sampleTodayByPriority = TodayModel(
         "priority", "due", "asc", DoneMode.Off, listOf("none", "list", "due", "priority", "tag"), listOf("manual", "due", "priority", "title", "changed"),
         view = com.ensydo.nativeapp.screens.list.ViewConfig("priority", "due", "asc", overdue = "bottom"),
     ),
+)
+
+/** Today by day, as it starts: its own day with the view's icon, this evening and Completed in their section. */
+internal val sampleTodayByDay = TodayModel(
+    date = "2026-12-16",
+    groups = listOf(
+        TodayGroup("pinned", TodaySection.Pinned, null, listOf(TaskRow("p1", "Renew the passport", false, "inbox", "Inbox", inboxMark))),
+        TodayGroup("overdue", TodaySection.Overdue, null, listOf(TaskRow("o1", "Send the invoice", false, "work", "Work", workMark, RowArea("Office")))),
+        TodayGroup("day:2026-12-16", TodaySection.Group, null, listOf(TaskRow("t1", "Call the dentist", false, "inbox", "Inbox", inboxMark)), head = PartHead.Group("day", "2026-12-16", 0, 0, null, null)),
+        TodayGroup("evening", TodaySection.Evening, null, listOf(TaskRow("e1", "Read a chapter", false, "inbox", "Inbox", inboxMark))),
+        TodayGroup("done", TodaySection.Done, null, listOf(TaskRow("d1", "Morning run", true, "inbox", "Inbox", inboxMark))),
+    ),
+    options = ListOptions("due", "due", "asc", DoneMode.Section, emptyList(), emptyList()),
+    doneCount = 1,
 )
 
 /** [sampleToday] with the routines due today above it. */

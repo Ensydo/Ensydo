@@ -17,6 +17,9 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.today.TodayContent
 import com.ensydo.nativeapp.screens.today.sampleToday
 import com.ensydo.nativeapp.screens.today.sampleTodayWithRoutines
+import com.ensydo.nativeapp.screens.today.TodayModel
+import com.ensydo.nativeapp.screens.today.roomAbove
+import com.ensydo.nativeapp.screens.today.sampleTodayByDay
 import com.ensydo.nativeapp.screens.today.todaySectionAt
 import com.ensydo.nativeapp.screens.today.todaySectionOf
 import com.ensydo.nativeapp.screens.upcoming.UpcomingContent
@@ -35,8 +38,11 @@ import com.ensydo.nativeapp.ui.Motion
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.SECTION_GAP
 import com.ensydo.nativeapp.ui.lucide.List
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.robolectric.annotation.Config
+import androidx.compose.ui.unit.dp
 
 /** The room that parts one group from the last isn't above a page's first heading, where there's nothing to part (VlLMJCWB). */
 class FirstHeadingComposeTest : NotesComposeTest() {
@@ -133,5 +139,24 @@ class FirstHeadingComposeTest : NotesComposeTest() {
         // The routines first: the groups under them keep theirs.
         show { TodayContent(ScreenState.Ready(sampleTodayWithRoutines), Chrome(), state, {}, { _, _ -> }) }
         assertEquals(room, gap("routines/" + sampleTodayWithRoutines.routines.last().id, "section-pinned"))
+    }
+
+    /** The same room above each of Today's headings, whatever stands above it; the Schedule's too, under Get started (I5wEEUt3). */
+    // @feature:habits.today-strip
+    @Test
+    @Config(qualifiers = "w412dp-h1400dp-xhdpi")
+    fun everyHeadingOfTodayHasTheSameRoom() {
+        val events = TodayModel.parse(JSONObject(javaClass.getResource("/today-events.json")!!.readText())).events
+        val model = sampleTodayByDay.copy(events = events, routines = sampleTodayWithRoutines.routines)
+        show { TodayContent(ScreenState.Ready(model), Chrome(), state, {}, { _, _ -> }, onAllRoutines = {}) }
+        assertEquals(0, above("section-schedule"))
+        assertEquals(room, gap("event:" + events.rows.last().key, "routines-all"))
+        assertEquals(room, gap("pinned/p1", "section-overdue"))
+        assertEquals(room, gap("overdue/o1", "section-day:2026-12-16"))
+        assertEquals(room, gap("day:2026-12-16/t1", "section-evening"))
+        assertEquals(room, gap("evening/e1", "section-done"))
+
+        assertEquals(SECTION_GAP, roomAbove(model, "schedule", noneDue = false, topped = true))
+        assertEquals(0.dp, roomAbove(model, "schedule", noneDue = false, topped = false))
     }
 }
