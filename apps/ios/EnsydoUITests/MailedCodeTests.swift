@@ -33,7 +33,7 @@ nonisolated final class MailedCodeTests: XCTestCase {
     app.launchArguments = [
       "-fresh", "YES", "-signin", "signup", "-server", server, "-typedpassword", "YES",
     ]
-    app.launch()
+    app.launchUncopied()
     func see(_ e: XCUIElement, _ what: String) {
       seePastQuestions(e, what, in: app)
     }

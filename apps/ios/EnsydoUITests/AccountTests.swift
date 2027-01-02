@@ -16,7 +16,7 @@ nonisolated final class AccountTests: XCTestCase {
 
     var app = XCUIApplication()
     app.launchArguments = ["-server", server, "-toast", "30", "-touches", "YES"]
-    app.launch()
+    app.launchUncopied()
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     XCTAssert(app.buttons["sign in"].waitForExistence(timeout: 30), "no welcome page")
     app.buttons["sign in"].tap()
@@ -81,7 +81,7 @@ nonisolated final class AccountTests: XCTestCase {
     // Still logged in after a restart.
     app.terminate()
     app = XCUIApplication()
-    app.launch()
+    app.launchUncopied()
     XCTAssert(scrolled(app, to: "check Added on the other device", 30), "logged out by a restart")
   }
 
@@ -114,7 +114,7 @@ nonisolated final class AccountTests: XCTestCase {
     app.launchArguments = [
       "-fresh", "YES", "-signin", "signup", "-server", server, "-typedpassword", "YES",
     ]
-    app.launch()
+    app.launchUncopied()
     /// Waits for it, past what iOS asks meanwhile (save the password, notifications).
     func see(_ e: XCUIElement, _ what: String) {
       seePastQuestions(e, what, in: app)
@@ -174,7 +174,7 @@ nonisolated final class AccountTests: XCTestCase {
     app.launchArguments = [
       "-fresh", "YES", "-signin", "YES", "-server", server, "-typedpassword", "YES",
     ]
-    app.launch()
+    app.launchUncopied()
     fill("sign in now")
     see(app.buttons[kept], "the task on the new phone")
     answered()

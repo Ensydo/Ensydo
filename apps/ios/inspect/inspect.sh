@@ -135,6 +135,7 @@ recorder=$!
 # What iOS says of the keyboard, and of a finger it lost (scripts/shots.sh, `listen`): kept when it's red.
 xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate '
   (process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard") OR
+  (process == "SpringBoard" AND eventMessage CONTAINS "timed out with") OR
   (process == "backboardd" AND eventMessage CONTAINS "canceling paths contacts")' \
   </dev/null >"$out/ios-says.txt" 2>&1 &
 listener=$!
@@ -183,7 +184,7 @@ crashes() {
 }
 kill "$listener" 2>/dev/null || true
 wait "$listener" 2>/dev/null || true
-python3 scripts/tally.py tell inspection "$out/tally.txt" "$out/ios-says.txt" || true
+python3 scripts/tally.py tell inspection "$out/tally.txt" "$out/ios-says.txt" || status=1
 if [ "$status" != 0 ]; then
   xcrun simctl spawn "$sim" log show --last 10m --style compact \
     --predicate 'process == "Ensydo" AND (messageType == error OR messageType == fault)' \

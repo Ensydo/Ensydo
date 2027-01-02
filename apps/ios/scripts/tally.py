@@ -1,5 +1,6 @@
 """How often the simulator gets in a test's way, green parts included: one line in the job's log for
-each part. Only counted: nothing turns red or green by it.
+each part. Only counted, but for one thing: an app that still copied its log to xcodebuild (see
+launchUncopied in Heads.swift) turns the part red, or the keyboards it loses would be back unseen.
 
 tally.py note <test> <notes>         after each test: its touches and its longest standstill
 tally.py tell <part> <notes> <says>  at the end: the sums, with what iOS said all the while
@@ -14,6 +15,8 @@ import sys
 LOST = re.compile(r"backboardd\[.*canceling paths contacts.*\btouching;")
 TAKEN = re.compile(r"Ensydo\[.*handleKeyboardChange: resignFirstResponder")
 
+COPIES = "mirror_to_stderr"
+
 
 def read(path):
     try:
@@ -25,12 +28,18 @@ def read(path):
 
 def note(test, touches, stills):
     longest = max((one["to"] - one["from"] for one in stills), default=0)
-    return f"{test} {len(touches)} {longest:.2f}"
+    looks = [look["stack"] for one in stills for look in one["looks"]]
+    copying = sum(any(COPIES in name for name in stack) for stack in looks)
+    return f"{test} {len(touches)} {longest:.2f} {len(looks)} {copying}"
 
 
 def tell(part, notes, says):
-    tests = [(name, int(count), float(longest)) for name, count, longest in map(str.split, notes)]
+    tests = [
+        (name, int(touches), float(longest), int(looks), int(copying))
+        for name, touches, longest, looks, copying in map(str.split, notes)
+    ]
     worst = max(tests, key=lambda one: one[2], default=("none", 0, 0))
+    copied = [one[0] for one in tests if one[4]]
     lost = taken = 0
     for line in says:
         lost += bool(LOST.search(line))
@@ -38,8 +47,10 @@ def tell(part, notes, says):
     return (
         f"counted: {part}: {len(tests)} tests, {sum(one[1] for one in tests)} touches,"
         f" {lost} fingers taken away by backboardd, {taken} keyboards taken by iOS,"
-        f" longest standstill {worst[2]:.2f} s in {worst[0]}"
-    )
+        f" longest standstill {worst[2]:.2f} s in {worst[0]},"
+        f" {sum(one[3] for one in tests)} looks at standstills,"
+        f" log copied to xcodebuild in {', '.join(copied) or 'none'}"
+    ), not copied
 
 
 if __name__ == "__main__":
@@ -50,4 +61,6 @@ if __name__ == "__main__":
             print(note(name, *logs), file=file)
     else:
         with open(notes) as noted, open(sys.argv[4], errors="replace") as says:
-            print(f" | {tell(name, noted, says)}")
+            line, uncopied = tell(name, noted, says)
+        print(f" | {line}")
+        sys.exit(not uncopied)

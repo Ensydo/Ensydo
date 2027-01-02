@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   cpSync,
@@ -367,6 +367,48 @@ test('a held row’s menu has only the app’s own pictures', () => {
   const priorities = /struct Priorities: View \{[\s\S]*?\n\}/.exec(parts)?.[0];
   expect(priorities).toContain('ForEach');
   expect(menu + priorities).not.toMatch(/systemImage|systemName/);
+});
+
+test('a part whose app still copied its log to xcodebuild is red', () => {
+  // The main thread writes the copies: once for so long that iOS took the keyboard away.
+  const dir = mkdtempSync(join(tmpdir(), 'tally-'));
+  const script = join(root, 'apps/ios/scripts/tally.py');
+  const tell = (notes: string) => {
+    writeFileSync(join(dir, 'notes'), notes);
+    writeFileSync(join(dir, 'says'), '');
+    const args = [script, 'tell', 'tests-1', join(dir, 'notes'), join(dir, 'says')];
+    return spawnSync('python3', args, { encoding: 'utf8' });
+  };
+  const note = (frame: string) =>
+    execFileSync(
+      'python3',
+      [
+        '-c',
+        'import sys, json; sys.path.insert(0, sys.argv[1]); import tally;' +
+          'print(tally.note("keys", [1, 2], json.loads(sys.argv[2])))',
+        join(root, 'apps/ios/scripts'),
+        JSON.stringify([{ from: 1, to: 3, looks: [{ at: 1, stack: ['writev', frame] }] }]),
+      ],
+      { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } },
+    );
+  try {
+    const off = tell(note('drawing'));
+    expect(off.stdout).toContain('1 tests, 2 touches');
+    expect(off.stdout).toContain('1 looks at standstills, log copied to xcodebuild in none');
+    expect(off.status).toBe(0);
+    const on = tell(note('_os_log_impl_mirror_to_stderr') + note('drawing'));
+    expect(on.stdout).toContain('log copied to xcodebuild in keys\n');
+    expect(on.status).toBe(1);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+  // And no test launches the app in another way.
+  const tests = join(root, 'apps/ios/EnsydoUITests');
+  const launches = readdirSync(tests).flatMap((name) =>
+    [...readFileSync(join(tests, name), 'utf8').matchAll(/\bapp\.launch\(\)/g)].map(() => name),
+  );
+  // Files, which the app's tests open once.
+  expect(launches).toEqual(['BackupTour.swift']);
 });
 
 test('a standstill the log has dropped is never told as none', () => {
