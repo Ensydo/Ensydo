@@ -1652,6 +1652,8 @@ fn typing_on_after_a_link_got_its_title_keeps_one_line() {
         now: T0,
         id: "a".into(),
         titles: BTreeMap::from([(link.to_owned(), "Page".to_owned())]),
+        lines: vec![],
+        line: None,
     })));
     w.settle();
     let body = w.records["a"].payload.as_ref().unwrap()["fields"]["body"].clone();
@@ -1688,6 +1690,8 @@ fn a_links_title_stays_when_both_change_another_line() {
             now: T0,
             id: "a".into(),
             titles: BTreeMap::from([(link.to_owned(), "Page".to_owned())]),
+            lines: vec![],
+            line: None,
         })));
         w.settle();
         let titled = format!("{page}{sep}milk");
