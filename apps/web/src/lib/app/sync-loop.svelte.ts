@@ -79,6 +79,7 @@ import { moveViewTypes } from './view-types';
 import type { Sharing } from './sharing.svelte';
 import type { SyncTriggers } from './sync-triggers.svelte';
 import type { SyncedSettings } from './synced-settings.svelte';
+import { Pulls, type Unanswered } from './unanswered';
 
 /**
  * How long a sync request may take. A connection that died without saying so (a phone's network
@@ -91,7 +92,7 @@ export const syncFetch: typeof apiFetch = (input, init) =>
   apiFetch(
     input,
     String(input).includes('/sync/')
-      ? { ...init, signal: AbortSignal.timeout(SYNC_TIMEOUT_MS) }
+      ? { ...init, signal: init?.signal ?? AbortSignal.timeout(SYNC_TIMEOUT_MS) }
       : init,
   );
 
@@ -263,6 +264,11 @@ export class SyncLoop {
     this.restart = parts.restart;
   }
 
+  private readonly pulls = new Pulls(syncFetch, SYNC_TIMEOUT_MS);
+
+  /** The sync's pull without an answer yet; none during a logout, whose own sync is waited for. */
+  unansweredPull = (): Unanswered | null => (this.leaving() ? null : this.pulls.unanswered);
+
   private snapshotTimer: ReturnType<typeof setTimeout> | undefined;
 
   /**
@@ -355,7 +361,7 @@ export class SyncLoop {
       transport: this.app.local
         ? noServer(() => this.app.db)
         : countingPulls(
-            cachingUploads(fetchTransport('/api', syncFetch, apiUpload), () => this.app.db),
+            cachingUploads(fetchTransport('/api', this.pulls.fetch, apiUpload), () => this.app.db),
             async (n, more) => {
               if (this.app.firstSync) this.app.pulled += n;
               if (fresh && !n && !more) await this.firstInbox();
@@ -932,7 +938,7 @@ export class SyncLoop {
       const offline =
         !navigator.onLine ||
         err instanceof TypeError ||
-        // A request that ran out of time (SYNC_TIMEOUT_MS): tried again with the next sync.
+        // A request that ran out of time (SYNC_TIMEOUT_MS) or was given up back online: tried again with the next sync.
         (err instanceof DOMException &&
           (err.name === 'TimeoutError' || err.name === 'AbortError')) ||
         err instanceof api.NetworkError ||
