@@ -1119,12 +1119,20 @@ class CardChecklistTest {
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test
     fun talkBackAndAKeyboardReachALinkOnItsOwn() {
-        show(docs, links = opens)
+        lateinit var keys: androidx.compose.ui.input.InputModeManager
+        show(docs, links = opens) { card ->
+            compose.setContent {
+                keys = androidx.compose.ui.platform.LocalInputModeManager.current
+                card()
+            }
+        }
         val link = compose.onNodeWithTag("checklist-link", useUnmergedTree = true)
         assertEquals(listOf("the docs"), link.fetchSemanticsNode().config[SemanticsProperties.ContentDescription])
         link.performSemanticsAction(SemanticsActions.OnClick)
         // Tab comes to it from the box, before the text.
+        compose.runOnIdle { keys.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
         compose.onNodeWithTag("checklist-check-c1").performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.onNodeWithTag("checklist-check-c1").assertIsFocused()
         compose.onNodeWithTag("checklist-check-c1").performKeyInput { pressKey(Key.Tab) }
         link.assertIsFocused()
         link.performKeyInput { pressKey(Key.Enter) }
