@@ -119,8 +119,15 @@ class Together(Cases):
         p = self.phone
         p.hide_keyboard()
         self.go_home()
-        # Keys typed on after a moved task's card had closed are shortcuts, and B makes the list a board:
-        # its last row stays beside the +, out of the later cases' reach. L makes it a list again.
+        # Keys typed on after a moved task's card had closed are shortcuts. Some open the list's filter and go on in
+        # it: it stays over the list (Search goes with go_home's Back) and hides the next case's row. First, as it
+        # would take the L below too.
+        if close := p.look().find("filter-close"):
+            p.tap(close)
+            if not p.wait(lambda s: not s.has("filter-field")):
+                raise Missed("the list without its filter")
+        # B makes the list a board: its last row stays beside the +, out of the later cases' reach. L makes it a
+        # list again.
         if p.look().has("board"):
             p.key(KEY_L)
             if not p.wait(lambda s: not s.has("board")):
