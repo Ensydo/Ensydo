@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
@@ -682,9 +683,20 @@ pub async fn missing_files(
         .collect::<Result<_, tokio_postgres::Error>>()?;
     // No connection is held while the store answers.
     drop(db);
+    let failed = AtomicBool::new(false);
     let look = futures_util::stream::iter(asked)
         .map(async |f| {
-            let there = have.contains(&f) && files.store.has(f.0, f.1).await.unwrap_or(false);
+            let there = have.contains(&f)
+                && match files.store.has(f.0, f.1).await {
+                    Ok(there) => there,
+                    Err(err) => {
+                        // (Once per request: a bucket that refuses does so for each.)
+                        if !failed.swap(true, Ordering::Relaxed) {
+                            tracing::error!("couldn't look whether a file is there: {err:?}");
+                        }
+                        false
+                    }
+                };
             (!there).then_some(f)
         })
         .buffered(LOOKS)

@@ -1917,6 +1917,64 @@ async fn a_file_the_store_says_nothing_about_is_not_taken_for_there() {
     db.finish().await;
 }
 
+/// A bucket that refuses to say whether a file is there (a 403: its key may not look) hasn't lost
+/// it: nothing is stored over the file, and its row stays.
+#[tokio::test]
+async fn a_bucket_that_refuses_a_look_has_not_lost_the_file() {
+    let Some(db) = Db::new().await else { return };
+    let (_, mut s3) = SlowBucket::new().await;
+    let (files, dir) = files_in(Some(s3.clone()));
+    let ann = db.user("ann@example.com").await;
+    let up = upload(db.list(ann).await, new_id(), ann);
+    let put = |files| put_file(&db.pool, files, up, Body::from("sealed"));
+    put(&files).await.unwrap();
+
+    let came = Arc::new(Mutex::new(Vec::new()));
+    let app = Router::new()
+        .fallback(
+            async |State(came): State<Arc<Mutex<Vec<Method>>>>, req: Request| {
+                came.lock().unwrap().push(req.method().clone());
+                StatusCode::FORBIDDEN
+            },
+        )
+        .with_state(came.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    s3.endpoint = format!("http://127.0.0.1:{port}").parse().unwrap();
+    let (refusing, other_dir) = files_in(Some(s3));
+    let onto_itself = Copy {
+        from: up.space,
+        source: up.id,
+        space: up.space,
+        id: up.id,
+        item: new_id(),
+        user: ann,
+    };
+    for err in [
+        put(&refusing).await.unwrap_err(),
+        copy_file_to(&db.pool, &refusing, onto_itself)
+            .await
+            .unwrap_err(),
+    ] {
+        // What the log says names the status.
+        assert!(
+            matches!(&err, ApiError::Internal(m) if m.contains("403")),
+            "{err:?}"
+        );
+    }
+    let asked = [(up.space, up.id)];
+    let missing = missing_files(&db.pool, &refusing, ann, &asked).await;
+    assert_eq!(missing.unwrap(), asked);
+    let came = came.lock().unwrap().clone();
+    assert!(came.iter().all(|m| *m == Method::HEAD), "{came:?}");
+    assert_eq!(db.rows(up.space).await, [up.id]);
+    for dir in [dir, other_dir] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    db.finish().await;
+}
+
 /// The row of a lost file counts toward the quota already, so the file fits when it's stored
 /// again, even in an account over its quota by now, but not a larger one.
 #[tokio::test]
