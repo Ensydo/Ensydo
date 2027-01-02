@@ -140,5 +140,7 @@
       showSection
       older={current === 'anytime' ? '' : undefined}
       marked={current === 'today'}
-    />{:else if viewDone && model.doneMode === 'inline' && current === 'anytime'}<ShowOlder />{/if}
+    />{:else if viewDone && model.doneMode === 'inline' && current === 'anytime'}<div class="mt-3">
+      <ShowOlder />
+    </div>{/if}
 </div>

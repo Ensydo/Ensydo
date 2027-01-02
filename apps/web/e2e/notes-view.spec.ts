@@ -35,12 +35,10 @@ test('desktop Notes view: subtitle, notes-only Add, and View options group by li
   await expect(tasks(a).filter({ hasText: 'Buy seeds' })).toHaveCount(0);
   await expect(a.getByTestId('view-subtitle')).toHaveText('All your notes in one place');
 
-  // Add: a note only.
-  await a.getByTestId('header-add').click();
-  await expect(a.getByTestId('header-add-note')).toBeVisible();
-  await expect(a.getByTestId('header-add-task')).toHaveCount(0);
-  await expect(a.getByTestId('header-add-habit')).toHaveCount(0);
-  await a.keyboard.press('Escape');
+  // Add: a note only; nothing else behind an arrow.
+  const add = a.getByTestId('header-add');
+  await expect(add).toHaveText('Note');
+  await expect(a.getByTestId('header-add-more')).toHaveCount(0);
 
   // By when they changed at first; by their lists, or not at all, once chosen.
   await expect.poll(() => groupKeys(a)).toEqual(['week']);
@@ -54,6 +52,11 @@ test('desktop Notes view: subtitle, notes-only Add, and View options group by li
   await viewChoice(a, 'Group', 'None');
   await expect(tasks(a).getByTestId('task-title')).toHaveText(['Alps', 'Garden']);
   await a.keyboard.press('Escape');
+
+  // One click opens a new note, as N does.
+  await add.click();
+  await expect(a.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await expect(tasks(a)).toHaveCount(3);
 });
 
 // @feature:notes.view @feature:notes.add

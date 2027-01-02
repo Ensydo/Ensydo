@@ -65,6 +65,7 @@
            while dragging, in its room: layout.css.) -->
       {#if endsInLine(g)}<AddRow
           section={g.label ?? undefined}
+          place={config.group === 'list' || /^\d{4}-\d\d-\d\d$/.test(g.key)}
           fallback={g.label === null}
           adding={!!addBar.newCard &&
             !addBar.newCard.floating &&

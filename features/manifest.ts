@@ -367,7 +367,7 @@ export const FEATURES: Feature[] = [
   { id: 'tags.settings', title: 'Rename, recolour, merge or remove tags in Settings', web: 'done', android: 'done', ios: 'done' },
   { id: 'tags.view', title: 'Open a tag to list every task that has it', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.activity', title: 'See a task\'s own activity history', web: 'done', android: 'done', ios: 'done' },
-  { id: 'tasks.add', title: 'Add a task to a list, Inbox or view with the add row, header + or phone +', web: 'done', android: 'done', ios: 'done' },
+  { id: 'tasks.add', title: 'Add a task to a list, Inbox or view with the add row, the header’s + Task or phone +', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.add-again', title: 'Keep adding tasks one after another (Shift+Enter) in order', web: 'done', android: 'done', ios: 'done' },
   // tasks.add-card-picks: on the iPhone When still closes a new task's keyboard (its part of cCs95fCa is ready).
   { id: 'tasks.add-card-picks', title: 'Set a new task\'s date, tags, priority, assignee and files on its card before adding it', web: 'done', android: 'done', ios: 'partial:cCs95fCa' },

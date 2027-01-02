@@ -137,6 +137,7 @@
     <!-- Desktop: Add a routine at its end, not a task's Add a task (UHUnulWx); folded, it unfolds
          for the new one, as a section does. -->
     {#if takesNew && !shell.phone}<AddRow
+        roomy
         text={m.habit_add_row()}
         label={list ? m.habit_add_to_list({ name: list.name }) : undefined}
         testid="habit-add-row"

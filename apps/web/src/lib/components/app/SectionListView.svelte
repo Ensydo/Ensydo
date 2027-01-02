@@ -368,6 +368,7 @@
           <div data-flip="add:{PINNED}">
             <AddRow
               section={m.group_pinned()}
+              place={false}
               adding={!!addBar.newCard && !addBar.newCard.floating && !!addBar.newCard.pinned}
               onopen={() => {
                 if (lists.collapsed.current.includes(pinnedFold)) lists.toggleCollapsed(pinnedFold);

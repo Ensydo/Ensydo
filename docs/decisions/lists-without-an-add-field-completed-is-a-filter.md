@@ -1,5 +1,7 @@
 # Lists without an add field; Completed is a filter
 
+> **Superseded in part** by [+ Task in the header, and the add row is one line](add-task-in-words.md): how the add rows and the header's + look and what one click does.
+>
 > **Superseded in part:** views that gather tasks (Today, Upcoming, tags, filters) have no add field either; on desktop they end in an Add a task row and T writes the task in a card (`SmartView`).
 
 - **A list has no add field above its tasks** (desktop). Each part (the tasks without a section, every section) ends in a very muted "Add a task" row, and exactly one shows at a time: the part under the pointer's, else the one of the tasks without a section. The others keep their room, invisible, so nothing moves as they fade (layout.css `[data-add-row]`). It opens the new task's card at the part's end. N still writes one at the list's top (over a task: below it; over a section's heading: at its top). Views that gather tasks (Today, Anytime, tags, filters) keep their add field with quick add. Phones keep their +. A leading `note:` still makes a note.
