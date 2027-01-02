@@ -30,6 +30,8 @@ const SIGNED_FOR: Duration = Duration::from_secs(5 * 60);
 /// (up to the file size limit) on a slow link. storage.ts sets none; this ends a request to a
 /// bucket that stopped answering. A download's body is streamed on, unbounded, as in TS.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// How long a look whether files are there may take.
+pub(crate) const LOOK_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A stored file: its size and its bytes as they're read.
 pub struct StoredFile {
@@ -146,6 +148,28 @@ impl Store {
         }
     }
 
+    /// Whether the file is there. False only for one that isn't, not for one the server fails to
+    /// look at: the caller stores it anew.
+    ///
+    /// # Errors
+    /// The disk or the bucket fails; `busy` when it doesn't answer within [`LOOK_TIMEOUT`].
+    pub async fn has(&self, space: Uuid, id: Uuid) -> Result<bool, ApiError> {
+        tokio::time::timeout(LOOK_TIMEOUT, self.look(space, id))
+            .await
+            .map_err(|_| ApiError::refused(StatusCode::SERVICE_UNAVAILABLE, "busy"))?
+    }
+
+    async fn look(&self, space: Uuid, id: Uuid) -> Result<bool, ApiError> {
+        match self {
+            Self::Disk(dir) => match tokio::fs::metadata(disk_path(dir, space, id)).await {
+                Ok(_) => Ok(true),
+                Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
+                Err(err) => Err(io(&err)),
+            },
+            Self::S3(s3) => s3.has(&key_of(space, id)).await,
+        }
+    }
+
     /// `copy`: false when `from` isn't there.
     ///
     /// # Errors
@@ -153,18 +177,7 @@ impl Store {
     pub async fn copy(&self, from: (Uuid, Uuid), to: (Uuid, Uuid)) -> Result<bool, ApiError> {
         // Onto itself (S3 refuses that): there's nothing to copy, only to say whether it's there.
         if from == to {
-            return match self {
-                // (Only a file that isn't there, not one the server fails to look at: the
-                // caller forgets it.)
-                Self::Disk(dir) => {
-                    match tokio::fs::metadata(disk_path(dir, from.0, from.1)).await {
-                        Ok(_) => Ok(true),
-                        Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
-                        Err(err) => Err(io(&err)),
-                    }
-                }
-                Self::S3(_) => Ok(self.get(from.0, from.1).await?.is_some()),
-            };
+            return self.has(from.0, from.1).await;
         }
         match self {
             Self::Disk(dir) => disk_copy(dir, from, to).await,
@@ -245,6 +258,7 @@ pub struct S3 {
 enum Action<'a> {
     Put,
     Get,
+    Head,
     Delete,
     /// A PUT that copies this source (`/<bucket>/<key>`).
     Copy(&'a str),
@@ -293,6 +307,10 @@ impl S3 {
             Action::Get => (
                 Method::GET,
                 self.bucket.get_object(creds, key).sign(SIGNED_FOR),
+            ),
+            Action::Head => (
+                Method::HEAD,
+                self.bucket.head_object(creds, key).sign(SIGNED_FOR),
             ),
             Action::Delete => (
                 Method::DELETE,
@@ -397,6 +415,18 @@ impl S3 {
             size,
             stream: res.into_body(),
         }))
+    }
+
+    /// Whether the bucket has an object at `key`, without fetching it.
+    async fn has(&self, key: &str) -> Result<bool, ApiError> {
+        let res = self.request(Action::Head, key, None).await?;
+        if res.status() == StatusCode::NOT_FOUND {
+            return Ok(false);
+        }
+        if !res.status().is_success() {
+            return Err(Self::fail(res, "head").await);
+        }
+        Ok(true)
     }
 
     async fn copy(&self, from: &str, to: &str) -> Result<bool, ApiError> {
