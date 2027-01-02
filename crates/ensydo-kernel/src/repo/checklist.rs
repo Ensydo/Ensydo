@@ -35,15 +35,18 @@ use crate::view::checklist_items;
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum Change {
     /// A new line saying `text` (trimmed), right after the open line `after`, or after all the
-    /// lines when none (or it's gone). `line`: its ID, when the shell picked one to show it at
-    /// once and type into (the web's Enter on a line); none: a new one, and nothing when `text`
-    /// is empty.
+    /// lines when none (or it's gone); `first`: above them all. `line`: its ID, when the shell
+    /// picked one to show it at once and type into (the web's Enter on a line); none: a new one,
+    /// and nothing when `text` is empty.
     Add {
         /// What it says.
         text: String,
         /// The open line it goes after.
         #[serde(default)]
         after: Option<String>,
+        /// Before the first open line.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first: bool,
         /// Its ID.
         #[serde(default)]
         line: Option<String>,
@@ -271,7 +274,12 @@ fn plan<St: StorageAdapter, T: Transport, Sh: Shell>(
         changes.insert(line.to_owned(), c);
     };
     let written = match change {
-        Change::Add { text, after, line } => {
+        Change::Add {
+            text,
+            after,
+            first,
+            line,
+        } => {
             let text = text.trim();
             if text.is_empty() && line.is_none() {
                 return Ok(None);
@@ -286,6 +294,7 @@ fn plan<St: StorageAdapter, T: Transport, Sh: Shell>(
                     let next = open.get(i + 1).and_then(|l| order_of(l));
                     order_between(before, next.filter(|n| Some(*n) > before))
                 }
+                None if *first && !open.is_empty() => order_between(None, order_of(open[0])),
                 None => {
                     let last = lines.iter().filter_map(|l| order_of(l)).max();
                     orders_between(last, None, 1).map(|mut v| v.pop().unwrap_or_default())

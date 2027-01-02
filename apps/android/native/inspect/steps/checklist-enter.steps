@@ -1,0 +1,56 @@
+# Enter in a checklist's items (5o1XdPt2): the keyboard's own Enter key, a new item right below, the keyboard open all the way.
+app compile
+wait 8000
+tap "row:Call the dentist"
+wait 1500
+tap checklist-toggle
+wait 1500
+type "Screws"
+shot add-key
+key ENTER
+wait 800
+type "Pencil"
+key ENTER
+wait 800
+type "Dowels"
+key ENTER
+wait 800
+back
+wait 1200
+# (After a restart a tip on checklists covers the lines: a touch on the first one puts it away.)
+tap "~checklist-text-[1]"
+wait 1200
+tap "~checklist-text-[1]"
+wait 1200
+shot item-key
+record start enter-below
+key ENTER
+wait 1000
+shot new-empty
+type "Spirit level"
+wait 600
+key ENTER
+wait 1000
+type "Drill"
+wait 600
+shot two-new
+key ENTER
+wait 1000
+# In the empty one: the cursor goes to "Add an item", and it's gone.
+key ENTER
+wait 1000
+shot empty-gone
+type "Tape"
+key ENTER
+wait 1000
+record stop
+shot added
+# Left empty by closing the keyboard, nothing of it stays.
+tap "~checklist-text-[1]"
+wait 1200
+key ENTER
+wait 800
+back
+wait 1500
+shot left-empty
+tasks end

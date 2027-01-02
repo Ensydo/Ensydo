@@ -47,6 +47,7 @@ class EditedLinkTitles(
     fun tapped(id: String, tap: ChecklistTap) {
         when (tap) {
             is ChecklistTap.Add -> edited(id, "add:${tap.text}", tap.text, was = "", line = WrittenLine(null, tap.text))
+            is ChecklistTap.AddBelow -> edited(id, "line:${tap.line}", tap.text, was = "", line = WrittenLine(tap.line, tap.text))
             is ChecklistTap.Edit -> edited(id, "line:${tap.line}", tap.text, tap.was, WrittenLine(tap.line, tap.text))
             else -> Unit
         }

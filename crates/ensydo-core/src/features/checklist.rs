@@ -49,6 +49,13 @@ pub enum Event {
         /// The open line it goes after; none: at the end.
         #[serde(default)]
         after: Option<String>,
+        /// Above the others (5o1XdPt2).
+        #[serde(default)]
+        first: bool,
+        /// Its ID, when the shell showed it before it was written (Enter in a line, 5o1XdPt2); none:
+        /// a new one.
+        #[serde(default)]
+        line: Option<String>,
     },
     /// A line's box: line `line` of task `id` ticked (`done`) or unticked.
     Tick {
@@ -124,10 +131,17 @@ impl Event {
     fn change(&self) -> Option<Change> {
         Some(match self.clone() {
             Self::Mode { .. } => return None,
-            Self::Add { text, after, .. } => Change::Add {
+            Self::Add {
                 text,
                 after,
-                line: None,
+                first,
+                line,
+                ..
+            } => Change::Add {
+                text,
+                after,
+                first,
+                line,
             },
             Self::Tick { line, done, .. } => Change::Tick { line, done },
             Self::Edit { line, text, .. } => Change::Edit { line, text },
