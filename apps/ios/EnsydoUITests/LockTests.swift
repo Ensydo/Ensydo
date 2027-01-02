@@ -46,6 +46,8 @@ nonisolated final class LockTests: XCTestCase {
       see(app.buttons["add"].firstMatch, "the plus")
       app.buttons["add"].firstMatch.tap()
       see(task, "a new task")
+      // The field takes it by itself, a moment after the sheet is there.
+      XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 15), "no keyboard for the new task")
     }
 
     let address = app.textFields["email"]
