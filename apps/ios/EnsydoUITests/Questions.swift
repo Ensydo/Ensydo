@@ -6,7 +6,7 @@ extension XCTestCase {
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     var covered = 0
     for _ in 0..<60 {
-      if e.exists && e.isHittable { return }
+      if e.exists, e.standsStill, e.isHittable { return }
       var asked = false
       for (from, name) in [(home, "Allow"), (home, "Not Now"), (app, "Not Now")] {
         let button = from.buttons[name]
@@ -36,5 +36,22 @@ extension XCTestCase {
     guard no.waitForExistence(timeout: 10) else { return }
     no.tap()
     _ = no.waitForNonExistence(timeout: 10)
+  }
+}
+
+extension XCUIElement {
+  /// It has a place on the screen and keeps it. Asked whether it can be tapped while its sheet is
+  /// still coming, XCTest may find no point to tap and fail the test instead of saying no.
+  @MainActor fileprivate var standsStill: Bool {
+    guard let before = place else { return false }
+    Thread.sleep(forTimeInterval: 0.2)
+    return place == before
+  }
+
+  /// None while it's gone or has no size yet.
+  @MainActor private var place: CGRect? {
+    guard let frame = try? snapshot().frame, !frame.isNull, !frame.isInfinite, !frame.isEmpty
+    else { return nil }
+    return frame
   }
 }
