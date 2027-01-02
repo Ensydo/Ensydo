@@ -10,12 +10,11 @@
   import Lazy from './Lazy.svelte';
 
   /** An external calendar's event card (EventDetails), loaded on its own (Rv6Ratd8) */
-  let { event, day, onmaketask }: { event: CalendarEvent; day: string; onmaketask: () => void } =
-    $props();
+  let { event, onmaketask }: { event: CalendarEvent; onmaketask: () => void } = $props();
 </script>
 
 <Lazy part={eventDetailsPart}>
   {#snippet children(EventDetails)}
-    <EventDetails {event} {day} {onmaketask} />
+    <EventDetails {event} {onmaketask} />
   {/snippet}
 </Lazy>
