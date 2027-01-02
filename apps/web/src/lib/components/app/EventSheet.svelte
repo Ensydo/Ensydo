@@ -22,7 +22,6 @@
     <div class="px-5 pt-2 pb-safe-5">
       <EventDetails
         event={shown.event}
-        day={shown.day}
         onmaketask={() => {
           const event = shown!.event;
           calendars.sheet = null;

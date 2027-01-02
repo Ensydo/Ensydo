@@ -82,6 +82,15 @@ describe('eventTime', () => {
     expect(eventTime(week, DAY)).toMatch(/^until .+/);
     expect(eventTime(week, '2026-10-31')).toBe('all day');
   });
+
+  it('names the last day as it is from today, whichever day it’s seen from (aANPPMy5)', () => {
+    const trip = allDay('2026-10-31', '2026-11-02');
+    // The day after the one shown isn't "tomorrow"
+    expect(eventTime(trip, '2026-10-31', DAY)).toBe('until Sunday');
+    expect(eventTime(trip, '2026-10-31', '2026-10-31')).toBe('until Tomorrow');
+    // Looked at later: over
+    expect(eventTime(trip, '2026-10-31', '2026-11-02')).toBe('until Yesterday');
+  });
 });
 
 describe('eventStartLabel and coversDay', () => {

@@ -27,14 +27,14 @@ use super::zone::Tz;
 pub enum EventTime {
     /// All day ("All day").
     AllDay,
-    /// All day over several days, up to and with `day` ("until Tuesday": `dayLabel(day, start)`).
+    /// All day over several days, up to and with `day` ("until Tuesday": `dayInText(day, today)`).
     #[serde(rename_all = "camelCase")]
     Until {
         /// Its last day, `YYYY-MM-DD`.
         day: String,
-        /// Days from its first day to its last.
+        /// Days from today to its last, whichever day it's seen from.
         days: i64,
-        /// The last day is in its first day's year (`dayLabel(day, start)`).
+        /// The last day is in today's year.
         this_year: bool,
     },
     /// From `start` to `end` ("09:00–09:30").
@@ -210,8 +210,8 @@ pub(super) fn build(s: &Calendars, view: &ViewData, cx: &Cx, key: &str) -> Optio
             let last = add_days(end, -1.0);
             let time = if cmp_utf16(&last, start).is_gt() {
                 EventTime::Until {
-                    days: days_between(start, &last).unwrap_or(0),
-                    this_year: last.get(..4) == start.get(..4),
+                    days: days_between(&cx.today, &last).unwrap_or(0),
+                    this_year: last.get(..4) == cx.today.get(..4),
                     day: last,
                 }
             } else {

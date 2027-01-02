@@ -284,7 +284,7 @@
             "time": {
               "kind": "until",
               "day": "2026-12-18",
-              "days": 1,
+              "days": 3,
               "thisYear": true
             }
           }
