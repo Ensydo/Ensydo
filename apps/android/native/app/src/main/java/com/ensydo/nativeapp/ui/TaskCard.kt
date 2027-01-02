@@ -2066,6 +2066,8 @@ private fun CardContent(
                             checklist,
                             onChecklist,
                             bodyAlpha.padding(start = 2.dp, top = 16.dp),
+                            links = links,
+                            notesCore = notesCore,
                             focusAdd = focusChecklist,
                             onFocused = {
                                 focusChecklist = false

@@ -1,10 +1,13 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +57,7 @@ import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -83,12 +87,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -101,6 +107,12 @@ import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardLines
 import com.ensydo.nativeapp.CheckLine
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.notes.ChipTransformation
+import com.ensydo.nativeapp.notes.NoteLink
+import com.ensydo.nativeapp.notes.NoteLinkContext
+import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.NotesModel
+import com.ensydo.nativeapp.notes.linkAt
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.tips.tipAnchor
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
@@ -110,8 +122,10 @@ import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 
 /**
  * A line's height, as on the web's phone card (`--spacing-check-line`): lines this close read as one
@@ -165,8 +179,8 @@ sealed interface ChecklistTap {
     /** A line's box. */
     data class Tick(val line: String, val done: Boolean) : ChecklistTap
 
-    /** A line's text, as typed. */
-    data class Edit(val line: String, val text: String) : ChecklistTap
+    /** A line's text, as typed. [was]: as it was when the typing began (a link in it isn't new). */
+    data class Edit(val line: String, val text: String, val was: String? = null) : ChecklistTap
 
     /** An open line dragged to place [to] among the open lines (counted without it). */
     data class Move(val line: String, val to: Int) : ChecklistTap
@@ -214,6 +228,10 @@ fun CardChecklistSection(
     checklist: CardChecklist,
     onTap: (ChecklistTap) -> Unit,
     modifier: Modifier = Modifier,
+    /** How the lines' links look and open. */
+    links: NoteLinkContext = NoteLinkContext.None,
+    /** Finds the links in a line the core hasn't given yet. */
+    notesCore: NotesCore? = null,
     /** The checklist was just turned on: its add field takes the focus, so the keyboard opens on it. */
     focusAdd: Boolean = false,
     onFocused: () -> Unit = {},
@@ -252,7 +270,7 @@ fun CardChecklistSection(
             Modifier.padding(bottom = 4.dp).semantics { heading() }.testTag("checklist-count"),
             style = Type.xs.copy(fontWeight = FontWeights.fontMedium, color = c.mutedForeground),
         )
-        OpenLines(open, onTap) { runCatching { addFocus.requestFocus() } }
+        OpenLines(open, onTap, links, notesCore) { runCatching { addFocus.requestFocus() } }
         // Add an item: a + and a field that wraps like a line.
         Row(Modifier.fillMaxWidth().tipAnchor(Tips.CHECKLIST).heightIn(min = LINE), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = BOX, height = lineRoom()), contentAlignment = Alignment.CenterStart) {
@@ -303,7 +321,7 @@ fun CardChecklistSection(
                 Txt(stringResource(R.string.checklist_completed, checklist.progress?.done ?: 0), Type.meta.copy(fontWeight = FontWeights.fontMedium), c.subtleForeground)
             }
             if (doneOpen) {
-                Column(Modifier.testTag("checklist-done-list")) { done.forEach { line -> Line(line, onTap) } }
+                Column(Modifier.testTag("checklist-done-list")) { done.forEach { line -> Line(line, onTap, links, notesCore) } }
             }
         }
     }
@@ -315,7 +333,7 @@ fun CardChecklistSection(
  * line's new place among the others.
  */
 @Composable
-private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit, toAdd: () -> Unit) {
+private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit, links: NoteLinkContext, notesCore: NotesCore?, toAdd: () -> Unit) {
     val ids = open.map { it.id }
     val fields = remember { mutableMapOf<String, LineField>() }
     val haptics = rememberHaptics()
@@ -341,6 +359,8 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit, toAd
             Line(
                 line,
                 onTap,
+                links,
+                notesCore,
                 Modifier
                     .onGloballyPositioned {
                         val y = it.positionInRoot().y
@@ -493,12 +513,16 @@ private fun stepActions(step: (up: Boolean) -> (() -> Unit)?): List<CustomAccess
  * holding it anywhere ([drag]), but by its words while it's typed in, which a hold selects. A swipe to the left
  * deletes it (stock Material 3 swipe, the card's own row), past 110 dp or 35 % of its width as on
  * the web (or with Material's flick), and not while it's being typed in (the finger moves the caret then).
+ * Until it's typed in, its links show as a title's do and a tap on one opens it (RVjr348K); typed in,
+ * it shows what's stored.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Line(
     line: CheckLine,
     onTap: (ChecklistTap) -> Unit,
+    links: NoteLinkContext,
+    notesCore: NotesCore?,
     modifier: Modifier = Modifier,
     /** Its move a place up or down, where there is one. */
     step: (up: Boolean) -> (() -> Unit)? = { null },
@@ -518,6 +542,8 @@ private fun Line(
     var typed by remember(line.id) { mutableStateOf(TextFieldValue(line.text)) }
     // The text the typing started from, or was last kept as: only a change of it is kept.
     var was by remember(line.id) { mutableStateOf(line.text) }
+    // And as it was when the field was entered: what the links in it are new against.
+    var before by remember(line.id) { mutableStateOf(line.text) }
     var focused by remember { mutableStateOf(false) }
     // Its ✕ was tapped: what's typed in it since isn't kept, nor is it deleted again as it's left.
     var gone by remember(line.id) { mutableStateOf(false) }
@@ -543,6 +569,10 @@ private fun Line(
         field.toEnd = { typed = typed.copy(selection = TextRange(typed.text.length)) }
         field.closeMenu = { closeMenu(lifting = true) }
     }
+    val pieces = lineLinks(typed.text, line, notesCore)
+    val shown = remember(typed.text, pieces, links, c) {
+        if (pieces.isEmpty()) null else ShownLinks(typed.text, pieces, ChipTransformation(pieces, links, c, null))
+    }.takeIf { !focused }
     val own = remember { OwnHold() }
     val keyboard = LocalSoftwareKeyboardController.current
     var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -572,7 +602,7 @@ private fun Line(
             was = line.text
         } else {
             was = t
-            onTap(ChecklistTap.Edit(line.id, t))
+            onTap(ChecklistTap.Edit(line.id, t, before))
         }
     }
     // The app left while it's typed in: Android may end it before the field is left. (Emptied, it's only deleted when that is.)
@@ -662,12 +692,16 @@ private fun Line(
             val pad = linePad()
             Box(Modifier.weight(1f)) {
                 Box(Modifier.focusRequester(aside).focusProperties { canFocus = steppedAside }.focusTarget())
+                // (Before the text, so Tab comes to them first: in the text they're gone. Drawn over it.)
+                if (!focused && shown != null) laidOut?.let { LinkStops(shown, it, pad, links::open) }
                 TextInput(
                     value = typed,
                     onValueChange = { typed = if ('\n' in it.text) it.copy(text = it.text.replace("\n", " ")) else it },
                     // Done reads muted, as a finished task or subtask does (the web's one convention, D3Z5jj6w).
                     textStyle = LINE_TEXT.copy(color = if (line.done) c.mutedForeground else c.foreground),
-                    maxLines = MAX_ROWS,
+                    // (With links all of it: one past the last row couldn't be reached.)
+                    maxLines = if (shown == null) MAX_ROWS else Int.MAX_VALUE,
+                    visualTransformation = shown?.chips ?: VisualTransformation.None,
                     onTextLayout = { laidOut = it },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
@@ -681,6 +715,7 @@ private fun Line(
                             if (focused && !it.isFocused && !gone) {
                                 if (typed.text.isNotBlank()) keep() else if (owner.blurAdds()) onTap(ChecklistTap.Delete(line.id))
                             }
+                            if (!focused && it.isFocused) before = typed.text
                             focused = it.isFocused
                         }
                         .onEnterKey { focus.clearFocus() }
@@ -693,17 +728,26 @@ private fun Line(
                 )
                 // (One that scrolls within itself: how far it's scrolled isn't known here.)
                 val words = laidOut?.takeIf { it.lineCount <= MAX_ROWS }
+                fun edit(at: Int) {
+                    // (What was selected isn't any more, so its menu goes, as with a tap on the words.)
+                    closeMenu(lifting = false)
+                    typed = typed.copy(selection = TextRange(at))
+                    runCatching { field.focus.requestFocus() }
+                    keyboard?.show()
+                }
+                val nowShown by rememberUpdatedState(shown)
+                val open by rememberUpdatedState(links::open)
                 /** A tap puts the cursor where it landed (the web's `tapped`), [from] down in the line; a hold is the line's. */
                 fun taps(from: () -> Offset) = Modifier.pointerInput(line.id) {
                     detectTapGestures(
                         onLongPress = {},
                         onTap = { at ->
-                            val to = laidOut?.takeIf { it.lineCount <= MAX_ROWS }?.getOffsetForPosition(at + from() - Offset(0f, pad.toPx()))
-                            // (What was selected isn't any more, so its menu goes, as with a tap on the words.)
-                            closeMenu(lifting = false)
-                            typed = typed.copy(selection = TextRange(to ?: typed.text.length))
-                            runCatching { field.focus.requestFocus() }
-                            keyboard?.show()
+                            val p = at + from() - Offset(0f, pad.toPx())
+                            val linked = nowShown
+                            val link = linked?.linkAt(laidOut, p)
+                            if (link != null) return@detectTapGestures open(link)
+                            val to = laidOut?.takeIf { linked != null || it.lineCount <= MAX_ROWS }?.getOffsetForPosition(p)
+                            edit(to?.let { linked?.stored(it) ?: it } ?: typed.text.length)
                         },
                     )
                 }
@@ -738,8 +782,80 @@ private fun Line(
                             .testTag("checklist-remove-${line.id}"),
                         contentAlignment = Alignment.CenterStart,
                     ) { Ico(LucidePaths.X, c.destructive, 18.dp, modifier = Modifier.padding(start = 10.dp)) }
+                } else if (shown != null) {
+                    // A line that's all link has nothing else to tap beside it.
+                    val edit by rememberUpdatedState {
+                        typed = typed.copy(selection = TextRange(typed.text.length))
+                        runCatching { field.focus.requestFocus() }
+                        keyboard?.show()
+                    }
+                    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onLongPress = {}) { edit() } })
                 }
             }
+        }
+    }
+}
+
+/**
+ * The links in a line's [text]: the core's of [line] while it still says so, else (just typed, or a new
+ * task's) read off the main thread as the title's are ([TitleField]).
+ */
+@Composable
+private fun lineLinks(text: String, line: CheckLine, core: NotesCore?): List<NoteLink> {
+    val known = line.links.takeIf { text == line.text }
+    var read by remember { mutableStateOf<Pair<String, List<NoteLink>>?>(null) }
+    LaunchedEffect(text, known == null, core) {
+        read = if (known != null || core == null || text.none { it == '[' || it == ':' || it == '.' }) {
+            null
+        } else {
+            text to withContext(Dispatchers.Default) { NotesModel.parseTitleLinks(core.titleLinks(text)) }
+        }
+    }
+    return known ?: read?.takeIf { it.first == text }?.second ?: emptyList()
+}
+
+/** A line's stored [text] shown with its [links] as [chips]: what's where in it. */
+private class ShownLinks(text: String, val links: List<NoteLink>, val chips: ChipTransformation) {
+    private val drawn = chips.filter(AnnotatedString(text))
+
+    fun linkAt(layout: TextLayoutResult?, at: Offset): NoteLink? = linkAt(layout, at, links, chips::originalChar)
+
+    /** The stored text's offset of the shown one's [at]. */
+    fun stored(at: Int): Int = drawn.offsetMapping.transformedToOriginal(at.coerceIn(0, drawn.text.length))
+
+    /** What [link] says, and where it is in [layout]; null while that is still of another text. */
+    fun place(link: NoteLink, layout: TextLayoutResult): Pair<String, Rect>? {
+        if (layout.layoutInput.text.text != drawn.text.text) return null
+        val from = drawn.offsetMapping.originalToTransformed(link.from)
+        val to = drawn.offsetMapping.originalToTransformed(link.to)
+        return if (to <= from) null else drawn.text.text.substring(from, to) to layout.getPathForRange(from, to).getBounds()
+    }
+}
+
+/** A line's links for TalkBack and a keyboard, each on its own, over its words. A finger's tap is the line's ([ShownLinks.linkAt]). */
+@Composable
+private fun LinkStops(shown: ShownLinks, layout: TextLayoutResult, pad: Dp, open: (NoteLink) -> Unit) {
+    val density = LocalDensity.current
+    for (link in shown.links) {
+        val (says, at) = remember(shown, layout, link) { shown.place(link, layout) } ?: continue
+        val name = link.text?.takeIf { link.task == null || !link.bare } ?: says.trim().trimStart('▢', '☑').trim()
+        val source = remember { MutableInteractionSource() }
+        with(density) {
+            Box(
+                Modifier
+                    .zIndex(1f)
+                    .absolutePadding(left = at.left.coerceAtLeast(0f).toDp(), top = pad + at.top.coerceAtLeast(0f).toDp())
+                    .size(at.width.toDp(), at.height.toDp())
+                    .onEnterKey { open(link) }
+                    .indication(source, FocusRing)
+                    .focusable(interactionSource = source)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = name
+                        onClick { open(link); true }
+                    }
+                    .testTag("checklist-link"),
+            )
         }
     }
 }
