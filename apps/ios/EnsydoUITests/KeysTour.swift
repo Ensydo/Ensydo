@@ -203,7 +203,7 @@ nonisolated private func hid(_ device: AnyObject, _ usage: UInt32, _ seconds: Do
 }
 
 /// Never lands. XCTest's own record of events: Shift down, the key, Shift up, in one.
-nonisolated private func record(_ typed: Bool) -> String {
+nonisolated private func chordRecord(_ typed: Bool) -> String {
   func imp<T>(_ object: AnyObject, _ name: String, _: T.Type) -> (T, Selector)? {
     let selector = NSSelectorFromString(name)
     guard let object = object as? NSObject, object.responds(to: selector) else { return nil }
@@ -305,8 +305,8 @@ nonisolated extension TourTests {
       guard let app = today() else { continue }
       var how = ""
       switch arm {
-      case 0: how = record(false)
-      case 1: how = record(true)
+      case 0: how = chordRecord(false)
+      case 1: how = chordRecord(true)
       case 2:
         DispatchQueue.global().async { if !hid(device, 0xE1, 3) { print(" | arms: Shift wasn't held") } }
         Thread.sleep(forTimeInterval: 0.3)
