@@ -127,64 +127,44 @@ extension XCUIApplication {
 nonisolated extension TourTests {
   /// Does a switch in an opened group lose a tap, and does our own touch log change that? With the log
   /// in one launch, without it in the next.
-  @MainActor func testSwitchTaps() { switchTaps(from: 0) }
-  @MainActor func testSwitchTapsToo() { switchTaps(from: 7) }
-
-  /// Trial only: the switch's tap while the app stands still, with and without the touch log.
-  @MainActor private func switchTaps(from first: Int) {
-    let stands: [(how: String, ms: Int)] = [
-      ("none", 0), ("after", 60), ("after", 120), ("after", 300), ("in", 120), ("often", 120),
-      ("often", 200),
-    ]
+  /// Trial only: iOS's own switches and a button while the app stands still, no log. 0 ms: only the
+  /// trial's own ear is there.
+  @MainActor func testSwitchTaps() {
+    let stalls = [0, 30, 60, 120]
+    let places = ["plain", "inside", "uikit", "button"]
     let start = Date.now
-    var tried = Array(repeating: 0, count: 14)
-    var lost = Array(repeating: 0, count: 14)
-    var turn = first
-    while Date.now.timeIntervalSince(start) < 27 * 60 {
-      let arm = turn % 14
+    var tried: [String: Int] = [:]
+    var lost: [String: Int] = [:]
+    var turn = 0
+    while Date.now.timeIntervalSince(start) < 25 * 60 {
+      let ms = stalls[turn % stalls.count]
       turn += 1
-      let stand = stands[arm % 7]
-      let logged = arm < 7
-      let name = "\(stand.how) \(stand.ms) ms, \(logged ? "log" : "none")"
       let app = XCUIApplication()
-      app.launchArguments = ["-demo", "YES", "-settings", "appearance"]
-      if stand.ms > 0 { app.launchArguments += ["-stand", stand.how, "-standms", "\(stand.ms)"] }
+      app.launchArguments = ["-demo", "YES", "-plainswitch", "YES", "-stand", "after", "-standms", "\(ms)"]
       app.terminate()
-      if logged { app.start() } else { app.launch() }
-      let choose = app.descendants(matching: .any)["choose buttons"].firstMatch
-      for _ in 0..<6 where !(choose.exists && choose.isHittable) { app.swipeUp() }
-      guard choose.waitForExistence(timeout: 15) else {
-        print(" | switch: \(name): no group")
+      app.launch()
+      guard app.switches["plain"].firstMatch.waitForExistence(timeout: 20) else {
+        print(" | plain: no page")
         continue
       }
-      choose.tap()
-      let toggle = app.switches["detail priority"].firstMatch
-      if !toggle.waitForExistence(timeout: 8) {
-        print(" | switch: \(name): the group's tap LOST")
-        choose.tap()
-        guard toggle.waitForExistence(timeout: 8) else { continue }
-      }
-      for tap in 1...5 {
-        let was = toggle.value as? String ?? "?"
-        toggle.switches.firstMatch.tap()
-        let until = Date.now.addingTimeInterval(4)
-        while toggle.value as? String == was, Date.now < until {}
-        let took = toggle.value as? String != was
-        tried[arm] += 1
-        if !took { lost[arm] += 1 }
-        print(" | switch: \(name), tap \(tap): \(took ? "took" : "LOST")")
-        if logged, !took || tap == 1 {
-          Thread.sleep(forTimeInterval: 1.3)
-          Touch.tell("switch \(name), tap \(tap)", Touch.all.last)
+      for held in [0.0, 0.15] {
+        for _ in 1...2 {
+          for place in places {
+            let whole = place == "button" ? app.buttons["button"].firstMatch : app.switches[place].firstMatch
+            let inner = place == "plain" || place == "inside" ? whole.switches.firstMatch : whole
+            func now() -> String { place == "button" ? whole.label : whole.value as? String ?? "?" }
+            let was = now()
+            if held == 0 { inner.tap() } else { inner.press(forDuration: held) }
+            let until = Date.now.addingTimeInterval(3)
+            while now() == was, Date.now < until {}
+            let key = "\(place), held \(held == 0 ? "as a tap" : "0.15 s"), still \(ms) ms"
+            tried[key, default: 0] += 1
+            if now() == was { lost[key, default: 0] += 1 }
+          }
         }
       }
     }
-    for arm in 0..<14 {
-      let stand = stands[arm % 7]
-      print(
-        " | switch: \(stand.how) \(stand.ms) ms, \(arm < 7 ? "log" : "none"):"
-          + " \(lost[arm]) lost of \(tried[arm])")
-    }
+    for key in tried.keys.sorted() { print(" | plain: \(key): \(lost[key] ?? 0) lost of \(tried[key] ?? 0)") }
   }
 
   /// How much later than the finger may the app hear of it, and a row is still lifted? Held 0.04 s less

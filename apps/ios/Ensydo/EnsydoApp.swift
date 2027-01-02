@@ -11,7 +11,9 @@ struct EnsydoApp: App {
 
   var body: some Scene {
     WindowGroup {
-      RootView()
+      Group {
+        if UserDefaults.standard.bool(forKey: "plainswitch") { PlainSwitches() } else { RootView() }
+      }
         .logsTouches()
         .hearsFingers()
         .environment(session)
@@ -404,4 +406,36 @@ enum Launch {
     return session
   }
   @MainActor private static var kept: Notices?
+}
+
+/// Trial only: iOS's switches with nothing of ours around them.
+private struct PlainSwitches: View {
+  @State private var plain = false
+  @State private var inside = false
+  @State private var open = true
+  @State private var taps = 0
+
+  var body: some View {
+    Form {
+      Toggle("Plain", isOn: $plain).accessibilityIdentifier("plain")
+      DisclosureGroup("Group", isExpanded: $open) {
+        Toggle("Inside", isOn: $inside).accessibilityIdentifier("inside")
+      }
+      HStack {
+        Text("UIKit")
+        Spacer()
+        UIKitSwitch()
+      }
+      Button("Taps \(taps)") { taps += 1 }.accessibilityIdentifier("button")
+    }
+  }
+}
+
+private struct UIKitSwitch: UIViewRepresentable {
+  func makeUIView(context: Context) -> UISwitch {
+    let it = UISwitch()
+    it.accessibilityIdentifier = "uikit"
+    return it
+  }
+  func updateUIView(_: UISwitch, context: Context) {}
 }

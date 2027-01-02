@@ -164,8 +164,7 @@ fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`, and the seconds of one that takes
 # longer than most.
-tests="switch-taps testSwitchTaps 1500
-switch-taps-too testSwitchTapsToo 1500"
+tests="switch-taps testSwitchTaps 1500"
 # The longest first, each to the part that has least to do so far: a new test joins one by itself.
 sixth() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v sixth="$1" '
@@ -174,7 +173,6 @@ sixth() {
 }
 case $part in
 tests-1) tests="switch-taps testSwitchTaps 1500" ;;
-tests-2) tests="switch-taps-too testSwitchTapsToo 1500" ;;
 esac
 
 recorder=
