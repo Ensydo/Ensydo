@@ -12,8 +12,11 @@ import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.shared.Vault
+import java.io.Closeable
 import java.io.File
 import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
@@ -32,7 +35,7 @@ import org.robolectric.Shadows.shadowOf
 /**
  * The passkey the log-in page offers by itself: nobody asked for it, so nothing is said when it doesn't
  * come, and it's never in the way of what is tapped. On the real core (`-PrustLib`, skipped without it),
- * at a server that hangs up on everyone.
+ * at a server that hangs up on everyone, or one that answers where requests are counted.
  */
 @RunWith(RobolectricTestRunner::class)
 class PasskeyOfferRealCoreTest {
@@ -114,26 +117,34 @@ class PasskeyOfferRealCoreTest {
         until("the password's own answer") { vm.states.value.signInError == "unreachable" && !vm.states.value.signingIn }
     }
 
-    /** The log-in left and opened again before the first offer's core was there: only the second one asks. */
+    /**
+     * The log-in left and opened again before the first offer's core was there: only the second one asks.
+     * Counted in requests, at a server that answers: a connection closed without an answer may be tried
+     * again by HttpURLConnection, so one request could open two.
+     */
     // @feature:account.login-passkey
     @Test
     fun anOfferLeftAtOnceNeverRunsBesideTheNext() {
         val vm = signedOut()
-        vm.offerPasskey(server)
-        until("the server was asked") { asked.get() > 0 }
-        quiet(vm)
-        vm.dropOffer()
-        val one = asked.getAndSet(0)
-        // The first one's core is held while it opens: on a busy machine it was there, and asking, before the offer was left.
-        ReminderActions.gate.withLock {
-            vm.offerPasskey(server)
-            until("its core is opening") { ReminderActions.appWaiting.get() > 0 }
-            vm.dropOffer()
-            vm.offerPasskey(server)
+        AnsweringServer().use { answering ->
+            // The first one's core is held while it opens: on a busy machine it was there, and asking, before the offer was left.
+            fun leftWhileOpening() {
+                vm.offerPasskey(answering.url)
+                until("its core is opening") { ReminderActions.appWaiting.get() > 0 }
+                vm.dropOffer()
+            }
+            // Left for good, it asks nothing, however long it gets.
+            ReminderActions.gate.withLock { leftWhileOpening() }
+            quiet(vm)
+            assertEquals(emptyList<String>(), answering.requests.toList())
+            ReminderActions.gate.withLock {
+                leftWhileOpening()
+                vm.offerPasskey(answering.url)
+            }
+            until("the server was asked") { answering.requests.isNotEmpty() }
+            quiet(vm)
+            assertEquals(listOf("POST /api/auth/passkey/options"), answering.requests.toList())
         }
-        until("the server was asked again") { asked.get() > 0 }
-        quiet(vm)
-        assertEquals(one, asked.get())
     }
 
     /** The store whose key this phone lost stays in its place until somebody logs in: an offer moves nothing. */
@@ -164,5 +175,37 @@ class PasskeyOfferRealCoreTest {
         // The next one starts from nothing.
         vm.signInWithPasskey(server)
         until("it said so") { vm.states.value.signInError != null && !vm.states.value.signingIn }
+    }
+
+    /** Reads each request in full and answers it with an error; [requests]: the method and path of each. */
+    private class AnsweringServer : Closeable {
+        private val socket = ServerSocket(0)
+        val requests = CopyOnWriteArrayList<String>()
+        val url = "http://127.0.0.1:${socket.localPort}"
+
+        init {
+            thread(isDaemon = true) {
+                while (!socket.isClosed) {
+                    runCatching { socket.accept().use(::answer) }
+                }
+            }
+        }
+
+        private fun answer(s: Socket) {
+            val input = s.getInputStream().buffered()
+            val head = StringBuilder()
+            while (!head.endsWith("\r\n\r\n")) {
+                val c = input.read()
+                if (c < 0) return
+                head.append(c.toChar())
+            }
+            val lines = head.lines()
+            val length = lines.firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }?.substringAfter(":")?.trim()?.toInt() ?: 0
+            repeat(length) { if (input.read() < 0) return }
+            requests += lines.first().substringBeforeLast(" ")
+            s.getOutputStream().write("HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+        }
+
+        override fun close() = socket.close()
     }
 }
