@@ -924,7 +924,8 @@ fn an_events_details_are_its_calendar_time_answer_and_text() {
             "2026-12-14",
             EventTime::Until {
                 day: "2026-12-16".into(),
-                days: 2,
+                // From today (the 15th), not from its first day
+                days: 1,
                 this_year: true
             },
             None

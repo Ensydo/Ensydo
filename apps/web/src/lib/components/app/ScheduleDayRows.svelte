@@ -38,7 +38,9 @@
 </script>
 
 {#snippet time(event: CalendarEvent, day: string)}
-  <span class="text-muted-foreground block text-xs tabular-nums">{eventTime(event, day)}</span>
+  <span class="text-muted-foreground block text-xs tabular-nums"
+    >{eventTime(event, day, today)}</span
+  >
 {/snippet}
 
 {#snippet call(event: CalendarEvent)}

@@ -86,12 +86,12 @@ const hm = (ms: number) => {
 
 /**
  * When an event happens, as seen from `day`: "09:00–09:30", "until 11:00", "all day", or for a
- * multi-day all-day event "until Tuesday".
+ * multi-day all-day event "until Tuesday", named as it is from `today`.
  */
-export function eventTime(e: CalendarOccurrence, day = localDate()): string {
+export function eventTime(e: CalendarOccurrence, day = localDate(), today = localDate()): string {
   if (e.allDay) {
     const last = addDays(e.end as string, -1);
-    return last > day ? m.schedule_until({ day: dayInText(last, day) }) : m.schedule_all_day();
+    return last > day ? m.schedule_until({ day: dayInText(last, today) }) : m.schedule_all_day();
   }
   const start = e.start as number;
   const end = e.end as number;
