@@ -99,14 +99,12 @@ fn changed_here(k: &Rescued) -> bool {
 }
 
 /// Whether what's kept of a record now takes the place of what was kept of it before. What was
-/// changed here after a move copied it (`local`) stands beside the rest, and so do a comment's task
-/// (`context`) and others' changes to that one (`partial`, only what changed): when the changes
-/// find their copy gone, the comment still needs the task.
+/// changed here after a move copied it (`local`) stands beside the rest, and so do others' changes
+/// (`partial`, only what changed) and the whole task (one changed here, or a comment's, `context`):
+/// neither has what's in the other, and both go to the copy.
 fn replaces(now: &Rescued, was: &Rescued) -> bool {
-    let local = |k: &Rescued| k.local == Some(true);
-    now.id == was.id
-        && local(now) == local(was)
-        && (now.context == was.context || now.partial == was.partial)
+    let is = |set: Option<bool>| set == Some(true);
+    now.id == was.id && is(now.local) == is(was.local) && is(now.partial) == is(was.partial)
 }
 
 /// Whether `now` has all that was changed here in `was` (a record, or one of its entries) after
@@ -2094,7 +2092,7 @@ mod tests {
     }
 
     #[test]
-    fn a_comments_task_and_others_changes_to_it_are_kept_beside_each_other() {
+    fn a_whole_task_and_others_changes_to_it_are_kept_beside_each_other() {
         let kept = |context: bool, partial: bool, local: bool| Rescued {
             id: "r".into(),
             space_id: "s".into(),
@@ -2112,12 +2110,14 @@ mod tests {
         let context = kept(true, false, false);
         let others = kept(false, true, false);
         let typed = kept(false, true, true);
-        assert!(!replaces(&context, &others) && !replaces(&others, &context));
+        for whole in [&draft, &context] {
+            assert!(!replaces(whole, &others) && !replaces(&others, whole));
+        }
         for k in [&draft, &context, &others, &typed] {
             assert!(replaces(k, k));
         }
         // The whole task with changes made here has all the comment needs.
-        assert!(replaces(&draft, &context) && replaces(&draft, &others));
+        assert!(replaces(&draft, &context));
         for k in [&draft, &context, &others] {
             assert!(!replaces(&typed, k) && !replaces(k, &typed));
         }
