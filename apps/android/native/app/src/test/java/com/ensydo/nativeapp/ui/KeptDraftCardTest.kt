@@ -162,7 +162,7 @@ class KeptDraftCardTest : NotesComposeTest() {
         rule.waitForIdle()
         await { rule.onAllNodes(hasTestTag("checklist-add") and inSight).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasTestTag("checklist-add") and inSight).performTextInput("Oat milk")
-        rule.onNode(hasTestTag("checklist-add") and inSight).performImeAction()
+        rule.onNode(hasTestTag("checklist-add") and inSight).enterAsText()
         rule.waitForIdle()
         rule.runOnIdle { back.onBackPressed() }
         await { closed == 1 }
