@@ -263,7 +263,9 @@ sixth() {
       took[to] += $3 ? $3 : 40; if (to == sixth) print }'
 }
 case $part in
-tests-[1-6]) tests=$(sixth "${part#tests-}") ;;
+tests-1) tests="edit-picture testEditPicture 125
+comments testComments 75
+dragging testDragging 140" ;;
 esac
 
 recorder=
@@ -394,28 +396,36 @@ record_each() {
   done
   stop_recording
 }
-if [ "$part" != pictures ]; then
-  only=()
-  while read -r _ test _; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"
-  drags=$(scripts/drag-service.sh)
+# TRIAL, never to land: is the system's log as whole without the copies?
+only=()
+while read -r _ test _; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"
+drags=$(scripts/drag-service.sh)
+all=$out
+for way in off on on off; do
+  n=$((${n:-0} + 1))
+  out=$all/$n-$way
+  mkdir -p "$out"
   listen
-  # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
-  if ! TEST_RUNNER_READY="$ready" xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+  TEST_RUNNER_COPIED=$way TEST_RUNNER_READY="$ready" xcodebuild test-without-building \
+    -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-    "${only[@]}" -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
-    status=1
-    grep -E "error:|failed" "$out/tests.log" | sort -u | head -40 || true
-  fi
-  # A test that never ran would pass unseen.
-  while read -r _ test _; do
-    if ! grep -q "TourTests $test\]' passed" "$out/tests.log"; then
-      echo "$test didn't pass" >&2
-      status=1
-    fi
-  done <<<"$tests"
-  heard
-  echo "iOS's drag service: process $drags before the tests, $(scripts/drag-service.sh running) after them"
-fi
+    "${only[@]}" 2>&1 | tee "$out/tests.log" | record_each || true
+  kill "$listener" || true
+  wait "$listener" 2>/dev/null || true
+  python3 scripts/tally.py tell "$part" "$out/tally.txt" "$out/ios-says.txt" && echo " | SAYS $n $way: tally green" || echo " | SAYS $n $way: tally red"
+  python3 - "$n $way" "$out/ios-says.txt" <<'P'
+import re, sys
+from collections import Counter
+seen = Counter()
+for line in open(sys.argv[2], errors="replace"):
+    m = re.match(r"\S+ \S+ (\S+) +(\w+)\[\S+ (?:\[([^\]:]*:[^\]]*)\])?", line)
+    if m: seen[f"{m[2]} {m[1]} {m[3] or '-'}"] += 1
+for what, count in sorted(seen.items()): print(f" | SAYS {sys.argv[1]}: {count} {what}")
+P
+  gzip -f "$out/ios-says.txt"
+  rm -f "$out"/*.mp4
+done
+out=$all
 # Why it crashed, if it did.
 find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
 ls -l "$out"

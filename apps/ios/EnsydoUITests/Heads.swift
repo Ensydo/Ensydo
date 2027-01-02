@@ -16,7 +16,7 @@ extension XCUIApplication {
   /// asks for the copies, and the app's main thread writes them: seconds at a time on a busy Mac. Once it
   /// didn't answer the keyboard's process for 5 s, iOS took the keyboard away. The log itself stays whole.
   @MainActor func launchUncopied() {
-    launchEnvironment["OS_ACTIVITY_DT_MODE"] = "NO"
+    if ProcessInfo.processInfo.environment["COPIED"] != "on" { launchEnvironment["OS_ACTIVITY_DT_MODE"] = "NO" }
     launch()
   }
 
