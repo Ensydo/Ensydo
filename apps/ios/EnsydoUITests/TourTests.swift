@@ -333,8 +333,7 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["view more"].tap()
     let completed = app.switches["Show completed"]
     see(completed, "more of the view options")
-    // Its switch: a tap in the middle of the row doesn't turn it.
-    completed.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+    completed.turn()
     look(1)
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
     see(app.buttons["Reopen Call Grandma"], "the task under Completed")
@@ -651,7 +650,7 @@ nonisolated final class TourTests: XCTestCase {
       let toggle = app.switches["detail \(id)"].firstMatch
       for _ in 0..<4 where !(toggle.exists && toggle.isHittable) { app.swipeUp(velocity: .slow) }
       see(toggle, "the \(id) button's switch")
-      toggle.switches.firstMatch.tap()
+      toggle.turn()
       expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: toggle)
       waitForExpectations(timeout: 10)
     }
@@ -1995,7 +1994,7 @@ nonisolated final class TourTests: XCTestCase {
     see(board, "the layouts")
     board.tap()
     see(app.switches["Cards"].firstMatch, "that it can have cards")
-    app.switches["Cards"].firstMatch.switches.firstMatch.tap()
+    app.switches["Cards"].firstMatch.turn()
     closeOptions(app)
     let columns = app.descendants(matching: .any)
       .matching(NSPredicate(format: "identifier BEGINSWITH 'column '"))
@@ -2021,7 +2020,7 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
     board.tap()
     see(app.switches["Cards"].firstMatch, "that it can have cards")
-    app.switches["Cards"].firstMatch.switches.firstMatch.tap()
+    app.switches["Cards"].firstMatch.turn()
     look(1)
     closeOptions(app)
     see(app.descendants(matching: .any)["column noSection"].firstMatch, "the tasks without a section")

@@ -31,6 +31,26 @@ extension XCUIElement {
   }
 }
 
+extension XCUIElement {
+  /// Turns a switch with one press of 0.15 s, and its value has to follow. For switches only: every
+  /// other tap stays as quick as XCUITest makes it, 0.07 s.
+  ///
+  /// iOS's own switch loses so quick a tap when the app stands still for 0.06 s or more with the finger
+  /// down: 17 of 42 at 0.06 s on a page with no log of ours; none of 180 that were held for
+  /// 0.15 s. And iOS itself stands still that long now and then at the first touch on a page. So a very
+  /// quick tap on a switch can get lost on a phone that stalls, and no test sees that.
+  @MainActor func turn(file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertEqual(elementType, .switch, "it isn't a switch", file: file, line: line)
+    let before = stringValue ?? ""
+    // The row's own element says it's on or off; a tap in its middle doesn't turn it.
+    switches.firstMatch.press(forDuration: 0.15)
+    let turned = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "value != %@", before), object: self)
+    let result = XCTWaiter().wait(for: [turned], timeout: 10)
+    XCTAssertEqual(result, .completed, "the switch didn't turn", file: file, line: line)
+  }
+}
+
 extension XCUIApplication {
   /// A field that grows with its text: a text view to the tests, or a text field, as iOS likes.
   @MainActor func field(_ id: String) -> XCUIElement {
