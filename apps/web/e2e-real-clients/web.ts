@@ -128,8 +128,8 @@ export class Web implements Device {
 
   async inbox() {
     const row = this.#p.locator('[data-testid=list][data-inbox]').first();
-    // (Habits, where an accepted "can view" invitation leads, has its own sidebar without the lists.)
-    if (!(await row.count()) && new URL(this.#p.url()).pathname.startsWith('/habits')) {
+    // (Routines, where an accepted "can view" invitation leads, has its own sidebar without the lists.)
+    if (!(await row.count()) && new URL(this.#p.url()).pathname.startsWith('/routines')) {
       await this.#go('/');
       await row.waitFor({ timeout: 5000 }).catch(() => {});
     }
