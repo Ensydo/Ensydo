@@ -194,14 +194,17 @@ jobs:
           # the Play build; the F-Droid build has no Google libraries, and runs those of what differs in it.
           "${g[@]}" -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8" :shared:testDebugUnitTest :app:verifyRoborazziPlayRelease :app:testFossReleaseUnitTest --tests '*.store.*' --tests '*.push.*'
 
-      # Gradle's log leaves out an exception's suppressed ones (an earlier test's, in the same process); these have them.
+      # Gradle's log leaves out an exception's suppressed ones (an earlier test's, in the same process); these have them. And what a
+      # picture that changed looks like: the one in the repo, what differs and the new one, side by side.
       - name: Upload the failed tests' results
         timeout-minutes: 5
         if: ${{ !cancelled() && steps.build.outcome == 'failure' }}
         uses: ./.github/actions/upload
         with:
           name: ensydo-native-unit-results
-          path: apps/android/native/*/build/test-results/**/*.xml
+          path: |
+            apps/android/native/*/build/test-results/**/*.xml
+            apps/android/native/*/build/outputs/roborazzi/*_compare.png
           if-no-files-found: ignore
           retention-days: 14
 
