@@ -793,6 +793,26 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         .await
     }
 
+    /// These files were looked for, but the server hasn't got their record: from now on they wait
+    /// for it ([`FileCheck::since`]), if they don't yet.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub(crate) async fn files_wait(&self, files: &[FileRef]) -> Result<()> {
+        if files.is_empty() {
+            return Ok(());
+        }
+        self.update_queue::<FileCheck>(meta::FILES_TO_CHECK, |mut queue| {
+            for f in &mut queue {
+                if !f.give && files.contains(&f.file) {
+                    f.since.get_or_insert(self.wall());
+                }
+            }
+            queue
+        })
+        .await
+    }
+
     /// `checkFilesOf`: after a push the server took: the files of records it got for the first
     /// time whose attachments were added a while ago (`FILE_CHECK_AFTER_MS`). Uploaded before
     /// their record, they were on the server without one all that time (a refused or paused
