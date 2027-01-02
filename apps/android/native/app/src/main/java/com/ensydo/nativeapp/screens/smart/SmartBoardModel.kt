@@ -12,8 +12,7 @@ import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.tags.TagColour
-import com.ensydo.nativeapp.screens.today.TodayEvents
-import com.ensydo.nativeapp.screens.upcoming.UpcomingEvents
+import com.ensydo.nativeapp.screens.upcoming.ScheduleDay
 import com.ensydo.nativeapp.screens.view.groupHeadOf
 import org.json.JSONObject
 
@@ -22,8 +21,9 @@ import org.json.JSONObject
  * (crates/ensydo-core/src/screens/smart_board.rs `SmartBoard`): [board] holds its columns (the
  * view's groups, Today's Pinned, Overdue and This Evening among them) and Today's routines, drawn
  * by the list board's columns; there's no Completed column, shown completed tasks are in the
- * columns. [doneCount] and [offersDone] are the Completed chip's; Today's [dayEvents] and Upcoming's
- * [weekEvents] go above the columns. Nothing is grouped here.
+ * columns. [doneCount] and [offersDone] are the Completed chip's. Today's and Upcoming's calendar
+ * events are on [board] too, where the core puts them: by date at the top of their day's column,
+ * else in a Schedule column. Nothing is grouped here.
  */
 // @feature:views.smart-board
 @Immutable
@@ -37,10 +37,8 @@ data class SmartBoardModel(
     val today: String = "",
     /** When the day changes (ms): the core is sent a `tick` then. */
     val nextDayAt: Long? = null,
-    /** Today's: the calendars' events of the day, above the columns (the web's `ScheduleBlock`). */
-    val dayEvents: TodayEvents? = null,
-    /** Upcoming's: the calendars' events of the week by day, above the columns. */
-    val weekEvents: UpcomingEvents? = null,
+    /** When one of the board's events ends (ms), and shows as past. */
+    val eventsChangeAt: Long? = null,
     /** Which view (the core's `of`, as JSON): a drop names the board it was on. */
     val of: String? = null,
     /** A tag's board: the tag's colour (its heading's icon is in it); null for the others. */
@@ -53,7 +51,7 @@ data class SmartBoardModel(
     val chips: ChipBar get() = ChipBar(filters, doneCount, if (board.options.doneMode == DoneMode.Off) DoneMode.Off else DoneMode.Inline, offersDone, board = true)
 
     /** When the core wants a `tick` (ms): the day's end, or sooner when one of the events ends. */
-    val nextTickAt: Long? get() = listOfNotNull(nextDayAt, dayEvents?.nextChangeAt, weekEvents?.nextChangeAt).minOrNull()
+    val nextTickAt: Long? get() = listOfNotNull(nextDayAt, eventsChangeAt).minOrNull()
 
     companion object {
         fun parse(json: JSONObject): SmartBoardModel {
@@ -69,7 +67,7 @@ data class SmartBoardModel(
                     "evening" -> BoardColumn("evening", null, PartHead.Group("evening", null, 0, 0, null, null), BoardModel.cards(rows), count, k.toString(), drops)
                     else -> {
                         val g = k.getJSONObject("group")
-                        BoardColumn("group:$g", null, groupHeadOf(g, c), BoardModel.cards(rows), count, k.toString(), drops)
+                        BoardColumn("group:$g", null, groupHeadOf(g, c), BoardModel.cards(rows), count, k.toString(), drops, c.optJSONObject("events")?.let(ScheduleDay::parse))
                     }
                 }
             }
@@ -82,6 +80,7 @@ data class SmartBoardModel(
                 done = emptyList(),
                 doneColumn = false,
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
+                schedule = ScheduleDay.parseAll(json.optJSONArray("schedule")),
             )
             return SmartBoardModel(
                 board = board,
@@ -90,8 +89,7 @@ data class SmartBoardModel(
                 name = if (json.isNull("name")) null else json.optString("name"),
                 today = json.optString("today"),
                 nextDayAt = if (json.isNull("nextDayAt")) null else json.optLong("nextDayAt"),
-                dayEvents = json.optJSONObject("dayEvents")?.let(TodayEvents::parse),
-                weekEvents = json.optJSONObject("weekEvents")?.let(UpcomingEvents::parse),
+                eventsChangeAt = if (json.isNull("eventsChangeAt")) null else json.optLong("eventsChangeAt"),
                 of = json.optJSONObject("of")?.toString(),
                 // @feature:tags.view
                 tagColor = TagColour.parse(json.optJSONObject("tagColor")),

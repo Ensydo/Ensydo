@@ -248,8 +248,8 @@ data class CardRequest(
     internal fun moved(task: Task?, origin: CardOrigin): CardRequest = copy(task = task, origin = origin).also { it.hand = hand }
 }
 
-/** Right above ([before]) or below task [id] of the list on screen (the core's add `Place.beside`), or of [group] of the view on screen. */
-data class Beside(val id: String, val before: Boolean, val group: PlusGroup? = null)
+/** Right above ([before]) or below task [id] of the list on screen (the core's add `Place.beside`), or of [group] of the view on screen. [id] null: in that group, which has no task yet. */
+data class Beside(val id: String?, val before: Boolean, val group: PlusGroup? = null)
 
 /** A day tapped on the calendar ([date], `YYYY-MM-DD`), at [minute] from midnight on its hours (unsnapped: the core picks the time), or on its all-day row (null); held and dragged down to [end], that long. */
 data class CalendarSpot(val date: String, val minute: Int?, val end: Int? = null, val quarter: Boolean = false)

@@ -147,11 +147,12 @@ internal fun RevealCard(ui: Chrome, board: BoardModel, state: LazyListState, dra
             // The column's own list is made as it comes into sight. (A card under the bar isn't seen.)
             val list = now.columns.getOrNull(place.first)?.let { drag.lists[it.key] }
             val shown = list?.layoutInfo
-            val seen = shown?.visibleItemsInfo?.any { it.index == place.second && it.offset >= shown.viewportStartOffset && it.offset + it.size <= shown.viewportEndOffset - under - below() } == true
+            val at = place.second + (now.columns.getOrNull(place.first)?.first ?: 0)
+            val seen = shown?.visibleItemsInfo?.any { it.index == at && it.offset >= shown.viewportStartOffset && it.offset + it.size <= shown.viewportEndOffset - under - below() } == true
             if (list != null && !seen) {
                 // The header first, as under a finger: else a column's last cards stay behind the bar.
                 if (motion.reduced) page?.scrollBy(below()) else page?.animateScrollBy(below())
-                if (motion.reduced) list.scrollToItem(place.second) else list.animateScrollToItem(place.second)
+                if (motion.reduced) list.scrollToItem(at) else list.animateScrollToItem(at)
             }
             ui.flash = id to System.nanoTime()
         }
@@ -184,8 +185,9 @@ internal fun cardPlace(board: BoardModel, id: String): Pair<Int, Int>? {
     return null
 }
 
-/** Where [column] is in [BoardColumns]' row: after the routines' column while there is one. */
-internal fun columnIndex(board: BoardModel, column: Int): Int = column + if (board.routines.isEmpty()) 0 else 1
+/** Where [column] is in [BoardColumns]' row: after the Schedule and the routines' columns while there are any. */
+internal fun columnIndex(board: BoardModel, column: Int): Int =
+    column + (if (board.schedule.isEmpty()) 0 else 1) + if (board.routines.isEmpty()) 0 else 1
 
 /**
  * A board's jump menu (feature `views.jump-menu`, the web's `JumpMenu.svelte` on a board): the

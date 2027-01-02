@@ -22,9 +22,11 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.area.AreaBoardModel
 import com.ensydo.nativeapp.screens.area.AreaBoardPage
 import com.ensydo.nativeapp.screens.area.sampleAreaBoard
+import com.ensydo.nativeapp.screens.board.BoardColumn
 import com.ensydo.nativeapp.screens.board.BoardColumns
 import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.screens.board.sampleBoard
+import com.ensydo.nativeapp.screens.calendar.EventTime
 import com.ensydo.nativeapp.screens.list.ListContent
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.sampleList
@@ -33,6 +35,9 @@ import com.ensydo.nativeapp.screens.routines.RoutineSpot
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.sampleListRoutines
 import com.ensydo.nativeapp.screens.routines.sampleTodayRoutines
+import com.ensydo.nativeapp.screens.today.TodayEvent
+import com.ensydo.nativeapp.screens.today.TodayEvents
+import com.ensydo.nativeapp.screens.upcoming.ScheduleDay
 import com.ensydo.nativeapp.ui.lucide.Kanban
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,6 +146,24 @@ class PlusBoardComposeTest : NotesComposeTest() {
         list(sampleBoard.copy(options = sampleBoard.options.copy(group = "priority"), columns = listOf(sampleBoard.columns[1].copy(key = "p", part = null, head = urgent))))
         val b = at("card-b")
         assertEquals(PlusGroup("priority", priority = 3), drop(Offset(b.center.x, b.bottom))?.beside?.group)
+    }
+
+    // A day with calendar events and no task: below them, into that day. Over the events of a day with tasks: above its first.
+    // @feature:calendars.events-in-today @feature:tasks.add-drag-plus
+    @Test
+    fun aDayOfEventsTakesItIntoThatDay() {
+        val event = TodayEvent("e", "Lunch", "blue", false, null, 0L, false, EventTime.Between(720, 780))
+        val day = PartHead.Group("day", "2026-12-17", 2, 0, null, null)
+        val column = sampleBoard.columns[1].copy(key = "d", part = null, head = day, events = ScheduleDay("2026-12-17", 2, TodayEvents(emptyList(), listOf(event), null)))
+        fun board(c: BoardColumn) = sampleBoard.copy(options = sampleBoard.options.copy(group = "due"), columns = listOf(c))
+        var shown by mutableStateOf(board(column.copy(cards = emptyList())))
+        list({ shown })
+        val e = at("event-2026-12-17/e")
+        val group = PlusGroup("day", date = "2026-12-17")
+        assertEquals(Beside(null, before = false, group), drop(e.center)?.beside)
+        rule.runOnUiThread { ui.card = null; ui.plusEnd(); shown = board(column) }
+        rule.waitForIdle()
+        assertEquals(Beside(column.cards.first().id, before = true, group), drop(at("event-2026-12-17/e").center)?.beside)
     }
 
     // @feature:board.habits-column @feature:tasks.add-drag-plus

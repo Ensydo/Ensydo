@@ -181,25 +181,28 @@ class BoardDrag {
         // its own column (it takes a neighbour's); else into another column only, at its top (on a
         // smart view's board, where its sorting puts it).
         val every = sort == "manual" || (own && (sort == "due" || sort == "priority"))
-        if (!every) return if (own) null else BoardSlot(column.key, DropSlot(part, null, 0, placed = column.part != null), top)
         val info = list.layoutInfo
         val visible = info.visibleItemsInfo
+        // The cards' top: under the day's events, which a card let go on them goes below too.
+        val head = visible.firstOrNull { it.index < column.first }?.let { top + (it.offset + it.size - info.viewportStartOffset) } ?: top
+        if (!every) return if (own) null else BoardSlot(column.key, DropSlot(part, null, 0, placed = column.part != null), head)
         // The finger in the list's item space; the first card under it: past every laid-out card
         // whose middle is above it (the lifted one not counted), the cards before those all above.
         val y = finger.y - top + info.viewportStartOffset
-        var next = visible.lastOrNull()?.index?.plus(1) ?: 0
-        var line = top
+        var next = visible.lastOrNull()?.let { it.index + 1 - column.first } ?: 0
+        var line = head
         for (item in visible) {
-            if (item.key == lifted.id || item.index >= column.cards.size) continue
+            val at = item.index - column.first
+            if (item.key == lifted.id || at !in column.cards.indices) continue
             if (item.offset + item.size / 2f >= y) {
-                next = item.index
+                next = at
                 break
             }
             line = top + (item.offset + item.size - info.viewportStartOffset).toFloat()
         }
         val before = column.cards.drop(next).firstOrNull { it.id != lifted.id }?.id
         val above = column.cards.take(next).any { it.id != lifted.id }
-        if (!above) line = top
+        if (!above) line = head
         return BoardSlot(column.key, DropSlot(part, before, 0, end = before == null && above), line)
     }
 
@@ -210,7 +213,7 @@ class BoardDrag {
         val info = lists[column.key]?.layoutInfo ?: return null
         val y = at.y - b.top + info.viewportStartOffset
         val item = info.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size } ?: return null
-        val card = column.cards.getOrNull(item.index)?.takeIf { it.id == item.key } ?: return null
+        val card = column.cards.getOrNull(item.index - column.first)?.takeIf { it.id == item.key } ?: return null
         return column to (card to Offset(b.left + pad, b.top + item.offset - info.viewportStartOffset))
     }
 }

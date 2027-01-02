@@ -99,6 +99,7 @@ import com.ensydo.nativeapp.screens.routines.routineBelow
 import com.ensydo.nativeapp.screens.routines.routineSpots
 import com.ensydo.nativeapp.screens.today.todayBelow
 import com.ensydo.nativeapp.screens.today.todaySpots
+import com.ensydo.nativeapp.ui.Beside
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.FingerScrolls
 import com.ensydo.nativeapp.ui.Ico
@@ -137,7 +138,12 @@ import kotlinx.coroutines.delay
 private sealed interface Shown {
     val key: String
 
-    /** The list's routines, the board's first column (the web's `ListHabits` `column`). */
+    /** A smart view's calendar events, before all others ([ScheduleColumn]). */
+    data object Schedule : Shown {
+        override val key get() = "schedule"
+    }
+
+    /** The list's routines, before the tasks' columns (the web's `ListHabits` `column`). */
     data object Routines : Shown {
         override val key get() = "routines"
     }
@@ -157,8 +163,9 @@ private sealed interface Shown {
  * of the screen and snapping to its middle, each scrolling its own cards. The Completed column
  * comes last while the core offers it ([BoardModel.doneColumn]) and has tasks, and on a phone
  * only while the Completed chip is on ([showDone]), as the web's. The column in view is the
- * one the bottom bar's + adds to ([Chrome.boardSection]). The list's routines are the first
- * column while it has any, their rows the list page's ([routineTaps]).
+ * one the bottom bar's + adds to ([Chrome.boardSection]). The list's routines have a
+ * column before the tasks' while it has any, their rows the list page's ([routineTaps]); a smart
+ * view's calendar events one before that, or the top of their day's column ([onOpenEvent]: a tap).
  */
 // @feature:board.columns
 @Composable
@@ -183,6 +190,7 @@ fun BoardColumns(
     page: LazyListState? = null,
     /** + dragged among the routines makes a new one there (not in an archived list, nor the Inbox). */
     takesRoutines: Boolean = routineTaps.add != null,
+    onOpenEvent: (String) -> Unit = {},
 ) {
     // Who checked in to the board's routines today: its list's people, watched once.
     val faces = rememberRoutineFaces(board.routines, routineTaps.screens)
@@ -192,7 +200,7 @@ fun BoardColumns(
     val add = onAddSection != null && board.options.group == "section"
     val shown = remember(board, doneOpen, add) {
         val done = board.done.takeIf { board.doneColumn && doneOpen && it.isNotEmpty() }
-        (if (board.routines.isEmpty()) emptyList() else listOf(Shown.Routines)) +
+        listOfNotNull(Shown.Schedule.takeIf { board.schedule.isNotEmpty() }, Shown.Routines.takeIf { board.routines.isNotEmpty() }) +
             board.columns.map { Shown.Tasks(it) } + if (add || done != null) listOf(Shown.End(add, done)) else emptyList()
     }
     val width = columnWidth(columnWidth)
@@ -321,8 +329,9 @@ fun BoardColumns(
         ) {
             items(shown, key = { it.key }, contentType = { if (it is Shown.Tasks) "column" else it.key }) { col ->
                 when (col) {
-                    Shown.Routines -> RoutinesColumn(board.routines, board.id.isEmpty(), routineAddLabel(board.id, board.name), routineTaps, faces, ui, Modifier.width(width), takesRoutines, page)
-                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, board.options.view, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width), tone, page)
+                    Shown.Schedule -> ScheduleColumn(board.schedule, cards, ui, onOpenEvent, Modifier.width(width), page)
+                    Shown.Routines -> RoutinesColumn(board.routines, board.id.isEmpty(), routineAddLabel(board.id, board.name), routineTaps, faces, ui, Modifier.width(width), takesRoutines, page, cards)
+                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, board.options.view, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width), tone, page, onOpenEvent)
                     is Shown.End -> Column(Modifier.width(width).fillMaxHeight().testTag("board-end")) {
                         if (col.add && onAddSection != null) AddSection(onAddSection)
                         col.done?.let {
@@ -482,8 +491,7 @@ internal fun LazyItemScope.underHeader(insetPx: Int): Modifier = Modifier
 
 /**
  * Columns on a [page] whose header folds first: a drag or a fling up scrolls it away before the
- * cards, as on a list's page; back down the cards go first, then the header comes (XGaGiSrD). Not
- * for the events' box over a smart view's columns, which scrolls on its own.
+ * cards, as on a list's page; back down the cards go first, then the header comes (XGaGiSrD).
  */
 @Composable
 internal fun Modifier.headerFirst(page: LazyListState): Modifier = nestedScroll(remember(page) { HeaderFirst(page) })
@@ -533,6 +541,7 @@ private fun TasksColumn(
     modifier: Modifier,
     tone: Color?,
     page: LazyListState?,
+    onOpenEvent: (String) -> Unit,
 ) {
     val c = LocalColors.current
     // (Saved with the page: the column is where it was after a task, another page or a restart.)
@@ -548,7 +557,7 @@ private fun TasksColumn(
     val head = column.head ?: PartHead.Section("", if (board.hasSections) stringResource(R.string.no_section) else board.name)
     // The column's grey runs to its last card, one rounded box (the web's); the cards run on under the bottom bar.
     Column(modifier.fillMaxHeight().testTag("column-${column.key}")) {
-        Column(if (cards) Modifier.columnGround(list, c.cardsColumn) { room.shiftAt(ui, Float.POSITIVE_INFINITY) } else Modifier) {
+        Column(Modifier.columnBox(cards, list) { room.shiftAt(ui, Float.POSITIVE_INFINITY) }) {
             // A section's column: its ⋯ (rename, move, delete) and its name edited in place, as a list's section heading.
             // @feature:board.columns
             val section = (column.head as? PartHead.Section)?.takeIf { menus != null }
@@ -562,6 +571,15 @@ private fun TasksColumn(
                 background = if (cards) c.cardsColumn else c.background,
             )
             ColumnCards(ui, room, list, cards, Modifier.weight(1f, fill = false).onGloballyPositioned { drag.bounds[column.key] = Rect(it.positionInRoot(), it.size.toSize()) }) {
+                // The day's events, one item: the cards' places start after it ([BoardColumn.first]).
+                // @feature:calendars.events-in-today
+                column.events?.let { day ->
+                    item(key = "events", contentType = "events") {
+                        // Without a card to go beside, + goes below them, into this day.
+                        val spot = plusGroupOf(column.head)?.takeIf { column.cards.isEmpty() }?.let { PlusSpot.Next(Beside(null, before = false, group = it)) }
+                        DayEvents(day, cards, onOpenEvent, Modifier.plusTarget(ui, spot))
+                    }
+                }
                 items(column.cards, key = { it.id }, contentType = { "card" }) { card ->
                     // The lifted card's place stays, faint, until the core's board has it elsewhere.
                     Box(Modifier.graphicsLayer { alpha = if ((drag.card ?: drag.dropped)?.id == card.id) 0.35f else 1f }) {
@@ -572,6 +590,11 @@ private fun TasksColumn(
         }
     }
 }
+
+/** A column's grey, while the board shows [cards] ([columnGround]; [more] of it while rows part). */
+@Composable
+internal fun Modifier.columnBox(cards: Boolean, list: LazyListState, more: () -> Float = { 0f }): Modifier =
+    if (cards) columnGround(list, LocalColors.current.cardsColumn, more) else this
 
 /** A column's [content], its cards in the grey ([cards]) or its rows, with the [room] they make for + dragged over them. */
 // @feature:tasks.add-drag-plus
@@ -599,22 +622,21 @@ internal fun routineAddLabel(id: String, name: String): String =
     if (id.isEmpty()) stringResource(R.string.habit_new) else stringResource(R.string.habit_add_to_list, name)
 
 /**
- * A list's (or an area's) [routines] as the board's first column (`ListHabits.svelte` `column`):
+ * A list's (or an area's) [routines] as a column before the tasks' (`ListHabits.svelte` `column`):
  * its heading a section's (a board's columns don't fold) with the + ([addLabel]) that makes one
- * in this list, and the list page's routine rows. With cards on, it stays rows on the page, no
- * grey and no cards (the web's `[data-board-column]:not([data-testid$='-habits'])`). Cards
- * aren't dropped here; + is, where it [takesPlus], for a new routine there.
+ * in this list, and the list page's routine rows, each on a card while the board shows [cards].
+ * Tasks aren't dropped here; + is, where it [takesPlus], for a new routine there.
  */
 // @feature:board.habits-column @feature:areas.board
 @Composable
-internal fun RoutinesColumn(routines: List<ListRoutine>, today: Boolean, addLabel: String, taps: RoutineTaps, faces: RoutineFaces, ui: Chrome, modifier: Modifier, takesPlus: Boolean = false, page: LazyListState? = null) {
+internal fun RoutinesColumn(routines: List<ListRoutine>, today: Boolean, addLabel: String, taps: RoutineTaps, faces: RoutineFaces, ui: Chrome, modifier: Modifier, takesPlus: Boolean = false, page: LazyListState? = null, cards: Boolean = false) {
     val c = LocalColors.current
     val list = rememberLazyListState()
     FingerScrolls(list) { ui.listDragging = it }
     val room = rememberColumnRoom(ui, "routines", list, page)
     val plus = ui.takeIf { takesPlus }
     Column(modifier.fillMaxHeight().testTag("habits-column")) {
-        Column {
+        Column(Modifier.columnBox(cards, list) { room.shiftAt(ui, Float.POSITIVE_INFINITY) }) {
             val add = taps.add
             HeadingRow(
                 stringResource(R.string.list_habits),
@@ -624,13 +646,14 @@ internal fun RoutinesColumn(routines: List<ListRoutine>, today: Boolean, addLabe
                 icon = LucidePaths.Repeat,
                 iconColor = c.mutedForeground,
                 end = add?.let { a -> { HeadingIconButton(LucidePaths.Plus, addLabel, "list-habits-add", c.mutedForeground, a) } },
+                background = if (cards) c.cardsColumn else c.background,
             )
-            ColumnCards(ui, room, list, cards = false, Modifier.weight(1f, fill = false)) {
+            ColumnCards(ui, room, list, cards, Modifier.weight(1f, fill = false)) {
                 items(routines, key = { it.id }, contentType = { "routine" }) { r ->
                     // (A list's are in its order; Today's in the user's own, the done ones last.)
                     val (before, after) = if (today) todaySpots(routines, r) else routineSpots(routines.map { it.id }, r.id)
                     val below = if (today) todayBelow(r) else RoutineSpot.Beside(r.id, before = false)
-                    ListRoutineRow(r, taps, faces[r.listId].orEmpty(), Modifier.plusRoutine(plus, r.id, before, after), below = routineBelow(plus, below))
+                    Box(Modifier.plusRoutine(plus, r.id, before, after).cardBox(cards)) { ListRoutineRow(r, taps, faces[r.listId].orEmpty(), below = routineBelow(plus, below)) }
                 }
             }
         }
@@ -675,7 +698,7 @@ internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, view: Vi
         Modifier
             .fillMaxWidth()
             .testTag("card-${card.id}")
-            .then(if (cards) Modifier.clip(RoundedCornerShape(CARD_RADIUS)).background(c.cardsCard) else Modifier),
+            .cardBox(cards),
     ) {
         TaskRowView(
             task = card.row.task,
@@ -709,6 +732,11 @@ internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, view: Vi
         }
     }
 }
+
+/** What's on a column's card, while the board shows [cards]: a task, a routine or an event. */
+@Composable
+internal fun Modifier.cardBox(cards: Boolean): Modifier =
+    if (cards) clip(RoundedCornerShape(CARD_RADIUS)).background(LocalColors.current.cardsCard) else this
 
 /** + Add section, atop the board's last column (`BoardView.svelte`'s `board-end`): a quiet stock text button. */
 // @feature:board.columns

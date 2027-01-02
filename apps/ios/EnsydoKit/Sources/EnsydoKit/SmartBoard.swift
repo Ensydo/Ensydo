@@ -30,11 +30,13 @@ public struct SmartBoard: Hashable, Sendable, Decodable {
     public let group: ListScreen.Key?
     /// A card of another column can be let go in it.
     public let takes: Bool
+    /// By date: its day's events, above its cards.
+    public let events: WeekEvents.Day?
 
     public var id: String { key.text }
     public var cards: [Board.Card] { Board.cards(rows) }
 
-    private enum CodingKeys: CodingKey { case key, rows, count, listName, drops }
+    private enum CodingKeys: CodingKey { case key, rows, count, listName, drops, events }
     private struct Key: Decodable { let group: ListScreen.Key? }
 
     public init(from decoder: any Decoder) throws {
@@ -45,6 +47,7 @@ public struct SmartBoard: Hashable, Sendable, Decodable {
       count = try c.decode(Int.self, forKey: .count)
       listName = try c.decodeIfPresent(String.self, forKey: .listName)
       takes = try c.decodeIfPresent(Bool.self, forKey: .drops) ?? false
+      events = try c.decodeIfPresent(WeekEvents.Day.self, forKey: .events)
     }
   }
   /// `2026-12-23`
@@ -53,12 +56,9 @@ public struct SmartBoard: Hashable, Sendable, Decodable {
   public let columns: [Column]
   /// Today's that are due, those still to do first.
   public let routines: [RoutineRow]
-  /// Today's.
-  public let dayEvents: DayEvents?
-  /// Upcoming's.
-  public let weekEvents: WeekEvents?
-
-  public var hasEvents: Bool { dayEvents?.isEmpty == false || weekEvents?.days.isEmpty == false }
+  /// The days with events, in a column of their own. Nil: there are none, or they're in their
+  /// days' columns. (When one ends, the page the board is of asks for the `tick`.)
+  public let schedule: [WeekEvents.Day]?
 
   /// A card let go in a column, above another card of it or below them all.
   public struct Drop: Hashable, Sendable {
