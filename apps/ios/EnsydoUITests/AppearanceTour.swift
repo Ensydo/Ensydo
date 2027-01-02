@@ -27,10 +27,10 @@ nonisolated extension TourTests {
 
     let progress = app.switches["show progress"].firstMatch
     if !progress.isHittable { app.swipeUp() }
-    progress.switches.firstMatch.tap()
+    progress.turn()
     let notes = app.switches["notes view"].firstMatch
     if !notes.isHittable { app.swipeUp() }
-    notes.switches.firstMatch.tap()
+    notes.turn()
 
     app.buttons["Done"].firstMatch.tap()
     let pie = app.descendants(matching: .any).matching(
