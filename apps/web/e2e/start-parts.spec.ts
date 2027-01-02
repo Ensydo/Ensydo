@@ -24,7 +24,9 @@ async function partFile(page: Page, marker: string, then: 'hold' | 'missing') {
   const files = '**/_app/immutable/**/*.js';
   let come!: () => void;
   const released = new Promise<void>((r) => (come = r));
-  const seen = { asked: 0, come, off: () => page.unroute(files) };
+  // (`wait`: the app's loading ahead may be asking for the file just then. `unroute` alone lets that
+  // request go on under the handler below, and the handler's own answer then fails the test.)
+  const seen = { asked: 0, come, off: () => page.unrouteAll({ behavior: 'wait' }) };
   await page.route(files, async (route) => {
     const response = await route.fetch().catch(() => null);
     if (!response) return;
