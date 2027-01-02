@@ -1,6 +1,5 @@
 <script lang="ts">
-  import Moon from '@lucide/svelte/icons/moon';
-  import { EVENING, OVERDUE, PINNED, headed, type TaskGroup } from '#lib/arrange.js';
+  import { OVERDUE, PINNED, headed, type TaskGroup } from '#lib/arrange.js';
   import { groupLook } from '#lib/group-look.js';
   import { foldBlock } from '#lib/motion.svelte.js';
   import { m } from '#lib/i18n.js';
@@ -43,6 +42,9 @@
   const list = $derived(nav.list);
   /** Overdue names each row's list, unless they're all from one: then it says nothing (RySfNIC7) */
   const manyLists = (g: TaskGroup) => new Set(g.tasks.map((t) => t.listId)).size > 1;
+  /** Its Add a task line stands at its end: in Today that's the room before the next heading */
+  const endsInLine = (g: TaskGroup) =>
+    addRows && addBar.takesAdd(g) && (g.tasks.length > 0 || drag.dragging);
 </script>
 
 <!-- Every grouping looks like sections: a bold heading that folds its tasks away. With add rows,
@@ -51,11 +53,17 @@
 {#snippet group(g: Shown, folded: boolean, foldKey: string)}
   <!-- (Kept through a drag, the group emptied or filled by it: its rows aren't mounted again.) -->
   {#if addRows && addBar.takesAdd(g)}
-    <div class="flow-root" data-add-part data-testid="group-part" data-group-key={g.key}>
+    <div
+      class="flow-root"
+      data-add-part
+      data-line-ends={endsInLine(g) || undefined}
+      data-testid="group-part"
+      data-group-key={g.key}
+    >
       {@render body(g, folded, foldKey)}
       <!-- (A folded group has it too, and unfolds for the new task, as a section does. Hidden
            while dragging, in its room: layout.css.) -->
-      {#if g.tasks.length || drag.dragging}<AddRow
+      {#if endsInLine(g)}<AddRow
           section={g.label ?? undefined}
           fallback={g.label === null}
           adding={!!addBar.newCard &&
@@ -76,7 +84,7 @@
   {@const groupList =
     config.group === 'list' ? data.view.lists.find((l) => l.id === g.key) : undefined}
   {#if headed(g)}
-    {@const look = groupLook(g.key, g.label, nav.today)}
+    {@const look = groupLook(g.key, g.label, nav.today, nav.current)}
     <!-- Phones, a view of tasks from several lists: where the group starts, its heading's margin
          included, for the jump menu (uiGXiAgG; mobile-nav/items jumpTo). The heading sticks, so
          it can't say; Pinned has no GroupDrop round it to say either. -->
@@ -89,7 +97,7 @@
       collapsed={folded}
       ghost={g.ghost}
       ontoggle={() => lists.toggleCollapsed(foldKey)}
-      icon={g.key === EVENING ? Moon : look.icon}
+      icon={look.icon}
       iconClass={look.iconClass}
       tone={look.tone}
       hint={look.hint}
@@ -128,8 +136,11 @@
   {@const foldKey = `${list?.id ?? configKind}:${config.group}:${g.key}`}
   {@const folded = g.label !== null && lists.collapsed.current.includes(foldKey)}
   {#if drag.groupMode && g.key !== PINNED}
-    <GroupDrop id={g.key} empty={g.empty} bare={!g.tasks.some((t) => !t.completedAt)}
-      >{@render group(g, folded, foldKey)}</GroupDrop
+    <GroupDrop
+      id={g.key}
+      empty={g.empty}
+      bare={!g.tasks.some((t) => !t.completedAt)}
+      lineEnds={endsInLine(g)}>{@render group(g, folded, foldKey)}</GroupDrop
     >
   {:else}
     {@render group(g, folded, foldKey)}

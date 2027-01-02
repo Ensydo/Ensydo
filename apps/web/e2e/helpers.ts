@@ -902,7 +902,11 @@ export const viewOptions = async (page: Page) => {
   await page.getByTestId('view-options').click();
 };
 /** Chooses Sort or Group in the open view options: each a select (l5egLrdw). */
-export const viewChoice = async (page: Page, name: 'Sort' | 'Group', choice: string) => {
+export const viewChoice = async (
+  page: Page,
+  name: 'Sort' | 'Group' | 'Overdue',
+  choice: string,
+) => {
   const field = page.getByRole('combobox', { name, exact: true });
   await field.click();
   await page.getByRole('option', { name: choice, exact: true }).click();

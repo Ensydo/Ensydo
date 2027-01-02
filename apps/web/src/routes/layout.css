@@ -1885,6 +1885,31 @@ html[data-done-out='none'] [data-testid='task'][data-checking] {
 [data-add-row] + [data-group-drop] > [data-section-heading]:first-child {
   margin-top: 0;
 }
+/* Today: the same room above every heading but the first, whatever stands above it (I5wEEUt3): the
+   Schedule's events, the routines, a group with an Add a task line or without, folded or open. Only
+   here; the first keeps the page's own (SectionHeader). An Add a task line is that room itself, so
+   the heading right after one adds none (`data-line-ends`: a part that ends in one, TaskGroups). */
+[data-even-headings] {
+  & > :is([data-view-part], [data-section-heading], [data-group-drop], [data-add-part], ul) {
+    & ~ [data-section-heading]:not([data-ghost]),
+    &
+      ~ :is([data-view-part], [data-group-drop], [data-add-part])
+      [data-section-heading]:not([data-ghost]) {
+      margin-top: var(--heading-room);
+    }
+  }
+  & > :is([data-line-ends], [data-add-row]):is([data-line-ends], [data-add-row]) {
+    & + [data-section-heading]:not([data-ghost]),
+    &
+      + :is([data-view-part], [data-group-drop], [data-add-part])
+      [data-section-heading]:not([data-ghost]) {
+      margin-top: 0;
+    }
+  }
+  & [data-add-row] {
+    height: var(--heading-room);
+  }
+}
 /* A desktop board column's New task (ColumnAdd.svelte, under its cards): with a mouse, on the
    column the pointer is over and always on an empty one, fading the same way; with touch always
    (crtxoBjt, ASjd9HR9). */

@@ -19,6 +19,7 @@
     showSection = false,
     drop = false,
     older,
+    marked = false,
   }: {
     done: Task[];
     showList: boolean;
@@ -27,6 +28,8 @@
     drop?: boolean;
     /** Offer the older ones (cold, not read yet) of this list; '' for all lists */
     older?: string;
+    /** Its heading with an icon, where every other one has one too (Today) */
+    marked?: boolean;
   } = $props();
 
   const { model, sel, shell, act, drag, data } = getWorkspace();
@@ -73,7 +76,7 @@
 
 {#snippet body()}
   {#if done.length || olderCount}
-    <div data-testid="completed-section">
+    <div data-testid="completed-section" data-view-part>
       <!-- In a list: a section the switchers can jump to (the strip, Go to on phones). -->
       <!-- (In a view of tasks from several lists on phones: for the jump menu, uiGXiAgG.) -->
       <div
@@ -85,6 +88,8 @@
           label={m.view_completed()}
           {count}
           collapsed={!doneOpen.current}
+          icon={marked ? CircleCheck : undefined}
+          iconClass="text-muted-foreground"
           ontoggle={() => {
             markGroupFold();
             // A list's section (Completed in the filter bar) goes, and the chip is off again.
