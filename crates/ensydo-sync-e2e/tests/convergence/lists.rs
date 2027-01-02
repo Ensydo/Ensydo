@@ -427,6 +427,31 @@ pub(super) fn sign_in(
     d
 }
 
+/// A record's type and the names of the fields in which two versions of it differ.
+fn differing(a: Option<&&Obj>, b: Option<&&Obj>) -> String {
+    let of = |p: Option<&&Obj>| p.map_or_else(Obj::new, |p| fields(p).clone());
+    let (x, y) = (of(a), of(b));
+    let names: BTreeSet<_> = x.keys().chain(y.keys()).collect();
+    let names: Vec<_> = names
+        .into_iter()
+        .filter(|n| x.get(*n) != y.get(*n))
+        .collect();
+    let kind = a.or(b).and_then(|p| p.get("type")).and_then(Value::as_str);
+    format!("{} {names:?}", kind.unwrap_or_default())
+}
+
+/// What the devices hold once settled ([`Run::compare`]).
+struct Compared {
+    /// Each device's records.
+    held: Vec<BTreeMap<String, LocalRecord>>,
+    /// What can't be pushed, and may stay.
+    stuck: BTreeSet<String>,
+    /// Who was taken out of which list, and invited again.
+    turned_away: BTreeSet<(String, String)>,
+    /// Where they differ; each failure as a line.
+    problems: Vec<String>,
+}
+
 impl Run {
     pub fn new(seed: u64) -> Option<Self> {
         Self::start(seed, false)
@@ -1606,31 +1631,28 @@ impl Run {
         panic!("devices still changing after 12 rounds of syncs");
     }
 
-    /// What has to hold once settled; each failure as a line.
-    pub fn check(&mut self) -> Vec<String> {
-        let mut problems = Vec::new();
-        // Its first sync puts a device on its person's list of devices: the fresh ones' own entries,
-        // which the others, settled before, haven't heard of.
-        let listed = |d: &Device| -> BTreeSet<String> {
-            let all = d.records().into_iter();
-            all.filter(|(_, r)| r.payload.as_ref().is_some_and(|p| is(p, "device")))
-                .map(|(id, _)| id)
-                .collect()
-        };
-        let before: BTreeSet<String> = self.devices.iter().flat_map(listed).collect();
-        let mut newly_listed = BTreeSet::new();
-        for (person, account) in self.accounts.iter().enumerate() {
-            let name = format!("fresh-{person}");
-            let mut fresh = sign_in(&self.server, account, person, &name, &self.clock);
-            for _ in 0..3 {
-                let error = fresh.phone.sync(&self.server);
-                assert_eq!(error, None, "{name}: sync failed");
-            }
-            let own: Vec<_> = listed(&fresh).difference(&before).cloned().collect();
-            assert_eq!(own.len(), 1, "{name} lists itself: {own:?}");
-            newly_listed.extend(own);
-            self.devices.push(fresh);
-        }
+    /// Whether the person of device `i` was taken out of a list and invited again ([`Compared`]).
+    fn is_away(&self, turned_away: &BTreeSet<(String, String)>, i: usize, space: &str) -> bool {
+        let user = &self.accounts[self.devices[i].person].user_id;
+        turned_away.contains(&(user.clone(), space.to_owned()))
+    }
+
+    /// The newest version of anything in each space, by the server.
+    fn newest(&self) -> BTreeMap<String, u64> {
+        self.server
+            .text(
+                "select coalesce(string_agg(space_id || ' ' || top, ','), '') from \
+                 (select space_id, max(seq) as top from records group by space_id) t",
+            )
+            .split(',')
+            .filter_map(|s| s.split_once(' '))
+            .map(|(space, top)| (space.to_owned(), top.parse().unwrap()))
+            .collect()
+    }
+
+    /// Whether all devices hold the same, readable and pushed. `known`: [`Self::newest`] when the
+    /// devices last settled; what the server stored after that, some may not have yet.
+    fn compare(&mut self, known: Option<&BTreeMap<String, u64>>) -> Compared {
         let held: Vec<_> = self.devices.iter().map(Device::records).collect();
         // What someone wrote in a list before they heard they may only view it stays theirs, on
         // that device.
@@ -1674,10 +1696,7 @@ impl Run {
             self.log
                 .push(format!("taken out, and invited again: {turned_away:?}"));
         }
-        let away = |i: usize, space: &str| {
-            let user = &self.accounts[self.devices[i].person].user_id;
-            turned_away.contains(&(user.clone(), space.to_owned()))
-        };
+        let away = |i: usize, space: &str| self.is_away(&turned_away, i, space);
         // The activity log is each device's to trim.
         let shown = |i: usize, space: Option<&str>| -> BTreeMap<&String, &Obj> {
             held[i]
@@ -1685,9 +1704,13 @@ impl Run {
                 .filter(|(_, r)| space.map_or(!away(i, &r.space_id), |s| r.space_id == s))
                 .filter_map(|(id, r)| Some((id, r.payload.as_ref()?)))
                 .filter(|(id, p)| !is(p, "log") && !stuck.contains(*id))
-                .filter(|(id, _)| !newly_listed.contains(*id))
                 .collect()
         };
+        let newer = |r: &LocalRecord| {
+            known.is_some_and(|k| r.seq > k.get(&r.space_id).copied().unwrap_or(0))
+        };
+        let mut let_through = BTreeSet::new();
+        let mut problems = Vec::new();
         for (i, records) in held.iter().enumerate() {
             for r in records.values() {
                 let short = &self.devices[i].name;
@@ -1718,6 +1741,12 @@ impl Run {
                     let ids: BTreeSet<_> = a.keys().chain(b.keys()).copied().collect();
                     for id in ids {
                         if a.get(id) != b.get(id) {
+                            let new = [i, j].map(|d| held[d].get(id).filter(|r| newer(r)));
+                            if new.iter().any(Option::is_some) {
+                                let [x, y] = [a.get(id), b.get(id)];
+                                let_through.insert((id.clone(), differing(x, y)));
+                                continue;
+                            }
                             problems.push(format!(
                                 "{} and {} differ on {id}:\n    {:?}\n    {:?}",
                                 self.devices[i].name,
@@ -1730,6 +1759,54 @@ impl Run {
                 }
             }
         }
+        for (id, what) in let_through {
+            let what = format!("written by a new device: {what}");
+            self.log.push(format!("{what} in {id}"));
+            *self.counts.entry(what).or_default() += 1;
+        }
+        Compared {
+            held,
+            stuck,
+            turned_away,
+            problems,
+        }
+    }
+
+    /// What has to hold once settled; each failure as a line.
+    pub fn check(&mut self) -> Vec<String> {
+        let mut problems = self.compare(None).problems;
+        let known = self.newest();
+        // Its first sync puts a device on its person's list of devices.
+        let listed = |d: &Device| -> BTreeSet<String> {
+            let all = d.records().into_iter();
+            all.filter(|(_, r)| r.payload.as_ref().is_some_and(|p| is(p, "device")))
+                .map(|(id, _)| id)
+                .collect()
+        };
+        let before: BTreeSet<String> = self.devices.iter().flat_map(listed).collect();
+        for (person, account) in self.accounts.iter().enumerate() {
+            let name = format!("fresh-{person}");
+            let mut fresh = sign_in(&self.server, account, person, &name, &self.clock);
+            for _ in 0..3 {
+                let error = fresh.phone.sync(&self.server);
+                assert_eq!(error, None, "{name}: sync failed");
+            }
+            let own: Vec<_> = listed(&fresh).difference(&before).cloned().collect();
+            assert_eq!(own.len(), 1, "{name} lists itself: {own:?}");
+            self.devices.push(fresh);
+        }
+        // They hold what the others do at once, but for what they wrote: that entry, and what they
+        // found to note about the lists. The others have that after their next sync.
+        problems.extend(self.compare(Some(&known)).problems);
+        self.settle();
+        let Compared {
+            held,
+            stuck,
+            turned_away,
+            problems: with_fresh,
+        } = self.compare(None);
+        problems.extend(with_fresh);
+        let away = |i: usize, space: &str| self.is_away(&turned_away, i, space);
         let everything: BTreeMap<String, LocalRecord> =
             held.iter()
                 .flatten()
