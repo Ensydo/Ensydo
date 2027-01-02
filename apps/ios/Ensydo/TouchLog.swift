@@ -65,6 +65,12 @@ enum Stir {
 /// says so whether the app never asked or iOS took it away. And how far pasting into a note came. Times
 /// only, no field's words and nothing of what's pasted; of the page's own keys, / and ?.
 enum FocusLog {
+  static func trial(_ what: String) {
+    #if targetEnvironment(simulator)
+      say(what)
+    #endif
+  }
+
   static func asked() {
     #if targetEnvironment(simulator)
       say("asked for")

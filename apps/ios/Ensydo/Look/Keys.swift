@@ -544,6 +544,7 @@ enum FirstField {
   /// dragged and brought it back up to 3 s after the drop: a page opened by one asked too early, and
   /// stayed without.
   static func ask(unless elsewhere: () -> Bool, _ focus: () -> Void) async {
+    if UserDefaults.standard.bool(forKey: "once") { return }
     for _ in 0..<20 {
       try? await Task.sleep(for: .milliseconds(250))
       if Task.isCancelled || UIResponder.typing || Sheets.leaving || elsewhere() { return }

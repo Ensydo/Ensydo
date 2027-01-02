@@ -41,7 +41,10 @@ struct RoutineEditorSheet: View {
             .task {
               guard id == nil, !asked else { return }
               asked = true
-              await FirstField.ask(unless: { !path.isEmpty || saving }) { naming = true }
+              await FirstField.ask(unless: { !path.isEmpty || saving }) {
+                FocusLog.trial("naming was \(naming)")
+                naming = true
+              }
             }
         } else {
           Color.clear
@@ -115,6 +118,7 @@ struct RoutineEditorSheet: View {
           TextField("Name", text: $editor.name, prompt: .quiet("e.g. Read 20 pages"))
             .type(Typography.titleInput)
             .focused($naming)
+            .onChange(of: naming) { FocusLog.trial("naming is \(naming)") }
             .submitLabel(.done)
             .padding(.horizontal, 12)
             .frame(minHeight: 48)

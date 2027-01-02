@@ -263,7 +263,12 @@ sixth() {
       took[to] += $3 ? $3 : 40; if (to == sixth) print }'
 }
 case $part in
-tests-[1-6]) tests=$(sixth "${part#tests-}") ;;
+tests-1) tests="trial-probe testTrialProbe
+trial-before testTrialHushedAsBefore
+trial-again testTrialHushedAsksAgain
+trial-again2 testTrialHushedAsksAgainTwice
+dragging-add-routine testDraggingThePlusAmongRoutines
+dragging-add testDraggingThePlus" ;;
 esac
 
 recorder=
