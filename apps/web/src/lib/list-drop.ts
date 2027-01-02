@@ -2,7 +2,8 @@ import { CollisionPriority, CollisionType, type CollisionDetector } from '@dnd-k
 
 /**
  * An area's heading in the sidebar (AreaDrop): the pointer on it. Wins over sorting among the
- * lists below, so a list dropped on a heading goes to the end of that area.
+ * lists below, so a list dropped on a heading goes to the end of that area. Also a day's events on a
+ * board (DayEventsDrop), above sorting among the cards.
  */
 export const headingCollision: CollisionDetector = ({ dragOperation, droppable }) => {
   const p = dragOperation.position.current;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { foldBlock } from '#lib/motion.svelte.js';
   import { m } from '#lib/i18n.js';
+  import { eventCount } from '#lib/workspace/calendars.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import ScheduleDayRows from './ScheduleDayRows.svelte';
@@ -20,7 +21,7 @@
   const folded = $derived(lists.collapsed.current.includes(foldKey));
 
   const byDay = $derived(calendars.schedule(today, days));
-  const count = $derived(byDay.reduce((n, d) => n + d.chips.length + d.rows.length, 0));
+  const count = $derived(eventCount(byDay));
 </script>
 
 {#if count}

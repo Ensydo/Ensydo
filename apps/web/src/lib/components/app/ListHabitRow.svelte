@@ -115,6 +115,7 @@
     shown && 'overflow-hidden',
     colorText(h.color) || 'habit-neutral',
   )}
+  data-side-card={card || undefined}
   data-testid="list-habit"
   data-flip="habit:{h.id}"
   data-routine-id={h.id}

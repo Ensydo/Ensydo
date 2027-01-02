@@ -36,7 +36,6 @@
   import BoardView from './BoardView.svelte';
   import AreaBoardView from './AreaBoardView.svelte';
   import TodayRoutines from './TodayRoutines.svelte';
-  import ScheduleBlock from './ScheduleBlock.svelte';
   import SmartEmpty from './SmartEmpty.svelte';
   import ListView from './ListView.svelte';
   import SectionListView from './SectionListView.svelte';
@@ -364,16 +363,10 @@
     </div>
   {:else}
     {#if configurable && !list && nav.board}
-      <!-- A smart view's board: a column per group (Sk7dTdLv). Above the columns what its list
-           layout has above its groups: the day's events (folding, scrolling past a few lines)
-           and its words while it's empty. Today's habits are the board's first column (3CA8rO8T),
-           above its words while it has no tasks. -->
-      {#if current === 'today' || current === 'upcoming'}
-        <div class="max-h-[30vh] shrink-0 overflow-y-auto px-2 md:ps-view-start md:pe-view-end">
-          <ScheduleBlock days={current === 'today' ? 1 : 7} />
-        </div>
-      {/if}
-      {#if model.smartGroups.some((g) => g.tasks.length) || drag.dragging}
+      <!-- A smart view's board: a column per group (Sk7dTdLv), its events and Today's habits in
+           theirs (aANPPMy5, 3CA8rO8T). With neither tasks nor events: its words, Today's habits
+           above them. -->
+      {#if model.smartGroups.some((g) => g.tasks.length) || drag.boardEvents || drag.dragging}
         <BoardView />
       {:else}
         {#if current === 'today'}<TodayRoutines class="shrink-0 px-2 md:px-4" />{/if}
