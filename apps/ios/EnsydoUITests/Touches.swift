@@ -122,3 +122,98 @@ extension XCUIApplication {
     }
   }
 }
+
+/// TRIALS, never to land.
+nonisolated extension TourTests {
+  /// Does a switch in an opened group lose a tap, and does our own touch log change that? With the log
+  /// in one launch, without it in the next.
+  @MainActor func testSwitchTaps() {
+    let start = Date.now
+    var tried = [0, 0]
+    var lost = [0, 0]
+    var turn = 0
+    while Date.now.timeIntervalSince(start) < 27 * 60 {
+      let logged = turn % 2 == 0
+      turn += 1
+      let app = XCUIApplication()
+      app.launchArguments = ["-demo", "YES", "-settings", "appearance"]
+      app.terminate()
+      if logged { app.start() } else { app.launch() }
+      let choose = app.descendants(matching: .any)["choose buttons"].firstMatch
+      for _ in 0..<6 where !(choose.exists && choose.isHittable) { app.swipeUp() }
+      guard choose.waitForExistence(timeout: 15) else {
+        print(" | switch: launch \(turn): no group")
+        continue
+      }
+      choose.tap()
+      let toggle = app.switches["detail priority"].firstMatch
+      guard toggle.waitForExistence(timeout: 15) else {
+        print(" | switch: launch \(turn): no switch")
+        continue
+      }
+      for tap in 1...4 {
+        let was = toggle.value as? String ?? "?"
+        toggle.switches.firstMatch.tap()
+        let until = Date.now.addingTimeInterval(4)
+        while toggle.value as? String == was, Date.now < until {}
+        let took = toggle.value as? String != was
+        let arm = logged ? 0 : 1
+        tried[arm] += 1
+        if !took { lost[arm] += 1 }
+        let what = "launch \(turn), tap \(tap), \(logged ? "log" : "none"): \(took ? "took" : "LOST")"
+        print(" | switch: \(what)")
+        if logged, !took || tap == 1 {
+          Thread.sleep(forTimeInterval: 1.3)
+          Touch.tell("switch \(what)", Touch.all.last)
+        }
+      }
+    }
+    print(" | switch: log \(lost[0]) lost of \(tried[0]), none \(lost[1]) lost of \(tried[1])")
+  }
+
+  /// How much later than the finger may the app hear of it, and a row is still lifted? Held 0.04 s less
+  /// stands for a touch that comes 0.04 s later. At today's speed, and setting off more slowly.
+  @MainActor func testDragMargins() {
+    let arms: [(hold: Double, speed: Double)] = [(0.5, 250), (0.5, 120), (0.46, 250), (0.46, 120)]
+    let start = Date.now
+    var tried = [0, 0, 0, 0]
+    var missed = [0, 0, 0, 0]
+    var menus = [0, 0, 0, 0]
+    var turn = 0
+    while Date.now.timeIntervalSince(start) < 27 * 60 {
+      let app = XCUIApplication()
+      app.launchArguments = ["-demo", "YES", "-tab", "today", "-toast", "1"]
+      app.terminate()
+      app.start()
+      let row = app.any("open Water the plants")
+      guard row.waitForExistence(timeout: 30) else {
+        print(" | margin: no Today")
+        continue
+      }
+      for _ in 1...8 {
+        let arm = turn % 4
+        turn += 1
+        guard row.exists, row.isHittable else { break }
+        let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        let before = Touch.all.count
+        from.press(
+          forDuration: arms[arm].hold, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 60)),
+          withVelocity: XCUIGestureVelocity(rawValue: arms[arm].speed), thenHoldForDuration: 1)
+        Thread.sleep(forTimeInterval: 0.6)
+        let touch = Touch.all.dropFirst(before).last
+        let menu = app.buttons["Delete"].firstMatch.exists
+        tried[arm] += 1
+        if touch?.lifted == nil { missed[arm] += 1 }
+        if menu { menus[arm] += 1 }
+        let what = "held \(arms[arm].hold) s, \(Int(arms[arm].speed)) a second"
+        Touch.tell("margin, \(what), menu \(menu)", touch)
+        if menu { break }
+      }
+    }
+    for arm in 0..<4 {
+      print(
+        " | margin: held \(arms[arm].hold) s, \(Int(arms[arm].speed)) a second:"
+          + " \(missed[arm]) not lifted and \(menus[arm]) menus of \(tried[arm])")
+    }
+  }
+}
