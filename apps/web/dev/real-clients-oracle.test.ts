@@ -8,6 +8,15 @@ import { Oracle } from '../e2e-real-clients/oracle';
 const person: Person = { name: 'ann', email: 'ann@example.test', password: '', user: 'u1' };
 const device = { name: 'ann-phone', person } as Device;
 
+/** What a device holds. Typed, so a field every client has to report can't be left out here. */
+const view = (records: Rec[], more: Partial<View> = {}): View => ({
+  records,
+  spaces: [],
+  rescued: '',
+  purges: [],
+  ...more,
+});
+
 const task = (id: string, fields: Record<string, unknown>) =>
   ({
     id,
@@ -29,9 +38,9 @@ const comment = (item: unknown) =>
 /** T1 was there, and was deleted for good */
 const problems = (before: Rec[], after: Rec[], deleted = true) => {
   const oracle = new Oracle([person], () => '0.00');
-  oracle.look(device, { records: [task('T1', {})], spaces: [] } as unknown as View);
+  oracle.look(device, view([task('T1', {})]));
   if (deleted) oracle.purged(task('T1', {}));
-  const held = (records: Rec[]) => [{ device, view: { records, spaces: [] } as unknown as View }];
+  const held = (records: Rec[]) => [{ device, view: view(records) }];
   oracle.unchanged('Restored', held(before), held(after));
   return oracle.problems;
 };
@@ -69,6 +78,38 @@ describe('what a restored backup may change, for the real clients test', () => {
     expect(problems([task('T2', { parent: 'T1' })], [task('T2', { parent: 'T9' }), back])).toEqual(
       [],
     );
+  });
+
+  // Nightly seed 703672: the log didn't say where the changed value came from.
+  describe('a changed value names its list, the roles there, and who had kept it', () => {
+    const phone = { name: 'bob-phone', person } as Device;
+    const spaces: View['spaces'] = [{ id: 'list', role: 'editor' }];
+    const message = (rescued: string) => {
+      const oracle = new Oracle([person], () => '0.00');
+      const held = (title: string) => [
+        { device, view: view([task('T1', { title })], { spaces }) },
+        { device: phone, view: view([], { rescued }) },
+      ];
+      oracle.unchanged('Restored', held('T1 #2'), held('T1 #3'));
+      expect(oracle.problems).toHaveLength(1);
+      return oracle.problems[0];
+    };
+
+    it('told, of the device that had kept it', () => {
+      const said = message(JSON.stringify([{ title: 'T1 #3' }]));
+      expect(said).toContain(
+        'before in the list list: ann-phone editor; bob-phone not in it, kept that value',
+      );
+      expect(said).toContain(
+        'now in the list list: ann-phone editor; bob-phone not in it, kept that value',
+      );
+    });
+
+    it('not told, when what it kept is another value', () => {
+      const said = message(JSON.stringify([{ title: 'T1 #2' }]));
+      expect(said).toContain('before in the list list: ann-phone editor; bob-phone not in it');
+      expect(said).not.toContain('kept that value');
+    });
   });
 
   it('but not under one nobody deleted for good', () => {
@@ -149,7 +190,9 @@ describe('what a restored backup may change, for the real clients test', () => {
     );
     expect(found).toEqual([
       'Restored, ann-phone: item "T3 #2" T7: title was "T3 #2" (3), and is "T3 #5" (7)\n' +
-        '  its copy T8 in the list list had "T3 #5" (7)',
+        '  its copy T8 in the list list had "T3 #5" (7)\n' +
+        '  before in the list list: ann-phone not in it\n' +
+        '  now in the list list: ann-phone not in it',
     ]);
   });
 
@@ -192,8 +235,6 @@ describe("a newer value a restored backup had under a moved task's old ID, for t
       { title: 'T1 #2', broughtAt: { title: note(titled) }, ...fields },
       { title: stepOn, ...ts },
     );
-  const view = (records: Rec[]) =>
-    ({ records, spaces: [], purges: [], rescued: '' }) as unknown as View;
   const changed = (was: Rec, before: Rec[], after: Rec[], restored: Rec[] | null = []) => {
     const oracle = new Oracle([person], () => '0.00');
     oracle.look(device, view([was]));
@@ -370,12 +411,11 @@ describe('which of two values stays, for the real clients test', () => {
       dirty: false,
       payload: { type, v: 1, t, fields },
     }) as unknown as Rec;
-  const view = (r: Rec) => ({ records: [r], spaces: [], purges: [], rescued: '' }) as View;
   /** Both were seen, one after the other, and `kept` is what's there at the end */
   const found = (seen: Rec[], kept: Rec) => {
     const oracle = new Oracle([person], () => '0.00');
-    for (const r of seen) oracle.look(device, view(r));
-    return oracle.check([{ device, view: view(kept) }]);
+    for (const r of seen) oracle.look(device, view([r]));
+    return oracle.check([{ device, view: view([kept]) }]);
   };
   // Nightly seed 343744: two devices of the owner noted when somebody was gone. One took the time
   // first (…871) and wrote it last, the other in between (…882). The later time is right.
@@ -447,12 +487,7 @@ describe('when two devices have the same record, for the real clients test', () 
   const differ = (a: object, b: object) => {
     const held = [a, b].map((payload, i) => ({
       device: { name: `ann-${i}`, person } as Device,
-      view: {
-        records: [{ id: 'R', spaceId: 'u1', seq: 1, dirty: false, payload }],
-        spaces: [],
-        purges: [],
-        rescued: '',
-      } as unknown as View,
+      view: view([{ id: 'R', spaceId: 'u1', seq: 1, dirty: false, payload } as unknown as Rec]),
     }));
     const oracle = new Oracle([person], () => '0.00');
     oracle.agree(held);
