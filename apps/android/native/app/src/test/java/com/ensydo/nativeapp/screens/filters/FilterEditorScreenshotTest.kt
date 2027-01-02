@@ -3,12 +3,16 @@ package com.ensydo.nativeapp.screens.filters
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.Icons
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.SheetSurface
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,7 +26,15 @@ import org.robolectric.annotation.GraphicsMode
 class FilterEditorScreenshotTest {
     private val sample = JSONObject(javaClass.getResource("/filter-editor.json")!!.readText())
 
-    private fun capture(name: String, which: String) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, which: String) {
+        // Lucide's icons read before, as an open app has them: a new filter's icon is one of them,
+        // and the first picture was sometimes taken before they were there.
+        runBlocking { Icons.lucide(ApplicationProvider.getApplicationContext()) }
+        captureRoboImage("screenshots/$name.png") { Editor(which) }
+    }
+
+    @Composable
+    private fun Editor(which: String) {
         EnsydoTheme {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
