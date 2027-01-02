@@ -225,6 +225,55 @@ class RoutineLayersTapsTest {
         assertEquals(RoutinesGroupBy.Category to listOf("mine"), vm.look.value?.let { it.by to it.solo })
     }
 
+    /** A tap's change is worked out on another thread too: one made in the middle of it stays. */
+    // @feature:habits.sidebar
+    @Test
+    fun aChangeMadeWhileAnotherIsWorkedOutIsntLost() {
+        val vm = RoutinesViewModel(Core()).also { this.vm = it }
+        waitFor { vm.look.value }
+        // Looked through while the solo is worked out: Group by changes right then, once.
+        var meanwhile = { vm.setBy(RoutinesGroupBy.List) }
+        val add = object : AbstractList<String>() {
+            override val size get() = 1
+
+            override fun get(index: Int): String {
+                meanwhile.also { meanwhile = {} }()
+                return "mine"
+            }
+        }
+        vm.act(LayerAct(emptyList(), emptyList(), SoloChange(null, add, emptyList()), null))
+        assertEquals(RoutinesGroupBy.List to listOf("mine"), vm.look.value?.let { it.by to it.solo })
+    }
+
+    /** Two changes right after each other: what this device keeps is the newest, also when the first takes long to write. */
+    // @feature:habits.sidebar
+    @Test
+    fun theNewestLookIsTheOneKept() {
+        val kept = mutableListOf<PageLook>()
+        val writing = CountDownLatch(1)
+        val overtaken = CountDownLatch(1)
+        val looks = object : RoutinesViewStore {
+            override fun load() = PageLook()
+
+            override fun save(look: PageLook) {
+                if (writing.count > 0) {
+                    writing.countDown()
+                    // Long enough for a second write to get ahead, if it could.
+                    overtaken.await(1, TimeUnit.SECONDS)
+                }
+                synchronized(kept) { kept += look }
+                overtaken.countDown()
+            }
+        }
+        val vm = RoutinesViewModel(Core(), looks).also { this.vm = it }
+        waitFor { vm.look.value }
+        vm.setBy(RoutinesGroupBy.List)
+        assertTrue(writing.await(5, TimeUnit.SECONDS))
+        vm.setDescriptions(true)
+        waitFor { synchronized(kept) { kept.takeIf { it.size == 2 } } }
+        assertEquals(PageLook(by = RoutinesGroupBy.List, descriptions = true), synchronized(kept) { kept.last() })
+    }
+
     // @feature:habits.sidebar
     @Test
     fun quickTapsBeforeTheModelComesAddUp() {

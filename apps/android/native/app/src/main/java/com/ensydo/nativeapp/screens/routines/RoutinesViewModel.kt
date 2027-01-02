@@ -183,12 +183,22 @@ class RoutinesViewModel(
         }
     }
 
+    /** Writes the look one at a time, the newest last. */
+    private val saving = Mutex()
+
+    /**
+     * Changes the look by [f] and keeps it on this device. Called from the page and, for taps that
+     * waited, from [settle]'s thread: a change made meanwhile isn't overwritten, [f] runs again on it.
+     */
     private fun change(f: (PageLook) -> PageLook) {
-        val now = _look.value ?: PageLook()
-        val next = f(now)
-        if (next == now) return
-        _look.value = next
-        viewModelScope.launch(Dispatchers.IO) { runCatching { looks.save(next) } }
+        var changed = false
+        _look.update { was ->
+            val now = was ?: PageLook()
+            val next = f(now)
+            changed = next != now
+            if (changed) next else was
+        }
+        if (changed) viewModelScope.launch(Dispatchers.IO) { saving.withLock { runCatching { _look.value?.let(looks::save) } } }
     }
 
     /** The view switch: shows [view] and keeps it on this device. */
