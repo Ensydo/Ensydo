@@ -8,7 +8,11 @@
     CalendarLayerButton,
   } from '#lib/components/ui/calendar-button/index.js';
   import { AddButton } from '#lib/components/ui/add-button/index.js';
-  import { ChecklistButton, ChecklistField } from '#lib/components/ui/checklist/index.js';
+  import {
+    ChecklistButton,
+    ChecklistField,
+    ChecklistText,
+  } from '#lib/components/ui/checklist/index.js';
   import { ColorSwatch, ColorThumb } from '#lib/components/ui/color-swatch/index.js';
   import * as Command from '#lib/components/ui/command/index.js';
   import { ScrimButton } from '#lib/components/ui/scrim/index.js';
@@ -575,6 +579,10 @@
       <ChecklistButton look="grip" aria-label="ChecklistButton grip"
         ><Plus class="size-4" /></ChecklistButton
       >
+    </div>
+    <div class="flex w-full items-start gap-2">
+      <ChecklistText>ChecklistText</ChecklistText><ChecklistText done>done</ChecklistText>
+      <ChecklistField line covered aria-label="ChecklistField covered" value="covered" />
     </div>
     <ChecklistButton look="fold"
       ><ChevronRight class="size-3.5" />ChecklistButton fold</ChecklistButton

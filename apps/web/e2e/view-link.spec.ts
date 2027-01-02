@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { createComment } from '@ensydo/kernel';
+import { changeChecklist, createComment } from '@ensydo/kernel';
 import { addTask, pulled, setUp, syncNow, test } from './helpers';
 import type { SeededList } from './seed';
 
@@ -19,9 +19,16 @@ test('read-only link: made, opened without an account, live, turned off', async 
   await setUp(page, owner, async (s) => {
     list = await s.list('Trip', {
       sections: ['Before'],
-      tasks: ['Tickets', { title: 'Hotel', section: 'Before', tags: ['travel'] }],
+      tasks: [
+        { title: 'Tickets', checklistMode: true },
+        { title: 'Hotel', section: 'Before', tags: ['travel'] },
+      ],
     });
     await createComment(s.engine, list.tasks.Tickets!, { body: 'Booked them', author: s.userId });
+    const line = (text: string) =>
+      changeChecklist(s.engine, list.tasks.Tickets!, { op: 'add', text });
+    await line('Compare [the fares](https://example.com/fares)');
+    await line('[Not a page](javascript:alert(1))');
     s.open(list);
   });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Trip');
@@ -83,6 +90,12 @@ test('read-only link: made, opened without an account, live, turned off', async 
   await expect.poll(async () => Math.round((await edges()).panel - (await edges()).sheet)).toBe(10);
   const at = await edges();
   expect(at.row).toBeLessThan(at.sheet);
+  // Its checklist's links open in a tab of their own, as a title's do (RVjr348K); only web ones.
+  const lines = panel.getByTestId('detail-checklist').getByRole('listitem');
+  await expect(lines).toHaveText(['Compare the fares', '[Not a page](javascript:alert(1))']);
+  const fares = panel.getByTestId('detail-checklist').getByRole('link');
+  await expect(fares).toHaveCount(1);
+  await expect(fares).toHaveAttribute('href', 'https://example.com/fares');
   await expect(panel.getByTestId('comment-author')).toHaveText(owner);
   await expect(panel.getByTestId('comment')).toContainText('Booked them');
   await expect(panel.getByTestId('detail-facts')).toBeVisible();
