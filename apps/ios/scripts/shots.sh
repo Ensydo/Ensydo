@@ -164,92 +164,8 @@ fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`, and the seconds of one that takes
 # longer than most.
-tests="tour testTour 125
-restart testLocalProfileSurvivesARestart 390
-reminder testReminder 155
-today-widget testTodayWidget 205
-list-widget testListWidget 160
-page-loading testAPageStillLoading 60
-paste-picture testPasteAPicture 55
-new-task-files testFilesOnANewTask 55
-edit-picture testEditPicture 125
-picture-restart testPictureSurvivesARestart 90
-drawing testDrawing 130
-saved-filter testSavedFilter 80
-formatted-notes testFormattedNotes 75
-composed-notes testComposedNotes 65
-routines testRoutines 75
-add-to-calendar testAddToCalendar 75
-calendar-pinch testCalendarPinch 50
-calendar-rings testRoutineRings
-plan-mode testPlanMode 65
-detail-actions testDetailActions 90
-routine-new testNewRoutine
-routine-move testMoveRoutine
-routine-share testShareRoutine
-routine-category testRoutineCategory
-routine-filing testFilingRoutines 145
-plus-demo testThePlusShowsItsDrag 65
-links testLinks 60
-keys testKeys 155
-diagram testDiagrams 55
-list-new testNewList 50
-dragging testDragging 140
-dragging-parts testDraggingToAnotherPart 300
-selecting testSelecting 65
-finding testFindingAndJumping 90
-commands testCommands 80
-searching-again testSearchingAgain
-history testHistory 140
-menu-held testMenuWhileThePageChanges
-menu-moved testMenuWhileTheRowsMove 160
-pull-search testPullToSearch 75
-control testNewTaskControl 55
-settings-search testSettingsSearch
-settings-search-early testSettingsSearchFromTheStart
-areas testAreas 150
-reminders testRemindersPage 80
-length testLengthAndOwnReminder 55
-import testGoogleTakeout
-backup-folder testBackupFolderAndRestore 420
-appearance testAppearance
-access testAccessibleSettings 540
-feedback testFeedback 55
-feedback-shot testFeedbackTakesAScreenshot 60
-licenses testLicenses
-notification testSettingsNotification
-help testTourFromHelp
-guide testGuide 65
-arranging testArrangingLists
-arranging-far testArrangingScrollsAlong
-board testBoard 345
-today-board testTodayAsABoard
-calendars testCalendarAndUpdates 50
-calendar-dragging testCalendarDragging 70
-calendar-layers testCalendarLayers 70
-routine-layers testRoutineLayers 65
-comments testComments 75
-sharing-to-it testSharingToIt 140
-tile testTileByTheApp
-words-in-files testWordsInFiles 80
-favourites testFavourites 50
-holding testHoldingATask 50
-holding-add testHoldingAdd 165
-dragging-add testDraggingThePlus 100
-dragging-add-routine testDraggingThePlusAmongRoutines 120
-template testListFromATemplate 125
-notes testNotes
-notebook testNotebook 55
-upcoming-calendar testUpcomingAsCalendar 65
-long-days-title testLongDaysTitle
-tip testTipFromHelp
-crash testCrashReport
-own-news testOwnNews 75
-swiped-undo testSwipedUndo
-title testTitleMoves 105
-under-bar testRowUnderTheBar 55
-row-edges testRowsAtTheEdges 95
-upcoming-stays testUpcomingStays"
+tests="switch-taps testSwitchTaps 1500
+switch-taps-too testSwitchTapsToo 1500"
 # The longest first, each to the part that has least to do so far: a new test joins one by itself.
 sixth() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v sixth="$1" '
@@ -257,7 +173,8 @@ sixth() {
       took[to] += $3 ? $3 : 40; if (to == sixth) print }'
 }
 case $part in
-tests-[1-6]) tests=$(sixth "${part#tests-}") ;;
+tests-1) tests="switch-taps testSwitchTaps 1500" ;;
+tests-2) tests="switch-taps-too testSwitchTapsToo 1500" ;;
 esac
 
 recorder=

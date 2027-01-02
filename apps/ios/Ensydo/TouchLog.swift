@@ -8,6 +8,7 @@ extension View {
   func logsTouches() -> some View {
     #if targetEnvironment(simulator)
       background { if UserDefaults.standard.bool(forKey: "touches") { TouchLog() } }
+        .background { if UserDefaults.standard.string(forKey: "stand") != nil { Stand() } }
     #else
       self
     #endif
@@ -359,6 +360,55 @@ enum FocusLog {
         if let touch = touches.first { listener?.ended(touch, lifted: true) }
         state = .failed
       }
+
+      func gestureRecognizer(
+        _: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer
+      ) -> Bool { true }
+      override func canPrevent(_: UIGestureRecognizer) -> Bool { false }
+      override func canBePrevented(by _: UIGestureRecognizer) -> Bool { false }
+    }
+  }
+
+  /// Trial only. `-stand after`, `in` or `often` with `-standms N`: the main thread stands still for
+  /// N ms right after a touch, while it's handed over, or again and again whatever happens.
+  private struct Stand: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView { Still() }
+    func updateUIView(_: UIView, context: Context) {}
+
+    final class Still: UIView {
+      override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard let window else { return }
+        let how = UserDefaults.standard.string(forKey: "stand") ?? ""
+        let long = UInt32(UserDefaults.standard.integer(forKey: "standms")) * 1000
+        if how == "often" {
+          let timer = Timer(timeInterval: 0.25, repeats: true) { _ in usleep(long) }
+          RunLoop.main.add(timer, forMode: .common)
+        } else {
+          window.addGestureRecognizer(Began(after: how == "after", long))
+        }
+      }
+    }
+
+    final class Began: UIGestureRecognizer, UIGestureRecognizerDelegate {
+      private let after: Bool
+      private let long: UInt32
+
+      init(after: Bool, _ long: UInt32) {
+        self.after = after
+        self.long = long
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+        delegate = self
+      }
+
+      override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        let long = long
+        if after { DispatchQueue.main.async { usleep(long) } } else { usleep(long) }
+      }
+      override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
+      override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
 
       func gestureRecognizer(
         _: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer
