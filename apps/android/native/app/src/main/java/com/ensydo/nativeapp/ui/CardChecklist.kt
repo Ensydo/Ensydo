@@ -692,6 +692,8 @@ private fun Line(
             val pad = linePad()
             Box(Modifier.weight(1f)) {
                 Box(Modifier.focusRequester(aside).focusProperties { canFocus = steppedAside }.focusTarget())
+                // (Before the text, so Tab comes to them first: in the text they're gone. Drawn over it.)
+                if (!focused && shown != null) laidOut?.let { LinkStops(shown, it, pad, links::open) }
                 TextInput(
                     value = typed,
                     onValueChange = { typed = if ('\n' in it.text) it.copy(text = it.text.replace("\n", " ")) else it },
@@ -753,7 +755,6 @@ private fun Line(
                     // Until it's typed in, the text takes no touches itself: a hold would select a word, not
                     // drag the line.
                     Box(Modifier.matchParentSize().then(taps { Offset.Zero }))
-                    if (shown != null) laidOut?.let { LinkStops(shown, it, pad, links::open) }
                 } else if (words != null && typed.text.isNotEmpty()) {
                     // Typed in, its words do; what's empty beside them is still the line's. (Empty, a hold offers Paste.)
                     BesideWords(words, pad, ::taps, Modifier.matchParentSize())
@@ -842,6 +843,7 @@ private fun LinkStops(shown: ShownLinks, layout: TextLayoutResult, pad: Dp, open
         with(density) {
             Box(
                 Modifier
+                    .zIndex(1f)
                     .absolutePadding(left = at.left.coerceAtLeast(0f).toDp(), top = pad + at.top.coerceAtLeast(0f).toDp())
                     .size(at.width.toDp(), at.height.toDp())
                     .onEnterKey { open(link) }

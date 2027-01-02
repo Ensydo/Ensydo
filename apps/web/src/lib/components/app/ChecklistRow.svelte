@@ -143,13 +143,14 @@
     const press = () => {
       pressed = true;
       const over = () => {
-        removeEventListener('pointerup', over);
-        removeEventListener('pointercancel', over);
+        removeEventListener('pointerup', over, true);
+        removeEventListener('pointercancel', over, true);
         // (Its click comes right after.)
         setTimeout(() => (pressed = false), PRESS_OVER_MS);
       };
-      addEventListener('pointerup', over);
-      addEventListener('pointercancel', over);
+      // (Captured: a drag's end goes no further than the document.)
+      addEventListener('pointerup', over, true);
+      addEventListener('pointercancel', over, true);
     };
     addEventListener('pointerdown', press, true);
     return () => removeEventListener('pointerdown', press, true);

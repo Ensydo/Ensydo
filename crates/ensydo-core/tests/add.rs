@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 
 use ensydo_core::features::add::{
     AddedFrom, AssigneePick, Beside, Draft, DraftLine, Event as AddEvent, Filter, Place,
+    WrittenLine,
 };
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::quick_add::QuickAddInput;
@@ -1513,6 +1514,7 @@ fn a_new_tasks_links_take_their_pages_titles() {
             ("https://m.org", "Not used"),
         ]),
         lines: vec![],
+        line: None,
     }));
     w.settle();
     let notes = std::mem::take(&mut w.notes);
@@ -1530,62 +1532,87 @@ fn a_new_tasks_links_take_their_pages_titles() {
         id,
         titles: titles(&[("https://example.com/on", "Again")]),
         lines: vec![],
+        line: None,
     }));
     w.settle();
     let notes = std::mem::take(&mut w.notes);
     assert!(!notes.contains(&SyncOp::PushSoon), "{notes:?}");
 }
 
-/// A checklist's lines take their links' titles too: the ones just written, as they said then; the
-/// others, ticked or not, and a trashed task's stay (RVjr348K).
+/// A checklist line just written takes its links' titles: that line alone, if it still says so. The
+/// notes, the other lines and a trashed task's stay (RVjr348K).
 // @feature:tasks.link-titles
 #[test]
-fn a_checklists_new_lines_take_their_links_titles() {
+fn a_checklists_new_line_takes_its_links_titles() {
     let (mut w, c) = world_of("one-after-another");
     let now = c["now"].as_i64().unwrap();
     let id = quick(&mut w, now, "Pack", &json!({})).unwrap().id;
     let url = "https://example.com/on";
-    let line = |text: &str, order: &str| json!({ "fields": { "text": text, "done": false, "order": order }, "clocks": {} });
+    let line = |text: &str, done: bool, order: &str| json!({ "fields": { "text": text, "done": done, "order": order }, "clocks": {} });
     let r = w.records.get_mut(&id).unwrap();
-    r.payload.as_mut().unwrap()["fields"]["checklist"] = json!({
-        "c1": line(&format!("Read {url}"), "a0"),
-        "c2": line(&format!("Ask about {url}"), "a1"),
-        "c3": line("Milk", "a2"),
+    let fields = &mut r.payload.as_mut().unwrap()["fields"];
+    fields["body"] = json!(url);
+    fields["checklist"] = json!({
+        "c1": line(url, false, "a0"),
+        "c2": line(&format!("Read {url}"), false, "a1"),
+        "c3": line(url, false, "a2"),
+        "c4": line(url, true, "a3"),
     });
     r.rev += 1;
-    let send = |w: &mut World, lines: &[String]| {
+    // What changed: the lines that have a title now, and whether it's synced.
+    let send = |w: &mut World, lines: &[&str], line: Option<(Option<&str>, &str)>| {
         w.notes.clear();
         w.event(Event::Add(AddEvent::LinkTitles {
             now: now + 1000,
             id: id.clone(),
             titles: BTreeMap::from([(url.to_owned(), "Page on".to_owned())]),
-            lines: lines.to_vec(),
+            lines: lines.iter().map(|&l| l.to_owned()).collect(),
+            line: line.map(|(id, text)| WrittenLine {
+                id: id.map(str::to_owned),
+                text: text.to_owned(),
+            }),
         }));
         w.settle();
-        let says = |l: &str| {
-            w.records[&id].payload.as_ref().unwrap()["fields"]["checklist"][l]["fields"]["text"]
-                .clone()
+        let fields = &w.records[&id].payload.as_ref().unwrap()["fields"];
+        let has = |v: &Value| {
+            v.as_str()
+                .unwrap()
+                .contains("[Page on](https://example.com/on)")
         };
-        let pushed = w.notes.contains(&SyncOp::PushSoon);
-        (says("c1"), says("c2"), says("c3"), pushed)
+        let mut titled: Vec<&str> = ["c1", "c2", "c3", "c4"]
+            .into_iter()
+            .filter(|l| has(&fields["checklist"][l]["fields"]["text"]))
+            .collect();
+        if has(&fields["body"]) {
+            titled.push("body");
+        }
+        (titled.join(" "), w.notes.contains(&SyncOp::PushSoon))
     };
-    let was = (
-        json!(format!("Read {url}")),
-        json!(format!("Ask about {url}")),
-        json!("Milk"),
+    let read = format!("Read {url}");
+    // Written on since, or gone: nothing to title, in the notes neither.
+    let said = |s: &str, pushed: bool| (s.to_owned(), pushed);
+    assert_eq!(send(&mut w, &[], Some((Some("c2"), url))), said("", false));
+    assert_eq!(send(&mut w, &[], Some((Some("c9"), url))), said("", false));
+    // The line that was written in, then one just added (the last that says so).
+    assert_eq!(
+        send(&mut w, &[], Some((Some("c2"), &read))),
+        said("c2", true)
     );
-    // Written on since: nothing to title.
-    let stale = send(&mut w, &["Read it".into()]);
-    assert_eq!(stale, (was.0.clone(), was.1.clone(), was.2.clone(), false));
-    let first = send(&mut w, &[format!("Read {url}"), "Milk".into()]);
-    let titled = json!("Read [Page on](https://example.com/on)");
-    assert_eq!(first, (titled.clone(), was.1.clone(), was.2.clone(), true));
+    assert_eq!(send(&mut w, &[], Some((None, url))), said("c2 c3", true));
 
-    let r = w.records.get_mut(&id).unwrap();
-    r.payload.as_mut().unwrap()["fields"]["deletedAt"] = json!("2026-12-14T10:00:00.000Z");
-    r.rev += 1;
-    let trashed = send(&mut w, &[format!("Ask about {url}")]);
-    assert_eq!(trashed, (titled, was.1, was.2, false));
+    let trash = |w: &mut World, at: Value| {
+        let r = w.records.get_mut(&id).unwrap();
+        r.payload.as_mut().unwrap()["fields"]["deletedAt"] = at;
+        r.rev += 1;
+    };
+    trash(&mut w, json!("2026-12-14T10:00:00.000Z"));
+    assert_eq!(
+        send(&mut w, &[], Some((Some("c1"), url))),
+        said("c2 c3", false)
+    );
+    trash(&mut w, Value::Null);
+    // A new task: its lines, with its title and notes.
+    assert_eq!(send(&mut w, &[url], None), said("c1 c2 c3 c4 body", true));
 }
 
 /// What's typed while the titles are put in stays, whichever step of it the typing comes before.
@@ -1605,6 +1632,7 @@ fn words_typed_while_a_link_gets_its_title_stay() {
             id: id.clone(),
             titles: BTreeMap::from([("https://example.com/on".to_owned(), "Page on".to_owned())]),
             lines: vec![],
+            line: None,
         }));
         for _ in 0..before {
             if w.open.is_empty() {

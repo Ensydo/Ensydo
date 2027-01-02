@@ -6219,16 +6219,20 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         links = { text -> val server = state.session?.server.orEmpty(); withContext(Dispatchers.Default) { rust { linksToTitle(text, server) } } },
         read = { urls -> if (linkTitlesSetting.on) linkTitles.titles(urls) else emptyMap() },
         rewrite = { md -> withContext(Dispatchers.Default) { runCatching { rust { markdownSerialize(markdownParse(md)) } }.getOrNull() } },
-        send = { id, titles, line -> sendLinkTitles(id, titles, listOfNotNull(line)) },
+        send = { id, titles, line -> sendLinkTitles(id, titles, line = line) },
     )
 
-    /** Has the core put pages' [titles] into task [id]'s title and notes, and into its checklist's [lines] that still say so. */
-    private fun sendLinkTitles(id: String, titles: Map<String, String>, lines: List<String>) {
+    /**
+     * Has the core put pages' [titles] into task [id]'s title and notes, and into a new task's checklist [lines];
+     * or only into the [line] just written.
+     */
+    private fun sendLinkTitles(id: String, titles: Map<String, String>, lines: List<String> = emptyList(), line: EditedLinkTitles.WrittenLine? = null) {
         val at = now()
         driver?.send {
             val found = JSONObject()
             for ((url, t) in titles) found.put(url, t)
             event("add", "linkTitles").put("now", at).put("id", id).put("titles", found).put("lines", JSONArray(lines))
+                .apply { line?.let { put("line", JSONObject().put("id", it.id ?: JSONObject.NULL).put("text", it.text)) } }
         }
     }
 
@@ -6429,11 +6433,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 is ChecklistTap.Delete -> event("checklist", "delete").put("now", at).put("id", id).put("line", tap.line)
             }
         }
-        when (tap) {
-            is ChecklistTap.Add -> editedLinks.edited(id, "add:${tap.text}", tap.text, was = "", line = true)
-            is ChecklistTap.Edit -> editedLinks.edited(id, "line:${tap.line}", tap.text, tap.was, line = true)
-            else -> Unit
-        }
+        editedLinks.tapped(id, tap)
         if (tap is ChecklistTap.Delete) {
             _undo.value = UndoToast(undo = 0, kind = "checklistDeleted", count = 1, call = "checklist", restore = id, line = tap.line)
         }

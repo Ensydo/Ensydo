@@ -34,8 +34,8 @@ else `og:title`/`twitter:title`).
 - **Android** (`apps/android/native`, `LinkTitles.kt`) reads the page itself, so the server never sees the link: on by
   default, with a per-device switch in Settings › Privacy (`LinkTitlesStore`, SharedPreferences
   `privacy`; not the synced `linkTitles`, which means the server reads it). The core names the
-  links (`links_to_title`) and puts the titles in (`add` `linkTitles`, `lines` for a checklist's
-  new or changed lines, each only where it still says what was typed); the phone fetches through
+  links (`links_to_title`) and puts the titles in (`add` `linkTitles`, `lines` for a new
+  task's checklist, `line` for one line just written in a task that exists, which touches nothing else); the phone fetches through
   OkHttp with User-Agent `Ensydo`, no proxy, cookies or credentials, redirects followed by hand
   (at most 5, never https to http, the switch asked before each hop). Local names (single label,
   `.local`, `.lan`, `.home.arpa`, `.internal`) aren't resolved; a name is refused unless all its

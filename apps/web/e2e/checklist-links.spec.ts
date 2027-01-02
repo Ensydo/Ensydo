@@ -146,6 +146,17 @@ test('links in checklist lines: shown as in titles, open on a click, the line ed
   await expect(field).toBeFocused();
   await expect(field).toHaveValue(written[0]!);
 
+  // Left for a drag of another line, its link shows again once that is over.
+  const grip = lines.nth(2).locator('[data-grip]');
+  await lines.nth(2).hover();
+  const g = (await grip.boundingBox())!;
+  await a.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await a.mouse.down();
+  await a.mouse.move(g.x + g.width / 2, g.y + 20, { steps: 4 });
+  await a.mouse.move(g.x + g.width / 2, g.y + g.height / 2, { steps: 4 });
+  await a.mouse.up();
+  await expect(link).toBeVisible();
+
   // Ticked, it keeps its link.
   await lines.first().getByRole('checkbox').click();
   await expect(detailOf(a).getByTestId('checklist-done')).toHaveText('Done (2)');

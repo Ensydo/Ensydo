@@ -1123,10 +1123,15 @@ class CardChecklistTest {
         val link = compose.onNodeWithTag("checklist-link", useUnmergedTree = true)
         assertEquals(listOf("the docs"), link.fetchSemanticsNode().config[SemanticsProperties.ContentDescription])
         link.performSemanticsAction(SemanticsActions.OnClick)
-        link.performSemanticsAction(SemanticsActions.RequestFocus)
+        // Tab comes to it from the box, before the text.
+        compose.onNodeWithTag("checklist-check-c1").performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.onNodeWithTag("checklist-check-c1").performKeyInput { pressKey(Key.Tab) }
+        link.assertIsFocused()
         link.performKeyInput { pressKey(Key.Enter) }
         compose.waitForIdle()
         assertEquals(listOf("https://x.org/docs", "https://x.org/docs"), opened)
+        link.performKeyInput { pressKey(Key.Tab) }
+        compose.onNodeWithTag("checklist-text-c1").assertIsFocused()
         assertEquals(emptyList<String>(), heard)
     }
 

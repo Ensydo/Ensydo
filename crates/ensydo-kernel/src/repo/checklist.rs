@@ -157,8 +157,23 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
     Err(fail(BUSY.to_owned()))
 }
 
-/// Puts pages' `titles` (by address) into task `id`'s lines that still say one of `texts`, as its
-/// title and notes get them ([`with_link_titles`]): only links still written as their address
+/// Which lines get their links' titles ([`title_links`]).
+#[derive(Debug, Clone)]
+pub enum Titled {
+    /// A new task's: all that still say one of these.
+    Saying(Vec<String>),
+    /// The one just written, if it still says `text`. Without an `id` (just added): the last open
+    /// one that says so, where lines are added.
+    One {
+        /// The line.
+        id: Option<String>,
+        /// What it says.
+        text: String,
+    },
+}
+
+/// Puts pages' `titles` (by address) into task `id`'s lines that `which` names, as its title and
+/// notes get them ([`with_link_titles`]): only links still written as their address
 /// change. Returns whether anything was written: not in a task that's gone or in the trash, nor in a
 /// line written on since.
 ///
@@ -167,7 +182,7 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
 pub async fn title_links<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
-    texts: &[String],
+    which: &Titled,
     titles: &BTreeMap<String, String>,
     now: f64,
 ) -> Result<bool> {
@@ -179,14 +194,24 @@ pub async fn title_links<St: StorageAdapter, T: Transport, Sh: Shell>(
             return Ok(false);
         }
         let map = stored.get("checklist").and_then(Value::as_object);
-        let changes: IndexMap<String, Obj> = checklist_items(map)
-            .iter()
-            .filter_map(Value::as_object)
+        let lines = checklist_items(map);
+        let lines = || lines.iter().filter_map(Value::as_object);
+        let found: Vec<&Obj> = match which {
+            Titled::Saying(texts) => lines()
+                .filter(|l| texts.iter().any(|t| t == text_of(l)))
+                .collect(),
+            Titled::One { id: Some(id), text } => lines()
+                .filter(|l| id_of(l) == Some(id) && text_of(l) == text)
+                .collect(),
+            Titled::One { id: None, text } => lines()
+                .rfind(|l| !truthy(l.get("done")) && text_of(l) == text)
+                .into_iter()
+                .collect(),
+        };
+        let changes: IndexMap<String, Obj> = found
+            .into_iter()
             .filter_map(|l| {
                 let was = text_of(l);
-                if !texts.iter().any(|t| t == was) {
-                    return None;
-                }
                 let next = with_link_titles(was, titles);
                 let mut c = Obj::new();
                 c.insert("text".into(), json!(next));
