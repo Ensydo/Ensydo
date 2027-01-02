@@ -74,6 +74,15 @@ both() {
 }
 xcrun simctl ui "$sim" appearance light
 if [ "$part" = all ] || [ "$part" = pictures ]; then
+  # TRIAL, never to land: only the boards with events and routines.
+  for by in due list; do
+    SETTLE=12 both "board-today-by-$by" -demo YES -routines YES -boardby "$by"
+    SETTLE=12 both "board-today-by-$by-no-routines" -demo YES -boardby "$by"
+    SETTLE=12 both "board-today-by-$by-no-cards" -demo YES -boardby "$by" -boardcards NO
+    SETTLE=12 both "board-upcoming-by-$by" -demo YES -tab upcoming -boardby "$by"
+    SETTLE=12 both "board-upcoming-by-$by-no-cards" -demo YES -tab upcoming -boardby "$by" -boardcards NO
+  done
+  exit "$status"
   # As somebody opens it for the first time: nothing of the tests is in it.
   shot first-start
   both welcome -fresh YES

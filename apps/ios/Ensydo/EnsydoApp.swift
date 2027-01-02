@@ -335,6 +335,18 @@ enum Launch {
   /// `-list Home -select "Water the plants"`: with that task selected.
   static let select = UserDefaults.standard.string(forKey: "select")
 
+  /// TRIAL, never to land. `-demo YES -boardby due`: Today or Upcoming as a board by that, for a picture;
+  /// `-boardcards NO`: without cards.
+  @MainActor static func asBoard<Model>(_ page: Listing<Model>) async {
+    guard let by = UserDefaults.standard.string(forKey: "boardby") else { return }
+    for _ in 0..<100 where page.options == nil { try? await Task.sleep(for: .milliseconds(100)) }
+    page.isBoard = true
+    for _ in 0..<100 where page.board == nil { try? await Task.sleep(for: .milliseconds(100)) }
+    page.choose("group", .string(by))
+    try? await Task.sleep(for: .seconds(1))
+    page.choose("cards", .bool(UserDefaults.standard.string(forKey: "boardcards") != "NO"))
+  }
+
   /// How the pages are shown (`Listing`): a throwaway profile's starts empty and leaves the user's.
   @MainActor static let looks: UserDefaults = {
     guard demo || fresh, let own = UserDefaults(suiteName: "throwaway") else { return .standard }
