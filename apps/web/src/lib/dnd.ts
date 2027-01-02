@@ -280,7 +280,7 @@ export const checklistSensors = [
       if (!(target instanceof Element)) return true;
       if (target.closest('[data-grip]')) return false;
       if (event.pointerType === 'mouse') return true;
-      return !!target.closest('button, input:focus, a[href]');
+      return !!target.closest('button, input:focus');
     },
   }),
 ];
