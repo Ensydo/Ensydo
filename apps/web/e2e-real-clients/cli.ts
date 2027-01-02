@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ours } from './children';
@@ -274,6 +274,12 @@ export class Cli implements Device {
     await Promise.all(
       all.map((c) => (c.exitCode === null ? new Promise((done) => c.once('close', done)) : null)),
     );
+    // A lock whose holder was killed before it wrote its name goes by its age. Only the CLI's own
+    // clock is off here, the files' times aren't, as they'd be on a computer whose clock is off.
+    const lock = join(this.#home, 'lock');
+    if (!all.length || !existsSync(lock) || existsSync(join(lock, 'pid'))) return;
+    const made = new Date(Date.now() + this.off);
+    utimesSync(lock, made, made);
   }
 
   async file(item: string, _id: string, name: string) {
