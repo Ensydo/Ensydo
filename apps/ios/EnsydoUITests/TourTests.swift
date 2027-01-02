@@ -5,7 +5,34 @@ import XCTest
 /// The app driven as a user does, against the real core in the simulator. The video in Review is
 /// the first test's (scripts/shots.sh), so it waits a moment where a person would look.
 nonisolated final class TourTests: XCTestCase {
-  override func setUp() { continueAfterFailure = false }
+  override func setUp() {
+    continueAfterFailure = false
+    waitForTheLastOnesLogs()
+  }
+
+  /// Waits until shots.sh is done with the test before: its logs are in files the next one's app
+  /// writes too, and a failed one's simulator is sampled, which slows it down. It says so with this
+  /// test's name in the file READY.
+  private func waitForTheLastOnesLogs() {
+    guard !Self.nobodySays, let ready = ProcessInfo.processInfo.environment["READY"] else { return }
+    let began = Date()
+    while Date().timeIntervalSince(began) < 300 {
+      if let said = try? String(contentsOfFile: ready, encoding: .utf8),
+        name.hasSuffix(" \(said)]")
+      {
+        // So that the same test run again waits again.
+        try? FileManager.default.removeItem(atPath: ready)
+        let waited = Date().timeIntervalSince(began)
+        if waited > 2 { print(" | waited \(Int(waited)) s for the last test's logs") }
+        return
+      }
+      Thread.sleep(forTimeInterval: 0.05)
+    }
+    Self.nobodySays = true
+    XCTFail("shots.sh never said that it's done with the last test's logs")
+  }
+  /// Waited for in vain once: the other tests don't wait as long again.
+  nonisolated(unsafe) private static var nobodySays = false
 
   @MainActor private func launch(_ arguments: String...) -> XCUIApplication {
     let app = XCUIApplication()

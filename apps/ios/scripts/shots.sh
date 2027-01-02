@@ -339,7 +339,9 @@ stalled() {
     /BackdropState::~BackdropState/ && $1 == all { frees = 1 }
     END { exit !(draws && frees) }' "$1"
 }
-# Reads xcodebuild's lines and starts and stops a video as each test does.
+# Reads xcodebuild's lines and starts and stops a video as each test does. xcodebuild doesn't wait for
+# it, so a test does, in its setUp: until its name is in this file, the last one's logs aren't kept yet.
+ready=$(mktemp -d)/ready
 record_each() {
   local line test name
   while IFS= read -r line; do
@@ -357,6 +359,8 @@ record_each() {
       : >"$recorder_says"
       xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name.mp4" </dev/null 2>"$recorder_says" &
       recorder=$!
+      printf %s "$test" >"$ready.new"
+      mv "$ready.new" "$ready"
       ;;
     *"Test Case "*" passed ("* | *"Test Case "*" failed ("*)
       echo "$line"
@@ -388,7 +392,7 @@ if [ "$part" != pictures ]; then
   drags=$(scripts/drag-service.sh)
   listen
   # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
-  if ! xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+  if ! TEST_RUNNER_READY="$ready" xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
     "${only[@]}" -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
     status=1
