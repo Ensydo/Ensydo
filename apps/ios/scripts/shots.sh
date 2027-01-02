@@ -224,6 +224,7 @@ arranging testArrangingLists
 arranging-far testArrangingScrollsAlong
 board testBoard 345
 today-board testTodayAsABoard
+upcoming-board testUpcomingAsABoard
 calendars testCalendarAndUpdates 50
 calendar-dragging testCalendarDragging 70
 calendar-layers testCalendarLayers 70

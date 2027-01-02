@@ -1979,6 +1979,28 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(columns.count > 1, "there's one column only")
   }
 
+  // @feature:views.smart-board
+  /// The chips that filter it lay over its columns' names.
+  @MainActor func testUpcomingAsABoard() {
+    let app = launch("-demo", "YES", "-tab", "upcoming")
+    see(app.buttons["page menu"], "Upcoming")
+    app.buttons["page menu"].tap()
+    app.buttons["view options"].tap()
+    let board = app.buttons["Board"].firstMatch
+    see(board, "the layouts")
+    board.tap()
+    see(app.switches["Cards"].firstMatch, "that it can have cards")
+    closeOptions(app)
+    let column = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH 'column '")).firstMatch
+    see(column, "the columns")
+    let chip = app.buttons["tag filter"].firstMatch
+    see(chip, "the chips")
+    look(1)
+    XCTAssertLessThanOrEqual(
+      chip.frame.maxY, column.frame.minY, "the chips are over the columns")
+  }
+
   // @feature:board.columns
   // @feature:board.phone-swipe-columns
   // @feature:board.add-card
