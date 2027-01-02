@@ -183,6 +183,10 @@ enum FocusLog {
       var carried: Double?
       /// The longest the main thread stood still until it was let go.
       var stall = 0.0
+      /// Trial only: seconds since it went down and how far it had come, as the app was told.
+      var path: [[Double]] = []
+      var y = 0.0
+      var by: [String] = []
       /// Let go while a popover, a sheet or a menu was open: what was open and which gestures had the
       /// finger, by class and state only. A tap beside one that closes nothing says so why.
       var around: [String]?
@@ -266,6 +270,8 @@ enum FocusLog {
       private var written = 0.0
       private var lists: [UICollectionView] = []
       private weak var on: UIView?
+      private var finger: UITouch?
+      private var from = CGPoint.zero
 
       override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -286,6 +292,8 @@ enum FocusLog {
         log.append(Entry(down: touch.timestamp, reached: now, on: on))
         if let window { lists = Self.lists(in: window) }
         self.on = touch.view
+        (finger, from) = (touch, touch.location(in: nil))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { Late.stall("touch") }
         last = now
         Stir.soon()
         beat?.invalidate()
@@ -300,6 +308,11 @@ enum FocusLog {
       func ended(_ touch: UITouch, lifted: Bool) {
         guard let at = log.indices.last else { return }
         if lifted { RedrawLog.taken(off: on) }
+        if lifted {
+          log[at].by = (touch.gestureRecognizers ?? []).filter { [1, 2, 3].contains($0.state.rawValue) }.map {
+            "\($0.state.rawValue) \(_typeName(Swift.type(of: $0), qualified: false)) \($0.name ?? "-")"
+          }
+        }
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
         if let around = Around(touch) { tell(around, at) }
         Stir.after()
@@ -320,6 +333,11 @@ enum FocusLog {
       private func look() {
         guard let at = log.indices.last else { return }
         let now = CACurrentMediaTime()
+        if let finger, log[at].path.count < 400 {
+          let way = Double(finger.location(in: nil).y - from.y)
+          if way != log[at].path.last?.last { log[at].path.append([now - log[at].down, way]) }
+        }
+        log[at].y = Double(lists.map(\.contentOffset.y).max() ?? 0)
         log[at].stall = max(log[at].stall, now - last - 0.02)
         last = now
         let carried = log[at].carried == nil && lists.contains { $0.hasActiveDrop }
