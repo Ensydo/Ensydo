@@ -503,6 +503,7 @@ private struct KeyCatcher: UIViewRepresentable {
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
       let mine = presses.filter { press in
         guard let key = press.key else { return false }
+        FocusLog.key(key)
         if key.keyCode == .keyboardEscape {
           guard Front.first(in: window) != nil else { return false }
           Front.escape(in: window)
