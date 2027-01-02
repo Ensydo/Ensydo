@@ -471,7 +471,7 @@
     <HeadingButton><Inbox class="size-4" />HeadingButton</HeadingButton>
     <HeadingButton quiet>HeadingButton quiet</HeadingButton>
     <HeadingButton section
-      >HeadingButton section<ChevronRight
+      ><Inbox class="text-muted-foreground size-section-icon" />HeadingButton section<ChevronRight
         class="text-muted-foreground size-section-icon"
       /></HeadingButton
     >

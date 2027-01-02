@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { HeadingButton } from '#lib/components/ui/heading-button/index.js';
   import { RoutineCircleName, RoutineCircleNew } from '#lib/components/ui/routine-circle/index.js';
   import { app } from '#lib/app.svelte.js';
   import { fontOf } from '#lib/details-place.js';
@@ -19,12 +18,13 @@
   import { sideFade } from '#lib/scroll-fade.js';
   import type { Habit } from '#lib/tasks.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Repeat from '@lucide/svelte/icons/repeat';
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import HabitCheck from './HabitCheck.svelte';
   import ListIcon from './ListIcon.svelte';
   import MemberAvatar from './MemberAvatar.svelte';
+  import SectionHeader from './SectionHeader.svelte';
 
   /**
    * The routines due today above Today's tasks, as the Android app shows them (g2TSR48S;
@@ -124,17 +124,22 @@
 
 {#if routines.length}
   <section
-    class={className}
+    class={[className, 'flow-root']}
     data-testid="today-habits"
     data-flip="habits:today"
     data-add-drop="habits"
+    data-view-part
   >
-    <h2 class="mt-5 flex px-2 pt-1 pb-0.5 pointer-coarse:mt-8" data-testid="habits-heading">
-      <HeadingButton section onclick={() => nav.show('habits')} data-testid="today-routines-all">
-        <span class="truncate">{m.list_habits()}</span>
-        <ChevronRight class="text-muted-foreground size-section-icon shrink-0" aria-hidden="true" />
-      </HeadingButton>
-    </h2>
+    <SectionHeader
+      section={null}
+      label={m.list_habits()}
+      count={routines.length}
+      collapsed={false}
+      onopen={() => nav.show('habits')}
+      icon={Repeat}
+      iconClass="text-muted-foreground"
+      testid="habits-heading"
+    />
     <!-- Room above for the first ring's focus outline; on phones it scrolls under the screen's
          edges. The names' tap areas reach further down than their words: what follows comes up
          over that. -->

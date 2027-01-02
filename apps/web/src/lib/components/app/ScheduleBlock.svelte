@@ -24,12 +24,13 @@
 </script>
 
 {#if count}
-  <section aria-label={m.schedule()} data-testid="schedule">
+  <section aria-label={m.schedule()} data-testid="schedule" data-view-part>
     <!-- The same heading and rows as the tasks' groups (RySfNIC7) -->
     <SectionHeader
       section={null}
       label={m.schedule()}
       icon={CalendarDays}
+      iconClass="text-muted-foreground"
       {count}
       collapsed={folded}
       ontoggle={() => lists.toggleCollapsed(foldKey)}

@@ -98,6 +98,7 @@
     ['border-mark, ring-mark', '1.5 px · a line that marks something'],
     ['size-tick', '19 px · a row’s checkbox on phones'],
     ['min-h-check-line', '36 px · a checklist’s line on phones, at least'],
+    ['--heading-room', '32 px · above every heading of Today but the first'],
     ['h-bar-thin', '3 px · thin bars'],
     ['leading-event, leading-event-phone, h-event-phone', '18, 15, 15 px · a calendar’s bars'],
     ['stroke-bold', '2.5 · the icon in a filled button'],

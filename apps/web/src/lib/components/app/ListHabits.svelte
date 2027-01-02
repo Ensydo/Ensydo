@@ -83,6 +83,7 @@
         horizontal
         action={takesNew ? addButton : undefined}
         icon={Repeat}
+        iconClass="text-muted-foreground"
         testid="habits-heading"
       />
       <!-- Room around the rows inside the scroller, as in BoardColumn; drawn in full from its first
@@ -123,6 +124,7 @@
       ontoggle={() => lists.toggleCollapsed(foldKey)}
       action={takesNew ? addButton : undefined}
       icon={Repeat}
+      iconClass="text-muted-foreground"
       testid="habits-heading"
     />
     {#if !folded}

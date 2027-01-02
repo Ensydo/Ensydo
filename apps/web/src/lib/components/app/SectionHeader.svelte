@@ -13,7 +13,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { Button } from '#lib/components/ui/button/index.js';
-  import { SectionToggle } from '#lib/components/ui/heading-button/index.js';
+  import { HeadingButton, SectionToggle } from '#lib/components/ui/heading-button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import type { List, Section } from '#lib/tasks.js';
@@ -35,6 +35,7 @@
     collapsed,
     renaming = $bindable(false),
     ontoggle,
+    onopen,
     onrename,
     ondelete,
     onmove,
@@ -79,6 +80,8 @@
      */
     ghost?: boolean;
     ontoggle?: () => void;
+    /** Instead of folding, its name opens a page of its own (Today's Routines), a chevron after it */
+    onopen?: () => void;
     onrename?: (name: string) => void;
     ondelete?: () => void;
     /** Moves the section before (-1) or after (1) its neighbour. */
@@ -146,6 +149,8 @@
             : '',
   );
 
+  /** In a view's flow (not a board column's) */
+  const inList = $derived(!!ontoggle || !!onopen);
   /** A section's name: larger than the rows and no line after it (UDPRrLfh) */
   const nameSize = 'text-section title-lg font-title';
   /** Its icons go with the name's size (kit.css), but not a ghost's small name */
@@ -258,7 +263,7 @@
   class={[
     'group/section flex items-center gap-1 px-2',
     ontoggle && !renaming && 'cursor-pointer',
-    ontoggle ? 'pt-1 pb-0.5' : 'pb-1',
+    inList ? 'pt-1 pb-0.5' : 'pb-1',
     ontoggle && unstuck && 'relative',
     // (No line under it on phones: the board's cards stand on the page, as a list's rows do,
     // W53piEAC.)
@@ -267,7 +272,8 @@
     // Under the glass header's layers (glass.css, islands.css: 4–9), or it takes the header's clicks.
     // eslint-disable-next-line ensydo-style/tokens -- ordered against the glass header's z-index
     ontoggle && !unstuck && 'bg-background sticky top-(--sticky-top,0px) z-[5]',
-    ontoggle && (ghost ? !tight && 'mt-2' : tight ? 'mt-2.5' : 'mt-5 pointer-coarse:mt-8'),
+    // (Today's, one room above each: layout.css [data-even-headings].)
+    inList && (ghost ? !tight && 'mt-2' : tight ? 'mt-2.5' : 'mt-5 pointer-coarse:mt-8'),
     // Its background reaches under the chevron hanging left of it (desktop), so rows scrolling
     // by don't show beside it.
     ontoggle &&
@@ -279,6 +285,7 @@
   ]}
   data-sticky-heading={ontoggle && !unstuck ? '' : undefined}
   data-section-heading
+  data-ghost={ghost || undefined}
   data-testid={testid ?? (section ? 'section' : groupLabel !== undefined ? 'group' : 'no-section')}
   data-section-id={section?.id}
   data-flip="heading:{section?.id ?? groupLabel ?? label}"
@@ -299,7 +306,15 @@
       }}
     />
   {:else}
-    {#if !ontoggle}
+    {#if onopen}
+      <h2 class="flex min-w-0">
+        <HeadingButton section onclick={onopen} data-testid="section-open">
+          {#if Icon}<Icon class={cn('shrink-0', iconSize, iconClass)} />{/if}
+          <span class="truncate" data-section-label>{label}</span>
+          <ChevronRight class="text-muted-foreground shrink-0 {iconSize}" aria-hidden="true" />
+        </HeadingButton>
+      </h2>
+    {:else if !ontoggle}
       <h2
         class={[
           'flex min-w-0 flex-1 items-baseline gap-1.5 text-base font-semibold',
